@@ -11,7 +11,7 @@ import scala.annotation.tailrec
   * each other up to a fixed point. The structure leaks if a pawn can promote or capture, a bishop
   * can reach a pawn's path, or the flagged king can be caught where it has no sure flight. A knight,
   * rook or queen, two bishops of one side on one colour or an en passant square fails it at once.
-  * Sound, not complete. Step by step: https://cuneytinann.github.io/Mateless/#lock
+  * Sound, not complete. Step by step: https://cuneytinan.github.io/Mateless/#lock
   */
 object Lock:
 
