@@ -7,7 +7,7 @@ recognises insufficient material, but not a lock, so Lichess scores these games 
 
 This folder of [Mateless](..) is the evidence for the change proposed in
 [lichess-org/scalachess#916](https://github.com/lichess-org/scalachess/pull/916) (until 29 November
-2026 it was its own repository, cuneytinann/mateless-scalachess): Mateless's lock detector, 148 lines of Scala, asked by
+2026 it was its own repository, cuneytinan/mateless-scalachess): Mateless's lock detector, 148 lines of Scala, asked by
 scalachess in two places.
 
 - **In play** (`Position.autoDraw`): a lock of both sides ends the game, drawn, the moment it
@@ -20,7 +20,7 @@ scalachess in two places.
 
 #916 is six commits on scalachess 18.1.0 (master at `176d2f7`, 17 November 2026):
 [`proposed/patches`](proposed/patches), and the same commits on the `dead-position` branch of
-[cuneytinann/scalachess](https://github.com/cuneytinann/scalachess/tree/dead-position). It replaced
+[cuneytinan/scalachess](https://github.com/cuneytinan/scalachess/tree/dead-position). It replaced
 [#907](https://github.com/lichess-org/scalachess/pull/907) (on 18.0.1, in play only). The two
 halves were first built and measured apart here, as [`in-game`](in-game) and [`a-lock`](a-lock),
 with the detector of #916's first commit (181 lines). The sixth commit (30 November 2026) rewrote
@@ -41,7 +41,7 @@ The figures come from 195,287 rated Lichess games lost on time although the flag
 never be mated: chasolver's 192,457 up to 31 July 2026
 ([chasolver.org/unfair-games](https://chasolver.org/unfair-games)) and 2,830 from a scan of
 Lichess's own databases for August and September. Every row is classified in Mateless's
-[`data/`](https://github.com/cuneytinann/Mateless/tree/main/data).
+[`data/`](https://github.com/cuneytinan/Mateless/tree/main/data).
 
 chasolver's list has grown since: on 19 November 2026 it held 204,484 rows up to 31 October 2026.
 On it scalachess today draws 146,711 (71.7%), and #916, with its sixth commit, 199,269 (97.4%),
@@ -59,7 +59,7 @@ in a lock.
   had become a lock for both sides, for a median of 14 plies (about 41 hours of clock time in
   all), until a repetition, an agreement or another rule ended them. In October: 4,619, a median
   of 15 plies. The 16,061 games of these three months drawn after their position had died are in
-  Mateless's [`data/`](https://github.com/cuneytinann/Mateless/tree/main/data)
+  Mateless's [`data/`](https://github.com/cuneytinan/Mateless/tree/main/data)
   (`lichess_late_ends_2026-08_10.tsv`), with the 13,312 that #916 would have ended at the lock.
 - **Resignations.** Of the 170 games resigned in August and September although the opponent could
   never mate, 94 were locks; Lichess scores every resignation as a loss.
@@ -173,7 +173,7 @@ not recognise every dead position. There is no written proof yet; the evidence:
   With `in-game`'s hook, `autoDraw` is today's, or the clock at
   0 or 1 and the lock for both sides, without exception (`check/ingame`); for Standard and From
   Position, #916's `autoDraw` is the same expression.
-- Mateless's own evidence ([RESULTS.md](https://github.com/cuneytinann/Mateless/blob/main/docs/RESULTS.md#4-soundness)):
+- Mateless's own evidence ([RESULTS.md](https://github.com/cuneytinan/Mateless/blob/main/docs/RESULTS.md#4-soundness)):
   no false draw against chasolver's labels (68,950 positions, both sides); 50,000 of 50,000 fuzzed
   lock certificates unwinnable by chasolver's full search; and from every lock in the data the
   reachable positions enumerated (up to 200,000 each) with no position breaking what the
@@ -183,8 +183,8 @@ not recognise every dead position. There is no written proof yet; the evidence:
   (material, lock, Domino) with an independent search of the reachable positions: no mate in any;
   23,310 enumerated completely, 734 stopped at a cap of 1 million positions.
 - scalachess's own expectations: #916's branch CI, all green (`LockTest`'s 17 tests among
-  scalachess's): [run 46372682042](https://github.com/cuneytinann/scalachess/actions/runs/46372682042)
-  at the sixth commit (`e8bc505`); [run 44596451105](https://github.com/cuneytinann/scalachess/actions/runs/44596451105)
+  scalachess's): [run 46372682042](https://github.com/cuneytinan/scalachess/actions/runs/46372682042)
+  at the sixth commit (`e8bc505`); [run 44596451105](https://github.com/cuneytinan/scalachess/actions/runs/44596451105)
   at the fifth.
 
 ## Testing on lichess.org and a local lila

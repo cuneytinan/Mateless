@@ -13,7 +13,7 @@ Mateless is a library (JavaScript, Rust, WebAssembly; no dependencies) and an ar
 It is **sound but incomplete**: it never declares a draw without a proof, and what it cannot
 prove it leaves to the platform's rule (the flag loses) and to a complete solver after the game.
 
-**[The site](https://cuneytinann.github.io/Mateless/)** · [Türkçe](README.tr.md) ·
+**[The site](https://cuneytinan.github.io/Mateless/)** · [Türkçe](README.tr.md) ·
 [Design](docs/DESIGN.md) · [Results](docs/RESULTS.md) ·
 [for Lichess: scalachess/](scalachess/)
 
@@ -241,7 +241,7 @@ nodes); with the lock detector alone on top of today's Lichess, 5,456 (`in-game`
 
 **The page.** One file, `index.html`, holds the whole site: open it in a browser, nothing to
 install. It is the site's front page,
-[cuneytinann.github.io/Mateless](https://cuneytinann.github.io/Mateless/), and its Download link
+[cuneytinan.github.io/Mateless](https://cuneytinan.github.io/Mateless/), and its Download link
 saves the same file, which runs offline (only the fonts come from the internet). English by default,
 Turkish to choose. Seven tabs:
 - **Arbiter**: a board on top, set up by hand (pieces dragged on and off, the side to move, castling,

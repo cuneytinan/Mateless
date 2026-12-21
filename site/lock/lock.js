@@ -7,7 +7,7 @@
   const { V, Mt, tr, L, GLYPH, FILES, big, hex, names, esc, EXAMPLES, pieceArray, boardHTML, panelHTML, analyse, wallsOf } = window.LockBoards;
   // The zip lies beside the page on the site; a copy of the page saved on its own fetches it from GitHub.
   if (location.protocol === 'file:')
-    document.querySelectorAll('#lockzip, #tab-lock a.zip').forEach(a => { a.href = 'https://github.com/cuneytinann/Mateless/raw/main/mateless-lock.zip'; });
+    document.querySelectorAll('#lockzip, #tab-lock a.zip').forEach(a => { a.href = 'https://github.com/cuneytinan/Mateless/raw/main/mateless-lock.zip'; });
 
   const pick2 = p => tr() ? p[1] : p[0];
 

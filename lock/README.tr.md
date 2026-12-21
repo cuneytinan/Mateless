@@ -1,11 +1,11 @@
 # Kilit dedektörü, tek başına
 
-[Mateless](https://github.com/cuneytinann/Mateless)'in kilit dedektörü, en sade hâliyle, 20 dilde.
+[Mateless](https://github.com/cuneytinan/Mateless)'in kilit dedektörü, en sade hâliyle, 20 dilde.
 Her sürüm iki yüz kadar satır ve yalnızca kendi dilinin standart kütüphanesini kullanıyor. Hepsi
 satır satır aynı algoritma ve hepsi `positions.tsv`'deki 36.291 pozisyonda Mateless'in cevaplarını
 veriyor.
 
-[English](README.md) · [Nasıl çalışıyor, resimlerle](https://cuneytinann.github.io/Mateless/#how)
+[English](README.md) · [Nasıl çalışıyor, resimlerle](https://cuneytinan.github.io/Mateless/#how)
 
 ## Neyi cevaplıyor
 
@@ -22,7 +22,7 @@ Yalnızca bitboard'ları okuyor. Hamle üretmiyor, aramıyor. Tahtada at, kale y
 hemen başarısız oluyor. Bir tarafın aynı renk karelerde iki fili varsa ya da en passant alış
 mümkünse de öyle. **Sağlam ama tam değil**: geçirdiği bir yapı asla açılamaz, ama geçirmediği
 bir pozisyon yine de ölü olabilir. Mateless'in
-[bütün merdiveni](https://github.com/cuneytinann/Mateless/blob/main/README.tr.md#merdiven)
+[bütün merdiveni](https://github.com/cuneytinan/Mateless/blob/main/README.tr.md#merdiven)
 arkasına kısa bir arama ekliyor.
 
 ## Çağırmak
@@ -104,14 +104,14 @@ ediyor. Şunlardan biri olursa yapı sızdırıyor:
   varabiliyor.
 
 Mateless'in tam sürümü ayrıca her şahı karesinde, iki taraf için de duvar olarak dondurup deniyor;
-bu kural burada yok. [Nasıl çalışır sekmesi](https://cuneytinann.github.io/Mateless/#how) her adımı tahtalarla
-anlatıyor; [Kilit dedektörü sekmesi](https://cuneytinann.github.io/Mateless/#explore) herhangi bir
+bu kural burada yok. [Nasıl çalışır sekmesi](https://cuneytinan.github.io/Mateless/#how) her adımı tahtalarla
+anlatıyor; [Kilit dedektörü sekmesi](https://cuneytinan.github.io/Mateless/#explore) herhangi bir
 pozisyonda adım adım ilerlemeni sağlıyor.
 
 Bu sürümler okunmak ve başka programlara taşınmak için. Hızlı sürümler Mateless'in kendisinde:
 `src/lock.js` (JavaScript, 32 bitlik kelime çiftleri üzerinde) ve `rust/src/lock.rs`. Lichess
 için scalachess'in kendi türleri üzerinde bir sürüm var:
-[`Lock.scala`](https://github.com/cuneytinann/scalachess/blob/dead-position-lock/core/src/main/scala/mateless/Lock.scala).
+[`Lock.scala`](https://github.com/cuneytinan/scalachess/blob/dead-position-lock/core/src/main/scala/mateless/Lock.scala).
 
 ## Lisans
 

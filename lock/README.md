@@ -1,11 +1,11 @@
 # The lock detector, alone
 
-The lock detector of [Mateless](https://github.com/cuneytinann/Mateless), in its simplest form,
+The lock detector of [Mateless](https://github.com/cuneytinan/Mateless), in its simplest form,
 in 20 languages. Each version is about two hundred lines and uses its language's standard library
 only. All of them are the same algorithm, line for line, and all give Mateless's answers on the
 36,291 positions of `positions.tsv`.
 
-[Türkçe](README.tr.md) · [How it works, with pictures](https://cuneytinann.github.io/Mateless/#how)
+[Türkçe](README.tr.md) · [How it works, with pictures](https://cuneytinan.github.io/Mateless/#how)
 
 ## What it answers
 
@@ -22,7 +22,7 @@ It reads bitboards only. It generates no move and searches nothing. A knight, ro
 the board fails it at once, and so do two bishops of one side on squares of one colour or a
 possible en passant capture. It is **sound, not complete**: a structure it passes can never be
 opened, but a position it fails may still be dead. Mateless's
-[full ladder](https://github.com/cuneytinann/Mateless#the-ladder) adds a short search behind it.
+[full ladder](https://github.com/cuneytinan/Mateless#the-ladder) adds a short search behind it.
 
 ## Calling it
 
@@ -103,14 +103,14 @@ leaks if any of these holds:
 
 Mateless's full version also tries each king frozen on its square, as a wall for both sides; that
 rule is not here. The
-[How it works tab](https://cuneytinann.github.io/Mateless/#how) explains each step, with boards,
-and the [Lock detector tab](https://cuneytinann.github.io/Mateless/#explore) lets you step through
+[How it works tab](https://cuneytinan.github.io/Mateless/#how) explains each step, with boards,
+and the [Lock detector tab](https://cuneytinan.github.io/Mateless/#explore) lets you step through
 any position.
 
 These versions are meant to be read and carried into other programs. The fast versions are
 Mateless's own: `src/lock.js` (JavaScript, on pairs of 32-bit words) and `rust/src/lock.rs`. For
 Lichess there is a version on scalachess's own types,
-[`Lock.scala`](https://github.com/cuneytinann/scalachess/blob/dead-position-lock/core/src/main/scala/mateless/Lock.scala).
+[`Lock.scala`](https://github.com/cuneytinan/scalachess/blob/dead-position-lock/core/src/main/scala/mateless/Lock.scala).
 
 ## Licence
 

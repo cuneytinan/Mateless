@@ -21,7 +21,7 @@
  * or 100, repetition 5 or 3 with the game's history: the clock search near the move rule), perft.
  * The rules engine itself (legal moves, game status, results) is mateless.js's.
  *
- * MIT License, © 2026 Cüneyt İnan. https://github.com/cuneytinann/Mateless
+ * MIT License, © 2026 Cüneyt İnan. https://github.com/cuneytinan/Mateless
  */
 (function (root, factory) {
   'use strict';

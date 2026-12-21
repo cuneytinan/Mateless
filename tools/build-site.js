@@ -37,7 +37,7 @@ function rustExcerpts(html) {
     }).join('\n\n');
     const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const code = text.split('\n').map(l => { const c = l.indexOf('//'); return c < 0 ? esc(l) : esc(l.slice(0, c)) + '<span class="c">' + esc(l.slice(c)) + '</span>'; }).join('\n');
-    return '<pre class="rs"><code>' + code + '</code></pre>\n<p class="codesrc"><a href="https://github.com/cuneytinann/Mateless/blob/main/rust/src/' + file + '">rust/src/' + file + '</a> · ' +
+    return '<pre class="rs"><code>' + code + '</code></pre>\n<p class="codesrc"><a href="https://github.com/cuneytinan/Mateless/blob/main/rust/src/' + file + '">rust/src/' + file + '</a> · ' +
       fns.map(n => '<code>' + n + '</code>').join(', ') + '</p>';
   });
 }

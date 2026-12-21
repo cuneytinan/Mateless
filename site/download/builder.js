@@ -287,7 +287,7 @@ name = "mateless"
 version = "0.1.0"
 edition = "2021"
 authors = ["Cüneyt İnan"]
-repository = "https://github.com/cuneytinann/Mateless"
+repository = "https://github.com/cuneytinan/Mateless"
 description = "Mateless (${c.version} version): a chess engine for a game server, with proofs that a side can never mate (FIDE 6.9, 5.1.2, 5.2.2)"
 license = "MIT"
 
@@ -342,7 +342,7 @@ against it is a draw (FIDE 6.9, 5.1.2), and when neither side can, the position 
 ends at once (5.2.2). "Cannot mate" is always a proof; what the ladder cannot prove it leaves to the
 platform's rule, and to an analysis after the game.
 
-Made on the Mateless site (https://cuneytinann.github.io/Mateless/) with these settings:
+Made on the Mateless site (https://cuneytinan.github.io/Mateless/) with these settings:
 
 | | |
 |---|---|

@@ -20,7 +20,7 @@
  * game's flags), perft. The rules engine itself (legal moves, game status, results) is
  * mateless.js's.
  *
- * MIT License, © 2026 Cüneyt İnan. https://github.com/cuneytinann/Mateless
+ * MIT License, © 2026 Cüneyt İnan. https://github.com/cuneytinan/Mateless
  */
 (function (root, factory) {
   'use strict';

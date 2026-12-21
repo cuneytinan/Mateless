@@ -42,7 +42,7 @@
  *
  * Works as a classic <script> (it defines globalThis.Mateless) and as a Node module; the sources
  * are ES modules (import from src/index.js).
- * MIT License, © 2026 Cüneyt İnan. https://github.com/cuneytinann/Mateless
+ * MIT License, © 2026 Cüneyt İnan. https://github.com/cuneytinan/Mateless
  */
 (function (root, factory) {
   'use strict';

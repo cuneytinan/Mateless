@@ -13,7 +13,7 @@ Mateless bir kütüphane (JavaScript, Rust, WebAssembly; bağımlılık yok) ve 
 **Sağlam ama eksik**: ispatı olmadan hiçbir zaman beraberlik demiyor; ispatlayamadığını
 platformun kuralına (süresi biten kaybeder) ve oyundan sonra tam bir çözücüye bırakıyor.
 
-**[Site](https://cuneytinann.github.io/Mateless/)** · [English](README.md) ·
+**[Site](https://cuneytinan.github.io/Mateless/)** · [English](README.md) ·
 [Tasarım](docs/DESIGN.md) · [Sonuçlar](docs/RESULTS.md) ·
 [Lichess için: scalachess/](scalachess/)
 (belgeler İngilizce)
@@ -240,7 +240,7 @@ ikisini birden yapan #916).
 ## Kullanım
 
 **Sayfa.** Bütün site tek dosyada, `index.html`'de: tarayıcıda açılır, kurulum gerekmez. Sitenin ön
-sayfası odur, [cuneytinann.github.io/Mateless](https://cuneytinann.github.io/Mateless/); İndir
+sayfası odur, [cuneytinan.github.io/Mateless](https://cuneytinan.github.io/Mateless/); İndir
 bağlantısı aynı dosyayı kaydeder, o da internetsiz çalışır (yalnızca yazı tipleri internetten
 gelir). Varsayılan dil İngilizce; Türkçe seçilebilir. Yedi sekme:
 - **Hakem**: üstte elle kurulan bir tahta (taşlar sürüklenerek konup kaldırılıyor; sıra, rok, geçerken alma,
