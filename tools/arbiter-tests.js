@@ -345,8 +345,9 @@ function fullPool() {
 }
 /* Positions picked by hand, each the kind on which one part of the full version's rules decides the
    answer: a castling right beside a stuck mater, a boxed rook or a move rule; a mate already on the
-   board; nets of four and five men; flights that pawns close; bishops that meet; a deep search and a
-   search under the move rule that run out of nodes. [fen, move rule] */
+   board; nets of four and five men, one with a flight nobody reaches in time; flights that pawns
+   close; bishops that meet; a deep search and a search under the move rule that run out of nodes.
+   [fen, move rule] */
 const PICKED = [
   ['4k2r/8/7p/5p1P/5PpK/6P1/3r4/8 b KQkq - 0 40', 0],
   ['4k2r/p4p1p/4pPpP/6K1/1rr5/1q6/8/8 b KQkq - 0 40', 0],
@@ -369,6 +370,7 @@ const PICKED = [
   ['6k1/1p3b1p/pPpB2pP/P1Pp1pP1/3P1P2/8/K7/8 b - - 142 120', 150],
   ['6kB/R1PP2P1/P4PPp/1p6/5P1P/1K6/1P6/8 w - - 0 1', 0],
   ['5r1k/K7/8/8/8/8/8/8 w KQkq - 83 120', 100],
+  ['4n3/1k6/n5n1/4p3/4P2p/2p4P/2P4b/1K6 w - - 94 120', 100],
 ];
 /* Of each kind of answer an even share: the kinds are the reason for each side with its nodes,
    or why the FEN is refused. The rare kinds are all kept. (The full version's searches are longer:

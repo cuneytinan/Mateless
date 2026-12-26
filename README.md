@@ -448,7 +448,7 @@ It is written to be read, not for speed: where speed counts, use the engine abov
 The full version's arbiter, in the same languages, is [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
 (the folder [`arbiter-full/`](arbiter-full/)): the full lock detector, the stuck mater, the second
 search tier, and the move and repetition rules counted in the proof. It is two files of 600 to 1,300
-and 200 to 420 lines beside the lock detector's, tested on 4,528 positions and 250 games
+and 200 to 420 lines beside the lock detector's, tested on 4,529 positions and 250 games
 ([arbiter-full/README.md](arbiter-full/README.md)).
 
 ## Taking only the lock detector

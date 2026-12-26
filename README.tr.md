@@ -444,7 +444,7 @@ değil, okunmak için yazıldı: hız önemliyse yukarıdaki motoru kullan.
 Tam sürümün hakemi, aynı dillerde, [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
 ([`arbiter-full/`](arbiter-full/) klasörü): tam kilit dedektörü, hamlesiz kalan rakip, aramanın ikinci
 kademesi ve ispatta sayılan hamle kuralı ile tekrar. Kilit dedektörünün dosyasının yanında 600 ile
-1.300 ve 200 ile 420 satır arası iki dosya; 4.528 pozisyon ve 250 oyunla denendi
+1.300 ve 200 ile 420 satır arası iki dosya; 4.529 pozisyon ve 250 oyunla denendi
 ([arbiter-full/README.tr.md](arbiter-full/README.tr.md)).
 
 ## Yalnızca kilit dedektörünü almak

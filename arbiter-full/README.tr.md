@@ -6,7 +6,7 @@ dilde; diller hızlı sürümünkilerle aynı
 tam [kilit dedektörünün](https://github.com/cuneytinan/Mateless/blob/main/lock-full/README.tr.md)
 dosyasının yanında iki dosya var: 600 ile 1.300 satır arası hakem ve 200 ile 420 satır arası saat
 sınırı. Yalnızca kendi dillerinin standart kütüphanesini kullanıyorlar. Hepsi adım adım aynı
-algoritma ve hepsi bu dosyanın yanındaki 4.528 pozisyonda, 250 oyunda ve 2 hamle sayımında
+algoritma ve hepsi bu dosyanın yanındaki 4.529 pozisyonda, 250 oyunda ve 2 hamle sayımında
 Mateless'in tam sürümünün cevaplarını veriyor; aramaların oynadığı hamle sayısı da aynı.
 
 [English](README.md) · [Hızlı sürüm](https://github.com/cuneytinan/Mateless/blob/main/arbiter/README.tr.md) · [Sitede dene](https://cuneytinan.github.io/Mateless/)
@@ -155,19 +155,19 @@ değiştirilmedi. Webde Dart sürümü, kilit dedektörü gibi, WebAssembly isti
 sürümünü de çağırabilirsin.
 
 `sh test-all.sh`, derleyicisi kurulu olan her testi çalıştırıyor. Her biri
-`<dil>: 4528 positions, 250 games, 2 perfts, 0 wrong` yazıyor.
+`<dil>: 4529 positions, 250 games, 2 perfts, 0 wrong` yazıyor.
 
 ## Nasıl denendi
 
 Mateless reposundaki `tools/arbiter-tests.js --full`'un yazdığı üç dosyayla. İçlerindeki her cevap tam
 sürümün kendi motorunun, `site/second/mateless.js`'in:
 
-- **`positions.tsv`**: sıkı ve sıkı olmadan okunan 4.528 FEN; bir bölümü 75 ya da 50 hamle kuralıyla
+- **`positions.tsv`**: sıkı ve sıkı olmadan okunan 4.529 FEN; bir bölümü 75 ya da 50 hamle kuralıyla
   soruluyor. Her biri için ya geri çevrildiği kelime ya da okunan (rok kaleleri, en passant karesi,
   yarım hamle sayacı) ve Beyaz ile Siyah için ispat: basamak ya da neden, ve aramaların oynadığı hamle
   sayısı. Süreden kaybedilen Lichess oyunlarından, kurgu problemlerden, rastgele standart ve Chess960
   oyunlarından, hamle kuralına yakın oyun sonlarından ve bunların küçük değişikliklerinden geliyorlar;
-  her kural birkaç cevabı belirlesin diye seçildiler. 21'i elle seçildi.
+  her kural birkaç cevabı belirlesin diye seçildiler. 22'si elle seçildi.
 - **`games.tsv`**: her kural çiftiyle, hamle hamle oynanan 250 oyun: her pozisyonun tekrar sayısı,
   nerede beraberlik istenebileceği, sonuç, her tarafın mat edemeyeceğinin ispatlandığı ply, sonda süre
   biterse ve terk edilirse sonuç.
@@ -179,7 +179,7 @@ Bu dosyaların dışında her sürüm aynı türden daha büyük setlerle de den
 (bunların 6.000 ile 110.000 arası hamle kuralına yakın), hepsi 750 oyunla daha. Her sürüm 40.000 bozuk
 FEN'i (kesilmiş, karıştırılmış, çok uzun, başka alfabelerden harfli) aynı biçimde okudu ya da geri
 çevirdi; hiçbiri çökmedi, takılmadı. Testler de denendi: her sürüme bilerek, tek tek konan 10 hatanın
-hepsi yakalandı; C sürümünün yeni bölümlerinde 58 hatanın 53'ü (öbür beşi hiçbir cevabı değiştirmiyor
+hepsi yakalandı; C sürümünün yeni bölümlerinde 66 hatanın 61'i (öbür beşi hiçbir cevabı değiştirmiyor
 ya da yalnızca bu dosyalarda olmayan cevapları değiştiriyor).
 
 ## Neyi dışarıda bırakıyor
@@ -189,9 +189,13 @@ hamleler ve iki taraf için tek arama. Bu sürüm bunların hepsini dışarıda 
 başka programlara taşınabilsin: tahta 64 harf, bir pozisyon hiç değişmiyor, geçerli hamle de
 sonrasında şahın tehdit altında kalmadığı hamle. Bu yüzden daha yavaş: bir pozisyonun iki tarafı C
 sürümünde ortalama 40 mikrosaniye, Python sürümünde 1,5 milisaniye kadar sürüyor. Hamle kuralına
-yakınken 6. basamağın araması uzuyor: C'de ortalama 1,5 milisaniye, en kötüsünde, iki taraf da
-200.000 hamlesini bitirdiğinde, birkaç saniye. Hız önemliyse Mateless'in kendisini kullan: tam
-sürümün JavaScript, WebAssembly ve Rust hâli
+yakınken 6. basamağın araması uzuyor: C'de ortalama yarım milisaniye, en kötüsünde, iki taraf da
+200.000 hamlesini bitirdiğinde, 0,7 saniye. Bunun için C sürümünün saat dosyası öbürlerinden fazlasını
+yapıyor: her kare kümesini örtmenin en ucuz yolunu saklıyor, kapanamayacak bir mat ağını da baştan
+eliyor. Cevaplar aynı, ama öbür diller orada çok daha yavaş: o en kötü pozisyon Rust'ta 9 saniye,
+JavaScript'te 25 saniye, Python'da 4 dakika sürüyor.
+
+Hız önemliyse Mateless'in kendisini kullan: tam sürümün JavaScript, WebAssembly ve Rust hâli
 [`site/second/`](https://github.com/cuneytinan/Mateless/tree/main/site/second) klasöründe; sitenin
 Motor sekmesi de onu paket olarak hazırlıyor.
 

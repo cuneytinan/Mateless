@@ -6,7 +6,7 @@ form, in 23 languages, the same ones as the fast version's
 detector](https://github.com/cuneytinan/Mateless/tree/main/lock-full)'s file each has two: the
 arbiter, 600 to 1,300 lines, and the clock bound, 200 to 420. They use their language's standard
 library only. All of them are the same algorithm, step for step, and all give the answers of
-Mateless's full version on the 4,528 positions, 250 games and 2 move counts beside this file, the
+Mateless's full version on the 4,529 positions, 250 games and 2 move counts beside this file, the
 number of moves the searches play included.
 
 [Türkçe](README.tr.md) · [The fast version](https://github.com/cuneytinan/Mateless/tree/main/arbiter) · [Try it on the site](https://cuneytinan.github.io/Mateless/)
@@ -149,19 +149,19 @@ the Dart version needs WebAssembly, as the lock detector does; there, you can al
 JavaScript version.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each prints
-`<language>: 4528 positions, 250 games, 2 perfts, 0 wrong`.
+`<language>: 4529 positions, 250 games, 2 perfts, 0 wrong`.
 
 ## How it was tested
 
 Three files, written by `tools/arbiter-tests.js --full` in the Mateless repository. Every answer in
 them is the full version's own engine's, `site/second/mateless.js`:
 
-- **`positions.tsv`**: 4,528 FENs, strict and loose, some of them asked about under the 75-move or the
+- **`positions.tsv`**: 4,529 FENs, strict and loose, some of them asked about under the 75-move or the
   50-move rule, and for each one either the word it is refused with, or what was read (castling rooks,
   en passant square, halfmove clock) and the proof for White and for Black: the rung or the reason, and
   the moves the searches played. They come from Lichess games lost on time, composed problems, random
   games of standard chess and Chess960, endings near the move rule, and small changes to all of these,
-  chosen so that every rule decides some answer; 21 were picked by hand.
+  chosen so that every rule decides some answer; 22 were picked by hand.
 - **`games.tsv`**: 250 games, played move by move, under each pair of rules: the repetitions of
   every position, where a draw may be claimed, the result, the ply at which each side was proven
   unable to mate, and the result of a flag and of a resignation at the end.
@@ -173,7 +173,7 @@ answer: Elixir, Lua, Python and Ruby on 37,000 positions, the other 19 on 255,00
 110,000 of them near the move rule, and all of them on 750 more games. Each version refused or read
 40,000 broken FENs (cut, shuffled, very long, with letters of other alphabets) alike, without a crash
 or a hang. And the tests were tested: 10 mistakes put into each version on purpose, one at a time,
-were all noticed, and 53 of 58 in the C version's new parts (the other five change no answer, or only
+were all noticed, and 61 of 66 in the C version's new parts (the other five change no answer, or only
 answers that these files do not hold).
 
 ## What it leaves out
@@ -183,9 +183,13 @@ board, both sides in one search. This version leaves all of that out, so that it
 carried into other programs: the board is 64 letters, a position is never changed, and a legal move
 is one after which the king is not in check. It is slower for it: both sides of a position take the
 C version about 40 microseconds on average and the Python version about 1.5 milliseconds. Near the
-move rule the search of rung 6 takes longer: in C 1.5 milliseconds on average, and a few seconds at
-worst, when both sides use up their 200,000 moves. Where speed counts, use Mateless itself: the full
-version in JavaScript, WebAssembly and Rust is in
+move rule the search of rung 6 takes longer: in C half a millisecond on average, and 0.7 seconds at
+worst, when both sides use up their 200,000 moves. For that, the C version's clock file does more than
+the others': it keeps the cheapest way to cover each set of squares, and refuses early a net that
+cannot close. The answers are the same, but the others are much slower there: that worst position
+takes 9 seconds in Rust, 25 in JavaScript and 4 minutes in Python.
+
+Where speed counts, use Mateless itself: the full version in JavaScript, WebAssembly and Rust is in
 [`site/second/`](https://github.com/cuneytinan/Mateless/tree/main/site/second), and the site's
 Engine tab makes a package of it.
 

@@ -27,6 +27,7 @@ const CASES = [
   ['k7/8/8/8/8/8/8/K7 w KX - 0 1', 'syntax'],
   ['k7/8/8/8/8/8/8/K7 w - e9 0 1', 'syntax'],
   ['k7/8/8/8/8/8/8/K7 w - - a 1', 'syntax'],
+  ['k7/8/8/8/8/8/8/\u212a7 w - - 0 1', 'syntax'],                                // the Kelvin sign is no king
   ['8/8/8/8/8/8/8/K7 w - - 0 1', 'kings'],
   ['kk6/8/8/8/8/8/8/K7 w - - 0 1', 'kings'],
   ['k6P/8/8/8/8/8/8/K7 w - - 0 1', 'pawnrank'],
@@ -70,6 +71,8 @@ const CASES = [
   ['k7/8/8/8/8/8/8/K7 b - - 41 3', [['fullmove'], 'k7/8/8/8/8/8/8/K7 b - - 41 21']],
   ['k7/8/8/8/8/8/8/K7 w - - 0 0', [['fullmove'], 'k7/8/8/8/8/8/8/K7 w - - 0 1']],
   ['k7/8/8/8/8/8/8/K7 w', [[], 'k7/8/8/8/8/8/8/K7 w - - 0 1']],
+  // a clock longer than any game, longer than any number a double holds
+  ['k7/8/8/8/8/8/8/K7 w - - ' + '9'.repeat(400) + ' 1', [['fullmove'], 'k7/8/8/8/8/8/8/K7 w - - 4294967295 2147483649']],
 ];
 
 for (const [fen, want, strict = true] of CASES) {

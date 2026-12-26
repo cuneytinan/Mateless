@@ -1070,7 +1070,11 @@ function positionKey(pos) {
 // 9. FEN
 // ═══════════════════════════════════════════════════════════════════════════════════════
 
-const FEN_PIECES = { p: PAWN, k: KING, q: QUEEN, n: KNIGHT, r: ROOK, b: BISHOP };
+const FEN_PIECES = {   // by the letter itself: a look-alike (the Kelvin sign, whose lower case is k) is no piece
+  P: WHITE | PAWN, K: WHITE | KING, Q: WHITE | QUEEN, N: WHITE | KNIGHT, R: WHITE | ROOK, B: WHITE | BISHOP,
+  p: BLACK | PAWN, k: BLACK | KING, q: BLACK | QUEEN, n: BLACK | KNIGHT, r: BLACK | ROOK, b: BLACK | BISHOP,
+};
+const MAX_CLOCK = 2 ** 32 - 1;   // the highest halfmove clock kept, the Rust port's; a longer number is read as this
 
 /** Reads a FEN as it is written: the first step of fromFen (fen.js), which then refuses a
     position no game can reach. Returns { position, halfmoveGiven, fullmove, fullmoveRead, fixed,
@@ -1104,10 +1108,9 @@ function readFen(fen) {
     let file = 0;
     for (const ch of rows[r]) {
       if (ch >= '1' && ch <= '8') { file += +ch; if (file > 8) return { error: 'syntax', detail: ['rankw', rank + 1] }; continue; }
-      const type = FEN_PIECES[ch.toLowerCase()];
-      if (!type) return { error: 'syntax', detail: ['char', ch] };
+      const piece = FEN_PIECES[ch];
+      if (!piece) return { error: 'syntax', detail: ['char', ch] };
       if (file > 7) return { error: 'syntax', detail: ['rankw', rank + 1] };
-      const piece = type | (ch === ch.toUpperCase() ? WHITE : BLACK);
       if (piece === (WHITE | KING)) whiteKings++; else if (piece === (BLACK | KING)) blackKings++;
       pieces[8 * rank + file++] = piece;
     }
@@ -1152,7 +1155,7 @@ function readFen(fen) {
   pos.side = fields[1] === 'w' ? WHITE : BLACK;
   pos.castling = castling;
   const clock = fields[4], halfmoveGiven = clock !== undefined && clock !== '-';
-  pos.halfmove = halfmoveGiven ? +clock : 0;
+  pos.halfmove = halfmoveGiven ? Math.min(+clock, MAX_CLOCK) : 0;
   let epDeclared = NO_SQUARE;
   if (epField !== '-') {
     // The square must lie behind an enemy pawn that has just advanced two squares from its start.
@@ -1163,7 +1166,7 @@ function readFen(fen) {
       if (canCaptureEnPassant(pos, sq)) pos.ep = sq;
     } else fixed.push('en passant');
   }
-  const fullmoveRead = fields[5] !== undefined && fields[5] !== '-' ? +fields[5] : 1;
+  const fullmoveRead = fields[5] !== undefined && fields[5] !== '-' ? Math.min(+fields[5], Number.MAX_SAFE_INTEGER) : 1;
   let fullmove = fullmoveRead;
   const least = Math.max(1, Math.ceil((pos.halfmove - (pos.side === BLACK ? 1 : 0)) / 2) + 1);
   if (fullmove < least) { if (fields[5] !== undefined && fields[5] !== '-') fixed.push('fullmove'); fullmove = least; }
