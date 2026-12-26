@@ -23,7 +23,8 @@ hemen başarısız oluyor. Bir tarafın aynı renk karelerde iki fili varsa ya d
 mümkünse de öyle. **Sağlam ama tam değil**: geçirdiği bir yapı asla açılamaz, ama geçirmediği
 bir pozisyon yine de ölü olabilir. Mateless'in
 [bütün merdiveni](https://github.com/cuneytinan/Mateless/blob/main/README.tr.md#merdiven)
-arkasına kısa bir arama ekliyor.
+arkasına kısa bir arama ekliyor; tahtası, hamleleri ve oyunuyla tamamı, aynı dillerde,
+[`arbiter/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter) klasöründe.
 
 ## Çağırmak
 

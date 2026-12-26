@@ -10,8 +10,11 @@ const LOOSE = { strict: false };   // chasolver's positions include composed one
      4. all of them give the same answers on chasolver's positions (CHASOLVER, every 16th) and on
         games played from them;
      5. lock/positions.tsv is what tools/lock-positions.js writes now (labelled by mateless.js), the
-        labels of lock-full/positions.tsv are the full version's (tools/lock-full-positions.js), and
-        mateless-lock.zip and mateless-lock-full.zip are what tools/build-lock-zip.js builds now.
+        labels of lock-full/positions.tsv are the full version's (tools/lock-full-positions.js);
+     6. arbiter/'s test files are what tools/arbiter-tests.js writes now (labelled by mateless.js), and
+        the lock detector's file in each of its languages is lock/'s, byte for byte;
+     7. mateless-lock.zip, mateless-lock-full.zip and mateless-arbiter.zip are what
+        tools/build-lock-zip.js builds now.
    Usage: node build_check.js */
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
@@ -80,10 +83,20 @@ const problem = m => { problems++; if (problems <= 20) console.log('PROBLEM', m)
     positions++; plies += a.split('|').length - 3;
     for (const [where, B] of others.slice(0, 2)) if (answer(B, fens[i]).join('|') !== a) problem(where + ': another answer for ' + fens[i]);
   }
-  // 5. the lock detector alone, both versions: the test positions and the zips
-  for (const tool of ['lock-positions.js', 'lock-full-positions.js', 'build-lock-zip.js']) {
+  // 5-7. the lock detector alone, both versions, and the simple arbiter: the test files and the zips
+  for (const tool of ['lock-positions.js', 'lock-full-positions.js', 'arbiter-tests.js', 'build-lock-zip.js']) {
     const r = spawnSync(process.execPath, [path.join(root, 'tools', tool), '--check'], { encoding: 'utf8' });
     if (r.status !== 0) problem((r.stdout + r.stderr).trim());
+  }
+  // 6. the arbiter's lock detectors: lock/'s, where the language wants them (Go a package of its own, Rust a module)
+  const place = { 'go/lock.go': 'go/lock/lock.go', 'rust/src/lib.rs': 'rust/src/lock.rs' };
+  const languages = fs.readdirSync(path.join(root, 'lock'), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
+  for (const language of languages) {
+    const dir = language === 'rust' ? 'rust/src' : language;
+    for (const f of fs.readdirSync(path.join(root, 'lock', dir)).filter(f => /^lock\.|^lib\.rs$/i.test(f) && !/\.(csproj|jar|o|ppu|cm[iox])$/.test(f))) {
+      const from = dir + '/' + f, to = path.join(root, 'arbiter', place[from] || from);
+      if (!fs.existsSync(to) || !fs.readFileSync(to).equals(fs.readFileSync(path.join(root, 'lock', from)))) problem('arbiter/' + (place[from] || from) + ' is not lock/' + from);
+    }
   }
 
   console.log(`build up to date: ${b.status === 0}; ${ka.length} exports compared in ${others.length} forms; ${positions} positions, ${plies} plies played in 3 forms: ${problems} problems`);

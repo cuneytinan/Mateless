@@ -1,9 +1,10 @@
 'use strict';
-/* Builds mateless-lock.zip and mateless-lock-full.zip, the lock detector alone in every language, the
-   fast version from lock/ and the full one from lock-full/:
-     node tools/build-lock-zip.js            writes both
+/* Builds the downloads for every language: mateless-lock.zip and mateless-lock-full.zip, the lock
+   detector alone, the fast version from lock/ and the full one from lock-full/, and
+   mateless-arbiter.zip, the simple arbiter, from arbiter/:
+     node tools/build-lock-zip.js            writes them
      node tools/build-lock-zip.js --check    says whether they are up to date
-   Each archive holds one folder with its own name: everything in lock/ or lock-full/ (build products
+   Each archive holds one folder with its own name: everything in its source folder (build products
    left out) and the licence. It comes out byte for byte the same from the same files: the entries are
    in name order and carry no dates (1 January 1980, the zip format's first day). */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
@@ -60,7 +61,7 @@ function build(folder) {
 }
 
 let stale = false;
-for (const folder of ['lock', 'lock-full']) {
+for (const folder of ['lock', 'lock-full', 'arbiter']) {
   const { bytes, count } = build(folder), name = 'mateless-' + folder + '.zip', out = path.join(ROOT, name);
   if (process.argv.includes('--check')) {
     const now = fs.existsSync(out) ? fs.readFileSync(out) : Buffer.alloc(0);

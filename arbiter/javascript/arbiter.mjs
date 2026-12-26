@@ -1,0 +1,554 @@
+/* Mateless's arbiter, in its simplest form.
+
+   Can a side still mate, by any series of legal moves? FIDE asks it when a flag falls or a player
+   resigns (6.9, 5.1.2: the game is drawn when the opponent cannot mate) and after every move (5.2.2:
+   when neither side can mate the position is dead and the game ends at once, drawn). The arbiter
+   answers for one side of a position, "can it never be mated?", by three rungs, the cheapest first:
+
+     1. the material test   the other side has too little material to mate at all;
+     2. the lock detector   pawns, kings and bishops form a structure that no move can open (lock.mjs);
+     3. the Domino search   every line of legal moves ends within 3 plies, and within 10 moves
+                            played in all, in a stalemate or in a position that a rung above proves.
+
+   Sound, not complete: what it proves is certain. What it does not prove stays open: the search
+   met a mate (then the side can be mated), or it reached its last ply or its budget (then the
+   answer is unknown, and the side's opponent is taken to be able to mate).
+
+   A game keeps the answer for both sides, move by move. A side once proven unable to mate stays so,
+   since every later position is reached from this one by legal moves. The game also counts
+   repetitions and ends at the move rule and the repetition rule.
+
+   Mateless's engine is written for speed: bitboards, magic numbers, both sides in one search, each
+   static test asked only after a move that can change its answer. This version leaves all of that
+   out. The answers are the same, and so are the numbers of moves the search plays.
+
+   Squares: a1 = 0, b1 = 1, ..., h8 = 63. */
+import { cannotBeMated as lockProves } from './lock.mjs';
+
+export const NONE = -1;   // no square
+
+/**
+ * @typedef {object} Position
+ * @property {string} board          the FEN letter of the man on each square, '.' when empty
+ * @property {boolean} whiteToMove
+ * @property {number[]} rooks        the rooks that may still castle: White's king side and queen side, then Black's
+ * @property {number} enPassant      the en passant square, only while a legal capture onto it exists
+ * @property {number} halfmove       plies since the last capture or pawn move
+ *
+ * @typedef {object} Move
+ * @property {number} from
+ * @property {number} to             castling is the king's move onto its own rook
+ * @property {string} promotion      'q', 'r', 'b', 'n', or ''
+ *
+ * @typedef {object} Proof
+ * @property {boolean} proven        the side can never be mated
+ * @property {'material' | 'lock' | 'domino' | 'mate' | 'horizon' | 'budget'} reason
+ *   what the proof rests on (material, lock, domino), or why there is none: the search met a mate, its
+ *   last ply (horizon), or ran out of nodes (budget)
+ * @property {number} nodes          the moves the search played
+ */
+
+const DOMINO_PLIES = 3;
+const DOMINO_NODES = 10;
+
+const KNIGHT_STEPS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+const ROOK_STEPS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const BISHOP_STEPS = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+const KING_STEPS = [...ROOK_STEPS, ...BISHOP_STEPS];
+const STEPS = {   // a rook, a bishop and a queen repeat theirs
+  n: KNIGHT_STEPS, k: KING_STEPS, q: KING_STEPS, r: ROOK_STEPS, b: BISHOP_STEPS,
+};
+
+/* ---- The board ---- */
+
+const manOf = (kind, white) => white ? kind.toUpperCase() : kind;   // White's 'n' is 'N'
+const isOwn = (man, white) => white ? man >= 'A' && man <= 'Z' : man >= 'a' && man <= 'z';
+
+/* The man on a file and rank: '.' when the square is empty, ' ' off the board. */
+function at(board, file, rank) {
+  return file >= 0 && file < 8 && rank >= 0 && rank < 8 ? board[8 * rank + file] : ' ';
+}
+
+const count = (board, man) => board.split(man).length - 1;
+
+/* The men on dark squares only; a1 is dark. */
+function countOnDark(board, man) {
+  let n = 0;
+  for (let sq = 0; sq < 64; sq++) if (board[sq] === man && (sq % 8 + (sq >> 3)) % 2 === 0) n++;
+  return n;
+}
+
+/* Does a man of White (byWhite = true) or Black attack the square? */
+function attacked(board, sq, byWhite) {
+  const file = sq % 8, rank = sq >> 3;
+  const behind = byWhite ? rank - 1 : rank + 1;   // a white pawn attacks from one rank below
+  const pawn = manOf('p', byWhite), knight = manOf('n', byWhite), king = manOf('k', byWhite), queen = manOf('q', byWhite);
+  if (at(board, file - 1, behind) === pawn || at(board, file + 1, behind) === pawn) return true;
+  if (KNIGHT_STEPS.some(([df, dr]) => at(board, file + df, rank + dr) === knight)) return true;
+  for (const [df, dr] of KING_STEPS) {
+    let f = file + df, r = rank + dr;
+    if (at(board, f, r) === king) return true;
+    while (at(board, f, r) === '.') { f += df; r += dr; }
+    const man = at(board, f, r);
+    if (man === queen || man === manOf(df && dr ? 'b' : 'r', byWhite)) return true;
+  }
+  return false;
+}
+
+const inCheck = (board, white) => attacked(board, board.indexOf(manOf('k', white)), !white);
+
+/* ---- Moves ---- */
+
+/* The squares the man on `from` may move to, before asking whether its king is then in check, from
+   a1 to h8. */
+function targets(p, from) {
+  const { board, whiteToMove: white } = p;
+  const file = from % 8, rank = from >> 3, kind = board[from].toLowerCase();
+  const squares = [];
+  if (kind === 'p') {
+    const up = white ? 1 : -1;
+    if (at(board, file, rank + up) === '.') {
+      squares.push(from + 8 * up);
+      if (rank === (white ? 1 : 6) && at(board, file, rank + 2 * up) === '.') squares.push(from + 16 * up);
+    }
+    for (const df of [-1, 1]) {
+      const man = at(board, file + df, rank + up), to = from + 8 * up + df;
+      if (isOwn(man, !white) || (man === '.' && to === p.enPassant)) squares.push(to);
+    }
+  } else {
+    for (const [df, dr] of STEPS[kind]) {
+      let f = file + df, r = rank + dr;
+      if (kind !== 'n' && kind !== 'k')
+        while (at(board, f, r) === '.') { squares.push(8 * r + f); f += df; r += dr; }
+      const man = at(board, f, r);
+      if (man === '.' || isOwn(man, !white)) squares.push(8 * r + f);
+    }
+    if (kind === 'k') squares.push(...p.rooks.slice(white ? 0 : 2, white ? 2 : 4).filter(rook => rook !== NONE));
+  }
+  return squares.sort((a, b) => a - b);
+}
+
+function isCastling(p, m) {
+  return p.board[m.from].toLowerCase() === 'k' && isOwn(p.board[m.to], p.whiteToMove);
+}
+
+/* The board after a move. */
+function moveMen(p, m) {
+  const board = [...p.board], man = board[m.from], first = m.from - m.from % 8;
+  if (isCastling(p, m)) {
+    const rook = board[m.to], kingSide = m.to > m.from;
+    board[m.from] = board[m.to] = '.';
+    board[first + (kingSide ? 6 : 2)] = man;
+    board[first + (kingSide ? 5 : 3)] = rook;
+    return board.join('');
+  }
+  if (man.toLowerCase() === 'p' && m.from % 8 !== m.to % 8 && board[m.to] === '.')
+    board[first + m.to % 8] = '.';   // the pawn taken en passant
+  board[m.from] = '.';
+  board[m.to] = m.promotion ? manOf(m.promotion, p.whiteToMove) : man;
+  return board.join('');
+}
+
+/* May the king castle with the rook on `rook`? Between the squares the two leave and reach nothing
+   else may stand, and the king may not start, pass or land on an attacked square. */
+function mayCastle(p, king, rook) {
+  const first = king - king % 8;
+  const kingTo = first + (rook > king ? 6 : 2), rookTo = first + (rook > king ? 5 : 3);
+  for (let sq = first; sq < first + 8; sq++) {
+    const kingPath = sq >= Math.min(king, kingTo) && sq <= Math.max(king, kingTo);
+    const rookPath = sq >= Math.min(rook, rookTo) && sq <= Math.max(rook, rookTo);
+    if ((kingPath || rookPath) && p.board[sq] !== '.' && sq !== king && sq !== rook) return false;
+    if (kingPath && attacked(p.board, sq, !p.whiteToMove)) return false;
+  }
+  return true;
+}
+
+function isLegal(p, m) {
+  if (isCastling(p, m) && !mayCastle(p, m.from, m.to)) return false;
+  return !inCheck(moveMen(p, m), p.whiteToMove);
+}
+
+/**
+ * The legal moves, by square moved from, then by square moved to, a promotion to q, r, b, n. They
+ * are found one by one, as they are asked for.
+ * @param {Position} p
+ * @returns {Generator<Move>}
+ */
+export function* legalMoves(p) {
+  for (let from = 0; from < 64; from++) {
+    if (!isOwn(p.board[from], p.whiteToMove)) continue;
+    for (const to of targets(p, from)) {
+      const m = { from, to, promotion: '' };
+      if (!isLegal(p, m)) continue;
+      if (p.board[from].toLowerCase() === 'p' && (to < 8 || to >= 56))
+        for (const promotion of 'qrbn') yield { from, to, promotion };
+      else yield m;
+    }
+  }
+}
+
+const hasLegalMove = p => !legalMoves(p).next().done;
+
+/* Can the side to move legally capture onto the en passant square? */
+function canCaptureEnPassant(p, square) {
+  const file = square % 8, rank = p.whiteToMove ? 4 : 3;   // the rank its pawns capture from
+  return [-1, 1].some(df => at(p.board, file + df, rank) === manOf('p', p.whiteToMove)
+    && isLegal(p, { from: 8 * rank + file + df, to: square, promotion: '' }));
+}
+
+/**
+ * The position after a legal move.
+ * @param {Position} p
+ * @param {Move} m
+ * @returns {Position}
+ */
+export function afterMove(p, m) {
+  const kind = p.board[m.from].toLowerCase();
+  const capture = p.board[m.to] !== '.' && !isCastling(p, m);
+  const q = {
+    board: moveMen(p, m),
+    whiteToMove: !p.whiteToMove,
+    // A castling right goes when its king moves, or its rook moves or is taken.
+    rooks: p.rooks.map((rook, i) => {
+      const kingMoved = kind === 'k' && (i < 2) === p.whiteToMove;
+      return kingMoved || rook === m.from || rook === m.to ? NONE : rook;
+    }),
+    enPassant: NONE,
+    halfmove: kind === 'p' || capture ? 0 : p.halfmove + 1,
+  };
+  const passed = (m.from + m.to) / 2;
+  if (kind === 'p' && Math.abs(m.to - m.from) === 16 && canCaptureEnPassant(q, passed)) q.enPassant = passed;
+  return q;
+}
+
+/**
+ * The number of lines of `depth` legal moves.
+ * @param {Position} p
+ * @param {number} depth
+ * @returns {number}
+ */
+export function perft(p, depth) {
+  if (depth === 0) return 1;
+  let total = 0;
+  for (const m of legalMoves(p)) total += depth === 1 ? 1 : perft(afterMove(p, m), depth - 1);
+  return total;
+}
+
+/* Two positions are the same when their keys are: the halfmove clock does not count. */
+const key = p => [p.board, p.whiteToMove, ...p.rooks, p.enPassant].join(' ');
+
+/* ---- Reading a FEN ---- */
+
+const allIn = (field, allowed) => [...field].every(c => allowed.includes(c));
+
+/* A field that must be a number or "-": its value (at most 9999), 0 for "-". */
+function number(field) {
+  if (field === '-') return 0;
+  if (!allIn(field, '0123456789')) throw new Error('syntax');
+  return Math.min(Number(field), 9999);
+}
+
+/* The castling rights: KQkq (the outermost rook on that side of the king) or the files of the
+   rooks (HAha). A right the board does not allow is dropped, and so is one whose king or rook
+   stands on another file than the rights before it have given: both colours start alike. */
+function readCastling(field, board) {
+  const rooks = [NONE, NONE, NONE, NONE];
+  let kingFile = NONE;
+  const rookFiles = [NONE, NONE];   // king side, queen side
+  for (const c of field === '-' ? '' : field) {
+    const white = isOwn(c, true), letter = c.toLowerCase();
+    const first = white ? 0 : 56, row = board.slice(first, first + 8), rook = manOf('r', white);
+    const king = row.indexOf(manOf('k', white));
+    if (king < 0) continue;
+    const file = letter === 'k' ? row.lastIndexOf(rook) : letter === 'q' ? row.indexOf(rook) : 'abcdefgh'.indexOf(letter);
+    if (row[file] !== rook || (letter === 'k' && file < king) || (letter === 'q' && file > king)) continue;
+    const side = file > king ? 0 : 1;
+    if (kingFile !== NONE && kingFile !== king) continue;
+    if (rookFiles[side] !== NONE && rookFiles[side] !== file) continue;
+    kingFile = king;
+    rookFiles[side] = file;
+    rooks[(white ? 0 : 2) + side] = first + file;
+  }
+  return rooks;
+}
+
+/* Material no game can reach: more than 8 pawns or 16 men; more men beyond the starting set than
+   missing pawns could have become (a bishop never changes colour); or pawns off their files by more
+   captures than the other side has lost men. Empty when there is nothing of the kind. */
+function materialProblem(board) {
+  const men = white => [...board].filter(man => isOwn(man, white)).length;
+  for (const white of [true, false]) {
+    const pawns = count(board, manOf('p', white));
+    const dark = countOnDark(board, manOf('b', white)), light = count(board, manOf('b', white)) - dark;
+    const beyond = [count(board, manOf('q', white)) - 1, count(board, manOf('r', white)) - 2,
+      count(board, manOf('n', white)) - 2, dark - 1, light - 1];
+    if (pawns > 8) return 'pawns';
+    if (men(white) > 16) return 'pieces';
+    if (beyond.reduce((sum, n) => sum + Math.max(0, n), 0) > 8 - pawns) return 'promo';
+  }
+  for (const white of [true, false]) {
+    /* fewest[j]: the fewest file changes that bring the pawns so far, taken from the a-file to the
+       h-file, from the first j starting files, one pawn from each. */
+    let fewest = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (let file = 0; file < 8; file++)
+      for (let rank = 1; rank < 7; rank++) {
+        if (at(board, file, rank) !== manOf('p', white)) continue;
+        const next = [99];
+        for (let j = 1; j <= 8; j++) next.push(Math.min(next[j - 1], fewest[j - 1] + Math.abs(file - (j - 1))));
+        fewest = next;
+      }
+    if (fewest[8] > 16 - men(!white)) return 'captures';
+  }
+  return '';
+}
+
+/* With these men put on the board, each a square and a letter, is the king of White (white = true) or
+   Black out of check? */
+function safeWith(board, white, puts) {
+  const changed = [...board];
+  for (const [square, man] of puts) changed[square] = man;
+  return !inCheck(changed.join(''), white);
+}
+
+/* Did the check on the side to move come from a last move? True when some move of the other side,
+   the mover, made back, leaves the king out of check. With enPassant (a square), only the two-square
+   advance it records; with quiet, only moves that leave the halfmove clock running. */
+function checkExplained(p, enPassant, quiet) {
+  const b = p.board, white = p.whiteToMove, mover = !white;
+  const pawn = manOf('p', mover), up = mover ? 8 : -8;   // the way the mover's pawns go
+  const safe = (...puts) => safeWith(b, white, puts);
+  if (enPassant !== NONE) return safe([enPassant - up, pawn], [enPassant + up, '.']);
+  const men = [...b].filter(man => isOwn(man, white)).length;
+  /* What the last move can have taken (any man blocks a line as a knight does), a pawn taken en
+     passant, and a pawn that promoted: each only if a man or a pawn is missing. */
+  const taken = men < 16 && !quiet ? manOf('n', white) : '.';
+  const passant = men < 16 && count(b, manOf('p', white)) < 8, promoted = count(b, pawn) < 8;
+  for (let to = 0; to < 64; to++) {
+    const man = b[to], kind = man.toLowerCase();
+    if (!isOwn(man, mover)) continue;
+    const file = to % 8, rank = to >> 3, behind = to - up;
+    const height = mover ? rank : 7 - rank;   // the rank, counted from the mover's side
+    const promotion = promoted && kind !== 'k' && height === 7;
+    if (!quiet && (kind === 'p' ? height >= 2 : promotion)) {
+      // a pawn's advance, or its capture (promoting on the last rank)
+      if (b[behind] === '.' && safe([behind, pawn], [to, '.'])) return true;
+      if (kind === 'p' && height === 3 && b[behind] === '.' && b[behind - up] === '.'
+        && safe([behind - up, pawn], [to, '.'])) return true;
+      for (const df of [-1, 1]) {
+        if (at(b, file + df, behind >> 3) !== '.') continue;
+        if (taken !== '.' && safe([behind + df, pawn], [to, taken])) return true;
+        if (kind === 'p' && passant && height === 5 && b[behind] === '.'
+          && safe([behind + df, pawn], [to, '.'], [behind, manOf('p', white)])) return true;
+      }
+    }
+    if (kind === 'p') continue;
+    for (const [df, dr] of STEPS[kind]) {   // a piece's move
+      for (let f = file + df, r = rank + dr; at(b, f, r) === '.'; f += df, r += dr) {
+        if (safe([8 * r + f, man], [to, taken])) return true;
+        if (kind === 'n' || kind === 'k') break;
+      }
+    }
+    if (kind === 'k' && height === 0 && (file === 2 || file === 6)) {   // castling, from any files
+      const rook = file === 6 ? to - 1 : to + 1, first = 8 * rank;
+      if (b[rook] !== manOf('r', mover)) continue;
+      const free = sq => b[sq] === '.' || sq === to || sq === rook;
+      for (let kf = 1; kf <= 6; kf++)
+        for (let rf = 0; rf <= 7; rf++) {
+          if (file === 6 ? rf <= kf : rf >= kf) continue;
+          if (!free(first + kf) || !free(first + rf)) continue;
+          if (safe([to, '.'], [rook, '.'], [first + kf, man], [first + rf, b[rook]])) return true;
+        }
+    }
+  }
+  return false;
+}
+
+/**
+ * Reads a FEN. Throws an Error whose message says why it is refused: syntax, kings, pawnrank,
+ * oppcheck, pawns, pieces, promo, captures or checks (the last five only when strict).
+ * @param {string} fen
+ * @param {boolean} [strict]
+ * @returns {Position}
+ */
+export function readFen(fen, strict = true) {
+  // the fields; those after the side to move may be missing
+  const fields = fen.trim().split(/\s+/);
+  if (fields.length < 2) throw new Error('syntax');
+  const [placement, side, castling = '-', ep = '-', clock = '-', moves = '-'] = fields;
+
+  // the board
+  const rows = placement.split('/');
+  if (rows.length !== 8) throw new Error('syntax');
+  let board = '';
+  for (const row of rows.reverse()) {
+    if (!allIn(row, 'pnbrqkPNBRQK12345678')) throw new Error('syntax');
+    const squares = row.replace(/\d/g, n => '.'.repeat(Number(n)));
+    if (squares.length !== 8) throw new Error('syntax');
+    board += squares;
+  }
+
+  // the other fields
+  if (side !== 'w' && side !== 'b') throw new Error('syntax');
+  if (castling !== '-' && !allIn(castling, 'KQkqABCDEFGHabcdefgh')) throw new Error('syntax');
+  if (!/^(-|[a-h][1-8])$/.test(ep)) throw new Error('syntax');
+  let halfmove = number(clock);
+  number(moves);
+  if (count(board, 'K') !== 1 || count(board, 'k') !== 1) throw new Error('kings');
+  if (/p/i.test(board.slice(0, 8) + board.slice(56))) throw new Error('pawnrank');
+  const white = side === 'w', rooks = readCastling(castling, board);
+
+  // The en passant square stands only behind a pawn that has just advanced two squares.
+  let square = NONE;
+  if (ep !== '-' && ep[1] === (white ? '6' : '3') && halfmove === 0) {
+    const up = white ? 8 : -8, s = 8 * (Number(ep[1]) - 1) + 'abcdefgh'.indexOf(ep[0]);
+    if (board[s] === '.' && board[s + up] === '.' && board[s - up] === manOf('p', !white)) square = s;
+  }
+
+  const p = { board, whiteToMove: white, rooks, enPassant: NONE, halfmove };
+  if (inCheck(board, !white)) throw new Error('oppcheck');
+  if (strict) {
+    const problem = materialProblem(board);
+    if (problem) throw new Error(problem);
+    if (square !== NONE && !checkExplained(p, square, false)) square = NONE;
+    if (square === NONE && inCheck(board, white) && !(halfmove > 0 && checkExplained(p, NONE, true))) {
+      if (!checkExplained(p, NONE, false)) throw new Error('checks');
+      halfmove = 0;   // only a capture or a pawn move gives this check: the clock starts again
+    }
+  }
+  if (square !== NONE && !canCaptureEnPassant(p, square)) square = NONE;
+  return { ...p, enPassant: square, halfmove };
+}
+
+/* ---- The three rungs ---- */
+
+/* 1. The material test: has the side that would mate too little material to mate at all? */
+function materialTest(p, white) {
+  const b = p.board, mater = !white;
+  if (count(b, manOf('q', mater)) + count(b, manOf('r', mater)) > 0) return false;
+  const knights = count(b, manOf('n', mater)), bishops = count(b, manOf('b', mater));
+  if (knights + bishops === 0) return count(b, manOf('p', mater)) === 0;   // a king, or a king and pawns
+  if (count(b, 'P') + count(b, 'p') > 0) return false;
+  const ownKnights = count(b, manOf('n', white)), ownBishops = count(b, manOf('b', white));
+  if (knights > 0)   // one knight: the king must have a bishop, a knight or a rook of its own in its way
+    return knights === 1 && bishops === 0 && ownKnights + ownBishops + count(b, manOf('r', white)) === 0;
+  // bishops of one colour: the king must have a knight, or a bishop of the other colour, in its way
+  const dark = countOnDark(b, manOf('b', mater)), ownDark = countOnDark(b, manOf('b', white));
+  if (dark > 0 && dark < bishops) return false;
+  return ownKnights === 0 && (dark > 0 ? ownBishops - ownDark : ownDark) === 0;
+}
+
+/* 2. The lock detector (lock.mjs), on this position. */
+function lockTest(p, white) {
+  const set = men =>
+    [...p.board].reduce((s, man, sq) => men.includes(man) ? s | 1n << BigInt(sq) : s, 0n);
+  return lockProves({
+    whitePawns: set('P'), blackPawns: set('p'), whiteKing: set('K'), blackKing: set('k'),
+    whiteBishops: set('B'), blackBishops: set('b'), others: set('NRQnrq'), enPassant: p.enPassant !== NONE,
+  }, white);
+}
+
+/* 3. The Domino search, named for the chains of forced moves it mostly follows. It remembers no
+   position: within 3 plies two lines can only meet at the last one.
+
+   Does every line from this position end without a mate, within `depth` plies? The search s holds
+   the side asked about (white), the moves played so far (nodes) and, once it fails, why (reason). */
+function domino(s, p, depth) {
+  if (!hasLegalMove(p)) {   // a mate of the side asked about; if not, a stalemate or a mate of the other side
+    if (!inCheck(p.board, s.white)) return true;
+    s.reason = 'mate';
+    return false;
+  }
+  if (depth === 0) { s.reason = 'horizon'; return false; }
+  for (const m of legalMoves(p)) {
+    if (s.nodes === DOMINO_NODES) { s.reason = 'budget'; return false; }
+    s.nodes++;
+    const q = afterMove(p, m);
+    if (materialTest(q, s.white) || lockTest(q, s.white)) continue;
+    if (!domino(s, q, depth - 1)) return false;
+  }
+  return true;
+}
+
+/**
+ * Can White (white = true) or Black never be mated, whatever legal moves are played?
+ * @param {Position} p
+ * @param {boolean} white
+ * @returns {Proof}
+ */
+export function cannotBeMated(p, white) {
+  if (materialTest(p, white)) return { proven: true, reason: 'material', nodes: 0 };
+  if (lockTest(p, white)) return { proven: true, reason: 'lock', nodes: 0 };
+  const s = { white, nodes: 0, reason: 'domino' };
+  const proven = domino(s, p, DOMINO_PLIES);
+  return { proven, reason: s.reason, nodes: s.nodes };
+}
+
+/* ---- A game ---- */
+
+/* A game from a position. It ends by itself at the 75-move rule, or at the 50-move rule with
+   fiftyMoves; and at fivefold repetition, or at threefold with threefold. */
+export class Game {
+  result = 'ongoing';   // until the game ends
+  ply = 0;              // plies played
+  repetitions = 1;      // how many times the position has occurred
+  whiteDownAt = NONE;   // the ply at which each side was proven unable to mate
+  blackDownAt = NONE;
+  #history;             // the positions since the last capture or pawn move
+
+  /**
+   * @param {Position} position
+   * @param {{ fiftyMoves?: boolean, threefold?: boolean }} [rules]
+   */
+  constructor(position, { fiftyMoves = false, threefold = false } = {}) {
+    this.position = position;
+    this.fiftyMoves = fiftyMoves;
+    this.threefold = threefold;
+    this.#history = [key(position)];
+    this.#judge();
+  }
+
+  /* Plays a move and brings the result up to date; false when it is not legal or the game is over. */
+  play(from, to, promotion = '') {
+    if (this.result !== 'ongoing') return false;
+    const move = [...legalMoves(this.position)].find(m => m.from === from && m.to === to && m.promotion === promotion);
+    if (!move) return false;
+    this.position = afterMove(this.position, move);
+    this.ply++;
+    // A position before a capture or a pawn move can never come back.
+    if (this.position.halfmove === 0) this.#history = [];
+    const now = key(this.position);
+    this.#history.push(now);
+    this.repetitions = this.#history.filter(k => k === now).length;
+    this.#judge();
+    return true;
+  }
+
+  /* How the game stands now: checkmate and stalemate first, then the move rule, repetition, and last
+     a dead position. Each side not yet proven unable to mate is asked about again. */
+  #judge() {
+    const p = this.position;
+    if (!hasLegalMove(p)) {
+      if (!inCheck(p.board, p.whiteToMove)) this.result = 'stalemate';
+      else this.result = p.whiteToMove ? 'black checkmates' : 'white checkmates';
+      return;
+    }
+    if (this.whiteDownAt === NONE && cannotBeMated(p, false).proven) this.whiteDownAt = this.ply;
+    if (this.blackDownAt === NONE && cannotBeMated(p, true).proven) this.blackDownAt = this.ply;
+    if (p.halfmove >= (this.fiftyMoves ? 100 : 150)) this.result = this.fiftyMoves ? '50-move rule' : '75-move rule';
+    else if (this.repetitions >= (this.threefold ? 3 : 5)) this.result = this.threefold ? 'threefold repetition' : 'fivefold repetition';
+    else if (this.whiteDownAt !== NONE && this.blackDownAt !== NONE) this.result = 'dead position';
+  }
+
+  /* May the player to move claim a draw (the 50-move rule or threefold repetition)? */
+  canClaim() {
+    return this.result === 'ongoing' && (this.position.halfmove >= 100 || this.repetitions >= 3);
+  }
+
+  /* The result if the flag of White (white = true) or Black falls now, or that side resigns. */
+  verdict(white, resigns = false) {
+    if (this.result !== 'ongoing') return this.result;
+    const opponentDownAt = white ? this.blackDownAt : this.whiteDownAt;
+    if (opponentDownAt !== NONE) return resigns ? 'draw on resignation' : 'draw on time';   // it can never mate
+    return (white ? 'black wins ' : 'white wins ') + (resigns ? 'by resignation' : 'on time');
+  }
+}

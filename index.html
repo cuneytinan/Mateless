@@ -4864,7 +4864,7 @@ cannotBeMated(pieces, white)     <span class="c" lang="en">// true: White (false
     <label><input type="radio" name="dl-lang" value="js" checked> JavaScript</label>
     <label><input type="radio" name="dl-lang" value="rust"> Rust</label>
     <label><input type="radio" name="dl-lang" value="wasm"> WebAssembly</label>
-    <p class="hint"><span lang="en">WebAssembly is the Rust port compiled: about twice as fast as JavaScript in a browser or Node, and it runs in other languages too, through a WebAssembly runtime (Java and Scala, Go, Python, C#…). Other languages will follow.</span><span lang="tr">WebAssembly, derlenmiş Rust sürümü: tarayıcıda ya da Node’da JavaScript’in iki katı kadar hızlı ve bir WebAssembly çalıştırıcısıyla başka dillerde de çalışır (Java ve Scala, Go, Python, C#…). Başka diller de gelecek.</span></p>
+    <p class="hint"><span lang="en">WebAssembly is the Rust port compiled: about twice as fast as JavaScript in a browser or Node, and it runs in other languages too, through a WebAssembly runtime (Java and Scala, Go, Python, C#…). For other languages there is the simple arbiter, below.</span><span lang="tr">WebAssembly, derlenmiş Rust sürümü: tarayıcıda ya da Node’da JavaScript’in iki katı kadar hızlı ve bir WebAssembly çalıştırıcısıyla başka dillerde de çalışır (Java ve Scala, Go, Python, C#…). Öbür diller için aşağıda sade hakem var.</span></p>
   </fieldset>
   <fieldset><legend><span lang="en">Version</span><span lang="tr">Sürüm</span></legend>
     <label><input type="radio" name="dl-version" value="fast" checked> <span lang="en">fast: the rules proposed to Lichess</span><span lang="tr">hızlı: Lichess’e önerilen kurallar</span></label>
@@ -4899,6 +4899,12 @@ cannotBeMated(pieces, white)     <span class="c" lang="en">// true: White (false
   </div>
   <p class="hint"><span lang="en">The search’s budget is not a setting: the defaults are the ones measured, and the README says where to change them.</span><span lang="tr">Aramanın bütçesi bir ayar değil: varsayılanlar ölçülenler; README nerede değiştirileceğini söylüyor.</span></p>
   <div class="files" id="dl-files"></div>
+</section>
+
+<section class="panel alt">
+  <h2><span lang="en">The whole arbiter, in 23 languages</span><span lang="tr">Hakemin tamamı, 23 dilde</span></h2>
+  <p class="dim"><span lang="en">The fast version’s ladder and everything around it, written to be read: FEN reading and checking, legal moves in standard chess and Chess960, the material test, the lock detector, the Domino search, and a game with its flags, move rules, repetitions and result. One file beside the lock detector’s, 500 to 1,100 lines, on each language’s standard library: C, C++, C#, Crystal, Dart, Elixir, Go, Haskell, Java, JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift, TypeScript, Zig. The same answers as Mateless’s engine, slower: where speed counts, take the package above.</span><span lang="tr">Hızlı sürümün merdiveni ve çevresindeki her şey, okunmak için yazılmış hâliyle: FEN okuma ve denetleme, standart satrançta ve Chess960’ta legal hamleler, materyal testi, kilit dedektörü, Domino araması; bayrakları, hamle kuralları, tekrarları ve sonucuyla bir oyun. Kilit dedektörünün dosyasının yanında tek dosya, 500 ile 1.100 satır arası, her dilin yalnızca standart kütüphanesiyle: C, C++, C#, Crystal, Dart, Elixir, Go, Haskell, Java, JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift, TypeScript, Zig. Cevapları Mateless’in motoruyla aynı, ama daha yavaş: hız önemliyse yukarıdaki paketi al.</span></p>
+  <a class="btn" id="dl-arbiterzip" href="https://github.com/cuneytinan/Mateless/raw/main/mateless-arbiter.zip" download="mateless-arbiter.zip"><span lang="en">Download mateless-arbiter.zip</span><span lang="tr">mateless-arbiter.zip indir</span></a>
 </section>
 
 <section class="panel alt">

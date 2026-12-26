@@ -22,7 +22,9 @@ It reads bitboards only. It generates no move and searches nothing. A knight, ro
 the board fails it at once, and so do two bishops of one side on squares of one colour or a
 possible en passant capture. It is **sound, not complete**: a structure it passes can never be
 opened, but a position it fails may still be dead. Mateless's
-[full ladder](https://github.com/cuneytinan/Mateless#the-ladder) adds a short search behind it.
+[full ladder](https://github.com/cuneytinan/Mateless#the-ladder) adds a short search behind it; the
+whole of it, with the board, the moves and a game, is in
+[`arbiter/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter), in the same languages.
 
 ## Calling it
 
