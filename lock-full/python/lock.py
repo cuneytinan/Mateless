@@ -705,6 +705,8 @@ def stalemated_flagged(p, white):
          p.black_pawns, p.black_knights, p.black_bishops, p.black_rooks, p.black_queens, p.black_king]
     f = 0 if white else 1
     b, o = 6 * f, 6 * (1 - f)
+    if not m[5] or not m[11] or steps(m[5]) & m[11]:
+        return False  # no game reaches a board without a king, or with the two side by side
     if p.en_passant or m[b + 1] | m[b + 2] | m[b + 3] | m[b + 4] or m[o + 1] | m[o + 3] | m[o + 4]:
         return False
     if p.white_to_move != white:

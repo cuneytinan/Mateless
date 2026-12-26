@@ -636,6 +636,7 @@ stalemated m side ep =
 -- that (with none, that one move ended the game). Not with an en passant right.
 stalematedFlagged :: Pieces -> Bool -> Bool
 stalematedFlagged p white
+  | at 5 == 0 || at 11 == 0 || steps (at 5) .&. at 11 /= 0 = False  -- no game reaches a board without a king, or with the two side by side
   | enPassant p = False
   | (at (b + 1) .|. at (b + 2) .|. at (b + 3) .|. at (b + 4)) /= 0 = False
   | (at (o + 1) .|. at (o + 3) .|. at (o + 4)) /= 0 = False

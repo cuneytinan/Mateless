@@ -624,7 +624,9 @@ let stalemated_flagged p white =
              p.black_pawns; p.black_knights; p.black_bishops; p.black_rooks; p.black_queens; p.black_king |] in
   let f = if white then 0 else 1 in
   let b = 6 * f and o = 6 * (1 - f) in
-  if p.en_passant || (m.(b + knight_k) ||| m.(b + bishop_k) ||| m.(b + rook_k) ||| m.(b + queen_k)) <> 0L
+  (* no game reaches a board without a king, or with the two side by side *)
+  if m.(king_k) = 0L || m.(6 + king_k) = 0L || (steps m.(king_k) &&& m.(6 + king_k)) <> 0L then false
+  else if p.en_passant || (m.(b + knight_k) ||| m.(b + bishop_k) ||| m.(b + rook_k) ||| m.(b + queen_k)) <> 0L
      || (m.(o + knight_k) ||| m.(o + rook_k) ||| m.(o + queen_k)) <> 0L then false
   else if p.white_to_move <> white then
     let moves = legal_moves m (1 - f) 0L in

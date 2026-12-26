@@ -680,7 +680,9 @@ object Lock {
     val f = if (white) 0 else 1
     val b = 6 * f
     val o = 6 * (1 - f)
-    if (p.enPassant || (m(b + Knight) | m(b + Bishop) | m(b + Rook) | m(b + Queen)) != 0 ||
+    // no game reaches a board without a king, or with the two side by side
+    if (m(King) == 0 || m(6 + King) == 0 || (steps(m(King)) & m(6 + King)) != 0) false
+    else if (p.enPassant || (m(b + Knight) | m(b + Bishop) | m(b + Rook) | m(b + Queen)) != 0 ||
         (m(o + Knight) | m(o + Rook) | m(o + Queen)) != 0) false
     else if (p.whiteToMove != white) {
       val moves = legalMoves(m, 1 - f, 0L)

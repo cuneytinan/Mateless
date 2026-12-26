@@ -832,6 +832,8 @@ bool _stalematedFlagged(Pieces p, bool white) {
     ...[p.blackPawns, p.blackKnights, p.blackBishops, p.blackRooks, p.blackQueens, p.blackKing],
   ];
   final f = white ? 0 : 1, b = 6 * f, o = 6 * (1 - f);
+  // no game reaches a board without a king, or with the two side by side
+  if (m[5] == 0 || m[11] == 0 || _steps(m[5]) & m[11] != 0) return false;
   if (p.enPassant || m[b + 1] | m[b + 2] | m[b + 3] | m[b + 4] != 0) return false;
   if (m[o + 1] | m[o + 3] | m[o + 4] != 0) return false;
   if (p.whiteToMove != white) {

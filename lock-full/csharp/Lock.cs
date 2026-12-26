@@ -672,6 +672,8 @@ public static class Lock
         ulong[] m = { p.WhitePawns, p.WhiteKnights, p.WhiteBishops, p.WhiteRooks, p.WhiteQueens, p.WhiteKing,
                       p.BlackPawns, p.BlackKnights, p.BlackBishops, p.BlackRooks, p.BlackQueens, p.BlackKing };
         int f = white ? 0 : 1, b = 6 * f, o = 6 * (1 - f);
+        // no game reaches a board without a king, or with the two side by side
+        if (m[K.King] == 0 || m[6 + K.King] == 0 || (Steps(m[K.King]) & m[6 + K.King]) != 0) return false;
         if (p.EnPassant || (m[b + K.Knight] | m[b + K.Bishop] | m[b + K.Rook] | m[b + K.Queen]) != 0 || (m[o + K.Knight] | m[o + K.Rook] | m[o + K.Queen]) != 0)
             return false;
         if (p.WhiteToMove != white)

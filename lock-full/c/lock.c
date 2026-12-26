@@ -669,6 +669,7 @@ static bool stalemated_flagged(const Pieces *p, bool white) {
     Set m[12] = { p->white_pawns, p->white_knights, p->white_bishops, p->white_rooks, p->white_queens, p->white_king,
                   p->black_pawns, p->black_knights, p->black_bishops, p->black_rooks, p->black_queens, p->black_king };
     int f = white ? 0 : 1, b = 6 * f, o = 6 * (1 - f);
+    if (!m[KING] || !m[6 + KING] || (steps(m[KING]) & m[6 + KING])) return false;   /* no game reaches a board without a king, or with the two side by side */
     if (p->en_passant || (m[b + KNIGHT] | m[b + BISHOP] | m[b + ROOK] | m[b + QUEEN]) || (m[o + KNIGHT] | m[o + ROOK] | m[o + QUEEN]))
         return false;
     Move moves[MAX_MOVES];

@@ -594,6 +594,7 @@ function stalematedFlagged(p, white) {
   const m = [p.whitePawns, p.whiteKnights, p.whiteBishops, p.whiteRooks, p.whiteQueens, p.whiteKing,
              p.blackPawns, p.blackKnights, p.blackBishops, p.blackRooks, p.blackQueens, p.blackKing];
   const f = white ? 0 : 1, b = 6 * f, o = 6 * (1 - f);
+  if (!m[5] || !m[11] || steps(m[5]) & m[11]) return false;   // no game reaches a board without a king, or with the two side by side
   if (p.enPassant || m[b + 1] | m[b + 2] | m[b + 3] | m[b + 4] || m[o + 1] | m[o + 3] | m[o + 4]) return false;
   if (p.whiteToMove !== white) {
     const moves = legalMoves(m, 1 - f, 0n);

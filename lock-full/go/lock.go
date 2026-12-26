@@ -952,6 +952,10 @@ func stalematedFlagged(p Pieces, white bool) bool {
 		f = 0
 	}
 	b, o := 6*f, 6*(1-f)
+	// no game reaches a board without a king, or with the two side by side
+	if m[king] == 0 || m[6+king] == 0 || steps(m[king])&m[6+king] != 0 {
+		return false
+	}
 	if p.EnPassant || m[b+knightKind]|m[b+bishop]|m[b+rook]|m[b+queen] != 0 || m[o+knightKind]|m[o+rook]|m[o+queen] != 0 {
 		return false
 	}

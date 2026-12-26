@@ -668,6 +668,8 @@ proc stalematedFlagged(p: Pieces, white: bool): bool =
   let f = if white: 0 else: 1
   let b = 6 * f
   let o = 6 * (1 - f)
+  # no game reaches a board without a king, or with the two side by side
+  if m[kingKind] == 0 or m[6 + kingKind] == 0 or (steps(m[kingKind]) and m[6 + kingKind]) != 0: return false
   if p.enPassant or (m[b + knightKind] or m[b + bishopKind] or m[b + rookKind] or m[b + queenKind]) != 0 or
      (m[o + knightKind] or m[o + rookKind] or m[o + queenKind]) != 0: return false
   if p.whiteToMove != white:

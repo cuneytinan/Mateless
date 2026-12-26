@@ -711,6 +711,8 @@ object Lock {
         val f = if (white) 0 else 1
         val b = 6 * f
         val o = 6 * (1 - f)
+        // no game reaches a board without a king, or with the two side by side
+        if (m[KING] == 0L || m[6 + KING] == 0L || (steps(m[KING]) and m[6 + KING]) != 0L) return false
         if (p.enPassant || (m[b + KNIGHT] or m[b + BISHOP] or m[b + ROOK] or m[b + QUEEN]) != 0L ||
             (m[o + KNIGHT] or m[o + ROOK] or m[o + QUEEN]) != 0L) return false
         if (p.whiteToMove != white) {

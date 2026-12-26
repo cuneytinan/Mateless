@@ -142,7 +142,7 @@ defmodule Lock do
   defp squares(s), do: [s &&& -s | squares(s &&& s - 1)]
 
   # The square of a one-square set.
-  defp square_of(b), do: count(b - 1 &&& @all)
+  defp square_of(b), do: count(b - 1)
 
   @doc "The pieces of a FEN. The en passant square counts only if a pawn can capture onto it."
   def from_fen(fen) do
@@ -918,6 +918,10 @@ defmodule Lock do
       for({side, kinds} <- [{f, 1..4}, {o, [1, 3, 4]}], kind <- kinds, do: men(m, side, kind))
 
     cond do
+      # no game reaches a board without a king, or with the two side by side
+      p.white_king == 0 or p.black_king == 0 or (steps(p.white_king) &&& p.black_king) != 0 ->
+        false
+
       p.en_passant or union(others) != 0 ->
         false
 

@@ -677,6 +677,8 @@ local function stalemated_flagged(p, white)
               p.black_pawns, p.black_knights, p.black_bishops, p.black_rooks, p.black_queens, p.black_king }
   local f = white and 0 or 1
   local b, o = 6 * f, 6 * (1 - f)
+  -- no game reaches a board without a king, or with the two side by side
+  if m[KING] == 0 or m[6 + KING] == 0 or steps(m[KING]) & m[6 + KING] ~= 0 then return false end
   if p.en_passant or m[b + KNIGHT] | m[b + BISHOP] | m[b + ROOK] | m[b + QUEEN] ~= 0
      or m[o + KNIGHT] | m[o + ROOK] | m[o + QUEEN] ~= 0 then return false end
   if p.white_to_move ~= white then

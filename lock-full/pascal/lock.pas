@@ -947,6 +947,8 @@ begin
   if white then f := 0 else f := 1;
   b := 6 * f;
   o := 6 * (1 - f);
+  // no game reaches a board without a king, or with the two side by side
+  if (m[KingK] = 0) or (m[6 + KingK] = 0) or ((Steps(m[KingK]) and m[6 + KingK]) <> 0) then Exit(False);
   if p.EnPassant or ((m[b + KnightK] or m[b + BishopK] or m[b + RookK] or m[b + QueenK]) <> 0)
      or ((m[o + KnightK] or m[o + RookK] or m[o + QueenK]) <> 0) then Exit(False);
   if p.WhiteToMove <> white then

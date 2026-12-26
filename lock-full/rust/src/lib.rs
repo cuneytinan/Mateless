@@ -1152,6 +1152,10 @@ fn stalemated_flagged(p: &Pieces, white: bool) -> bool {
     ];
     let f = if white { 0 } else { 1 };
     let (b, o) = (6 * f, 6 * (1 - f));
+    // no game reaches a board without a king, or with the two side by side
+    if m[KING] == 0 || m[6 + KING] == 0 || steps(m[KING]) & m[6 + KING] != 0 {
+        return false;
+    }
     if p.en_passant
         || m[b + KNIGHT] | m[b + BISHOP] | m[b + ROOK] | m[b + QUEEN] != 0
         || m[o + KNIGHT] | m[o + ROOK] | m[o + QUEEN] != 0

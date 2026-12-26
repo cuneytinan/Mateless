@@ -686,6 +686,8 @@ module Lock
     f = white ? 0 : 1
     b = 6 * f
     o = 6 * (1 - f)
+    # no game reaches a board without a king, or with the two side by side
+    return false if m[KING] == 0 || m[6 + KING] == 0 || steps(m[KING]) & m[6 + KING] != 0
     return false if p.en_passant || (m[b + KNIGHT] | m[b + BISHOP] | m[b + ROOK] | m[b + QUEEN]) != 0 ||
                     (m[o + KNIGHT] | m[o + ROOK] | m[o + QUEEN]) != 0
     if p.white_to_move != white

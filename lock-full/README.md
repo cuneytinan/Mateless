@@ -126,8 +126,9 @@ right, so on such a FEN it may prove less than Mateless, never more.
 On the web, the Dart version works compiled to WebAssembly. Dart compiled to JavaScript has no 64-bit
 integers and refuses to build it; there, call the JavaScript version.
 
-`fromFen` does not check the FEN. The position must have one king a side, not next to each other, and
-no pawn on the first or last rank; on a board no game can reach, some languages may not return.
+`fromFen` does not check the FEN. The answers hold for positions a game can reach; on any other board
+(a king missing, the two side by side, a pawn on the last rank) every language still returns, with the
+same answer, but the answer means nothing.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each test answers both sides for
 every position and prints `<language>: 66100 positions, 0 wrong`.

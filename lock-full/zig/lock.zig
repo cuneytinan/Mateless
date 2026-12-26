@@ -836,6 +836,8 @@ fn stalematedFlagged(p: Pieces, white: bool) bool {
     const f: usize = if (white) 0 else 1;
     const b = 6 * f;
     const o = 6 * (1 - f);
+    // no game reaches a board without a king, or with the two side by side
+    if (m[kind_king] == 0 or m[6 + kind_king] == 0 or steps(m[kind_king]) & m[6 + kind_king] != 0) return false;
     if (p.en_passant or (m[b + kind_knight] | m[b + kind_bishop] | m[b + kind_rook] | m[b + kind_queen]) != 0 or
         (m[o + kind_knight] | m[o + kind_rook] | m[o + kind_queen]) != 0) return false;
     var moves: MoveList = .{};

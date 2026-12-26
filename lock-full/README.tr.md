@@ -128,8 +128,9 @@ az ispatlayabilir, asla fazla değil.
 Dart sürümü webde WebAssembly olarak derlenince çalışıyor. JavaScript'e derlenen Dart'ta 64 bitlik
 tamsayı yok, orada derlenmiyor; onun yerine JavaScript sürümünü çağır.
 
-`fromFen`, FEN'i denetlemiyor. Pozisyonda her tarafın bir şahı olmalı, şahlar yan yana durmamalı, ilk ve
-son yatayda piyon olmamalı; hiçbir oyunun varamayacağı bir tahtada bazı diller geri dönmeyebilir.
+`fromFen`, FEN'i denetlemiyor. Cevaplar bir oyunun varabileceği pozisyonlar için geçerli; başka bir
+tahtada (şahlardan biri yok, iki şah yan yana, son yatayda piyon) her dil yine geri dönüyor ve aynı
+cevabı veriyor, ama o cevabın bir anlamı yok.
 
 `sh test-all.sh`, derleyicisi kurulu olan her testi çalıştırıyor. Her test her pozisyonda iki
 tarafı da cevaplıyor ve `<dil>: 66100 positions, 0 wrong` yazıyor.
