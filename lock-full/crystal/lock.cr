@@ -192,7 +192,7 @@ module Lock
   end
 
   # The lock: no series of legal moves opens the structure for the side asked about.
-  private def locked(p : Pieces, white : Bool) : Bool
+  def locked(p : Pieces, white : Bool) : Bool
     if after = forced_step(p)
       return locked(after, white)
     end
@@ -680,7 +680,7 @@ module Lock
   # move: it has a legal move, and each one does that. With the flagged side to move: it has
   # exactly one legal move (a promotion is four), after which every move of the mater's, if it has
   # any, does that (with none, that one move ended the game). Not with an en passant right.
-  private def stalemated_flagged(p : Pieces, white : Bool) : Bool
+  def stalemated_flagged(p : Pieces, white : Bool) : Bool
     m = [p.white_pawns, p.white_knights, p.white_bishops, p.white_rooks, p.white_queens, p.white_king,
          p.black_pawns, p.black_knights, p.black_bishops, p.black_rooks, p.black_queens, p.black_king]
     f = white ? 0 : 1

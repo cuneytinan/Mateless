@@ -1,7 +1,7 @@
 // Tests Lock.cs on ../positions.tsv:  dotnet run -c Release -- [positions.tsv]
 using System;
 using System.IO;
-using Mateless.Second;
+using Mateless.LockFull;
 
 string path = args.Length > 0 ? args[0] : "../positions.tsv";
 int n = 0, bad = 0;

@@ -39,7 +39,7 @@ never be opened; one it fails may still be dead.
 
 Squares: a1 = 0, b1 = 1, ..., h8 = 63. A set of squares (a bitboard) is a 'Word64'.
 -}
-module Lock (Pieces(..), fromFen, cannotBeMated) where
+module Lock (Pieces(..), fromFen, cannotBeMated, locked, stalematedFlagged) where
 
 import Data.Bits (bit, complement, countTrailingZeros, popCount, shiftL, shiftR, testBit, (.&.), (.|.))
 import Data.Char (isUpper, ord, toUpper)

@@ -716,4 +716,8 @@ function lock.cannot_be_mated(p, white)
   return locked(p, white) or stalemated_flagged(p, white)
 end
 
+-- Its two halves, for a program that asks them at different times.
+lock.locked = locked
+lock.stalemated_flagged = stalemated_flagged
+
 return lock

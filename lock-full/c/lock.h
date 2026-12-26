@@ -26,4 +26,9 @@ Pieces lock_from_fen(const char *fen);
 /* Can White (white = true) or Black never be mated, by the lock detector? */
 bool lock_cannot_be_mated(const Pieces *p, bool white);
 
+/* Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+   stalemated flagged side. */
+bool lock_locked(const Pieces *p, bool white);
+bool lock_stalemated_flagged(const Pieces *p, bool white);
+
 #endif

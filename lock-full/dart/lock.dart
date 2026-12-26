@@ -238,12 +238,12 @@ Iterable<int> _squares(int s) sync* {
 int _squareOf(int b) => _count(b - 1);
 
 /// Can White ([white] = true) or Black never be mated, by the lock detector?
-bool cannotBeMated(Pieces p, bool white) => _locked(p, white) || _stalematedFlagged(p, white);
+bool cannotBeMated(Pieces p, bool white) => locked(p, white) || stalematedFlagged(p, white);
 
 /// The lock: no series of legal moves opens the structure for the side asked about.
-bool _locked(Pieces p, bool white) {
+bool locked(Pieces p, bool white) {
   final after = _forcedStep(p);
-  if (after != null) return _locked(after, white);
+  if (after != null) return locked(after, white);
   final wx = p.whiteKnights | p.whiteRooks | p.whiteQueens;
   final bx = p.blackKnights | p.blackRooks | p.blackQueens;
   if (wx | bx != 0) return _boxedLock(p, white, wx, bx);
@@ -826,7 +826,7 @@ bool _stalemated(List<int> m, int side, int ep) =>
 /// move: it has a legal move, and each one does that. With the flagged side to move: it has
 /// exactly one legal move (a promotion is four), after which every move of the mater's, if it has
 /// any, does that (with none, that one move ended the game). Not with an en passant right.
-bool _stalematedFlagged(Pieces p, bool white) {
+bool stalematedFlagged(Pieces p, bool white) {
   final m = [
     ...[p.whitePawns, p.whiteKnights, p.whiteBishops, p.whiteRooks, p.whiteQueens, p.whiteKing],
     ...[p.blackPawns, p.blackKnights, p.blackBishops, p.blackRooks, p.blackQueens, p.blackKing],

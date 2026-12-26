@@ -1,0 +1,82 @@
+// Tests Arbiter.scala on ../positions.tsv, ../games.tsv and ../perft.tsv:
+//   scalac Lock.scala Clock.scala Arbiter.scala Test.scala && scala Test [the folder of the three files]
+import scala.io.Source
+import Arbiter.{Game, Move, NoSquare, Position, Proof, Reason, Result}
+
+object Test {
+  private var wrong = 0
+
+  /** One answer against the file's. */
+  private def check(fen: String, what: String, expected: String, got: Any): Unit =
+    if (expected != got.toString) {
+      wrong += 1
+      if (wrong <= 10) println(s"wrong: $fen: $what: expected $expected, got $got")
+    }
+
+  /** The lines of a file that are not comments, cut at their tabs. */
+  private def lines(folder: String, name: String): Vector[Array[String]] = {
+    val source = Source.fromFile(s"$folder/$name", "UTF-8")
+    try source.getLines().filter(line => line.nonEmpty && !line.startsWith("#")).map(_.split("\t", -1)).toVector
+    finally source.close()
+  }
+
+  /** What was read, as the file writes it: the files of the rooks that may castle, en passant, the clock. */
+  private def readAs(p: Position): String = {
+    val rooks = p.rooks.zipWithIndex.collect { case (sq, i) if sq != NoSquare => (if (i < 2) "ABCDEFGH" else "abcdefgh").charAt(sq % 8) }
+    val ep = if (p.enPassant == NoSquare) "-" else s"${"abcdefgh".charAt(p.enPassant % 8)}${p.enPassant / 8 + 1}"
+    s"${if (rooks.isEmpty) "-" else rooks.mkString} $ep ${p.halfmove}"
+  }
+
+  private def proofAs(proof: Proof): String =
+    if (proof.proven == Set[Reason](Reason.Mate, Reason.Horizon, Reason.Budget)(proof.reason)) "proven and reason disagree"
+    else s"${proof.reason.words} ${proof.nodes}"
+
+  private def square(name: String): Int = (name.charAt(0) - 'a') + 8 * (name.charAt(1) - '1')
+
+  private def bit(b: Boolean): String = if (b) "1" else "0"
+
+  def main(args: Array[String]): Unit = {
+    val folder = if (args.nonEmpty) args(0) else ".."
+
+    val positions = lines(folder, "positions.tsv")
+    for (f <- positions)
+      (try Right(Arbiter.readFen(f(0), f(1).startsWith("strict"))) catch { case e: IllegalArgumentException => Left(e.getMessage) }) match {
+        case Left(why) => check(f(0), "read", f(2), why)
+        case Right(p) =>
+          check(f(0), "read", f(2), readAs(p))
+          if (f.length > 4) {
+            // "loose 150": asked under the 75-move rule
+            val moveRule = f(1).split(" ").drop(1).headOption.fold(0)(_.toInt)
+            check(f(0), "White", f(3), proofAs(Arbiter.cannotBeMated(p, true, moveRule)))
+            check(f(0), "Black", f(4), proofAs(Arbiter.cannotBeMated(p, false, moveRule)))
+          }
+      }
+
+    val games = lines(folder, "games.tsv")
+    for (f <- games) {
+      val g = new Game(Arbiter.readFen(f(0)), fiftyMoves = f(1).startsWith("50"), threefold = f(1).endsWith("3"))
+      if (g.play(Move(0, 0))) check(f(0), "a1a1", "refused", "played")
+      val reps = new StringBuilder(g.repetitions.toString)
+      val claims = new StringBuilder(bit(g.canClaim))
+      for (m <- if (f(2) == "-") Array[String]() else f(2).split(" ")) {
+        if (!g.play(Move(square(m), square(m.drop(2)), m.drop(4).headOption))) check(f(0), "move", m, "not legal")
+        reps.append(g.repetitions)
+        claims.append(bit(g.canClaim))
+      }
+      if (g.result != Result.Ongoing && Arbiter.legalMoves(g.position).exists(g.play)) check(f(0), "a move after the end", "refused", "played")
+      check(f(0), "repetitions", f(3), reps)
+      check(f(0), "claims", f(4), claims)
+      check(f(0), "result", f(5), g.result.words)
+      check(f(0), "White down at", f(6), g.whiteDownAt)
+      check(f(0), "Black down at", f(7), g.blackDownAt)
+      check(f(0), "White's flag falls", f(8), g.verdict(true).words)
+      check(f(0), "Black resigns", f(9), g.verdict(false, resigns = true).words)
+    }
+
+    val perfts = lines(folder, "perft.tsv")
+    for (f <- perfts) check(f(0), "perft", f(2), Arbiter.perft(Arbiter.readFen(f(0), strict = false), f(1).toInt))
+
+    println(s"scala: ${positions.size} positions, ${games.size} games, ${perfts.size} perfts, $wrong wrong")
+    sys.exit(if (wrong > 0) 1 else 0)
+  }
+}

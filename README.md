@@ -308,7 +308,7 @@ Turkish to choose. Seven tabs:
   the licence, a self-test and SHA256SUMS (`site/download/builder.js`; `test/package_check.js`
   builds and runs packages of every language and version). The search's budget is not a choice;
   the README says where to change it. Below it, the downloads for every language: the simple
-  arbiter (`mateless-arbiter.zip`) and the lock detector alone, both versions.
+  arbiter and the lock detector alone, both in both versions.
 
 The page is built from `site/` (one folder per tab, see [site/README.md](site/README.md)) and
 embeds the engine; after changing `src/` or `site/`:
@@ -445,6 +445,12 @@ lock detector's, on its language's standard library. All give this engine's answ
 included, on the same 9,303 positions, 700 games and 306 perfts ([arbiter/README.md](arbiter/README.md)).
 It is written to be read, not for speed: where speed counts, use the engine above.
 
+The full version's arbiter, in the same languages, is [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
+(the folder [`arbiter-full/`](arbiter-full/)): the full lock detector, the stuck mater, the second
+search tier, and the move and repetition rules counted in the proof. It is two files of 600 to 1,300
+and 200 to 420 lines beside the lock detector's, tested on 4,528 positions and 250 games
+([arbiter-full/README.md](arbiter-full/README.md)).
+
 ## Taking only the lock detector
 
 For a platform that wants the lock detector without the rest of the ladder.
@@ -563,8 +569,10 @@ lock/                the lock detector alone, in its simplest form, in 23 langua
 lock-full/           the full version's lock detector alone, the same way (lock-full/README.md)
 arbiter/             the whole arbiter in its simplest form, in 23 languages, and the positions, games
                      and perfts that test them all (arbiter/README.md)
-mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip
-                     lock/, lock-full/ and arbiter/, each as one download (tools/build-lock-zip.js)
+arbiter-full/        the full version's arbiter, the same way (arbiter-full/README.md)
+mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip, mateless-arbiter-full.zip
+                     lock/, lock-full/, arbiter/ and arbiter-full/, each as one download
+                     (tools/build-lock-zip.js)
 site/                the sources of index.html, one folder per tab; tools/build-site.js joins them
                      (site/README.md); site/second/: the full version's engine (JavaScript, Rust,
                      WebAssembly)
@@ -595,10 +603,11 @@ node game_flags_check.js 1 3000 200              # every flag that comes down, a
 node twosided_check.js <files>                   # both sides in one pass = each side alone, every field
 node trigger_check.js                            # testsAfter = the clock rule, takebacks included
 node build_check.js                              # mateless.js and .mjs = a build of src/, the page carries the same engine,
-                                                 # the test files of lock/, lock-full/ and arbiter/ and the zips are up to date
+                                                 # the test files of the four folders below and the zips are up to date
 (cd ../lock && sh test-all.sh)                   # the lock detector alone, every language, on lock/positions.tsv
 (cd ../lock-full && sh test-all.sh)              # the full version's, every language, on lock-full/positions.tsv
 (cd ../arbiter && sh test-all.sh)                # the simple arbiter, every language, on arbiter/'s three files
+(cd ../arbiter-full && sh test-all.sh)           # the full version's, every language, on arbiter-full/'s three files
 node page_check.js                               # the page, every tab, in headless Chromium
 node wasm_check.js                               # mateless.wasm = mateless.js
 node types_check.js                              # mateless.d.ts against the engine (npm i --no-save typescript)

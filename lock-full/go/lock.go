@@ -221,13 +221,13 @@ func FromFen(fen string) Pieces {
 
 // CannotBeMated answers: can White (white = true) or Black never be mated, by the lock detector?
 func CannotBeMated(p Pieces, white bool) bool {
-	return locked(p, white) || stalematedFlagged(p, white)
+	return Locked(p, white) || StalematedFlagged(p, white)
 }
 
-// The lock: no series of legal moves opens the structure for the side asked about.
-func locked(p Pieces, white bool) bool {
+// Locked is the lock: no series of legal moves opens the structure for the side asked about.
+func Locked(p Pieces, white bool) bool {
 	if after, ok := forcedStep(p); ok {
-		return locked(after, white)
+		return Locked(after, white)
 	}
 	wx := p.WhiteKnights | p.WhiteRooks | p.WhiteQueens
 	bx := p.BlackKnights | p.BlackRooks | p.BlackQueens
@@ -939,12 +939,12 @@ func (m *men) everyMoveStalemates(side int, moves []move) bool {
 	return true
 }
 
-// The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-// bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
+// StalematedFlagged is the last rule, the stalemated flagged side: a king and pawns that, whatever
+// the mater (a king, pawns and bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
 // move: it has a legal move, and each one does that. With the flagged side to move: it has exactly
 // one legal move (a promotion is four), after which every move of the mater's, if it has any, does
 // that (with none, that one move ended the game). Not with an en passant right.
-func stalematedFlagged(p Pieces, white bool) bool {
+func StalematedFlagged(p Pieces, white bool) bool {
 	m := men{p.WhitePawns, p.WhiteKnights, p.WhiteBishops, p.WhiteRooks, p.WhiteQueens, p.WhiteKing,
 		p.BlackPawns, p.BlackKnights, p.BlackBishops, p.BlackRooks, p.BlackQueens, p.BlackKing}
 	f := 1

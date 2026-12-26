@@ -157,8 +157,13 @@ export function cannotBeMated(p, white) {
   return locked(p, white) || stalematedFlagged(p, white);
 }
 
-/** The lock: no series of legal moves opens the structure for the side asked about. */
-function locked(p, white) {
+/**
+ * The lock: no series of legal moves opens the structure for the side asked about.
+ * @param {Pieces} p
+ * @param {boolean} white
+ * @returns {boolean}
+ */
+export function locked(p, white) {
   const after = forcedStep(p);
   if (after) return locked(after, white);
   const wx = p.whiteKnights | p.whiteRooks | p.whiteQueens, bx = p.blackKnights | p.blackRooks | p.blackQueens;
@@ -589,8 +594,11 @@ function stalemated(m, side, ep) {
     bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
     move: it has a legal move, and each one does that. With the flagged side to move: it has
     exactly one legal move (a promotion is four), after which every move of the mater's, if it has
-    any, does that (with none, that one move ended the game). Not with an en passant right. */
-function stalematedFlagged(p, white) {
+    any, does that (with none, that one move ended the game). Not with an en passant right.
+    @param {Pieces} p
+    @param {boolean} white
+    @returns {boolean} */
+export function stalematedFlagged(p, white) {
   const m = [p.whitePawns, p.whiteKnights, p.whiteBishops, p.whiteRooks, p.whiteQueens, p.whiteKing,
              p.blackPawns, p.blackKnights, p.blackBishops, p.blackRooks, p.blackQueens, p.blackKing];
   const f = white ? 0 : 1, b = 6 * f, o = 6 * (1 - f);

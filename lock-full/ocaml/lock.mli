@@ -20,3 +20,8 @@ val from_fen : string -> pieces
 
 (** Can White ([white] = true) or Black never be mated, by the lock detector? *)
 val cannot_be_mated : pieces -> bool -> bool
+
+(** Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+    stalemated flagged side. *)
+val locked : pieces -> bool -> bool
+val stalemated_flagged : pieces -> bool -> bool

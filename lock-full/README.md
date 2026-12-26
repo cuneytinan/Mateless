@@ -11,7 +11,9 @@ of `positions.tsv`.
 
 **Which one?** The fast version is two hundred lines, returns at once when a knight, rook or queen
 stands, and finds the locks of real games: it is the one proposed to Lichess. The full one proves
-more, rarely needed in play, at the price of more code.
+more, rarely needed in play, at the price of more code. The rest of the full version, with the board,
+the moves and a game, is in [`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full),
+in the same languages.
 
 ## What it answers
 
@@ -69,6 +71,10 @@ detector proves a little less, never wrongly.
 pieces = fromFen(fen)              // or fill Pieces from your own bitboards
 cannotBeMated(pieces, white)       // true: White (false: Black) can never be mated
 ```
+
+Its two halves can be called apart, `locked` and `stalematedFlagged` (the last rule), so that a
+program can ask the first only when a pawn move or a capture may have changed it, and the second after
+every move.
 
 `Pieces` holds sixteen fields. The full version needs each kind of piece apart, the side to move
 and whether each side may still castle:

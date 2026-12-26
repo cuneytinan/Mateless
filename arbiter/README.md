@@ -12,7 +12,9 @@ this file, the number of moves the search plays included.
 **Which one?** If your program already has a board, moves and games, and wants only the static test,
 take the lock detector alone
 ([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)). If you want the whole answer, or
-have no chess library in your language, take this one.
+have no chess library in your language, take this one. The full version's arbiter
+([`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full)) proves more,
+rarely needed in play, with more code.
 
 ## What it answers
 
@@ -168,7 +170,8 @@ Rust library in `rust/`.
 
 It is the fast version of Mateless, the one proposed to Lichess. The full version's extras (the
 frozen kings and the other rules of [`lock-full/`](https://github.com/cuneytinan/Mateless/tree/main/lock-full),
-the second search tier) are not here.
+the stuck mater, the second search tier, the rules counted in the proof) are in
+[`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full).
 
 ## Licence
 

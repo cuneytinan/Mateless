@@ -171,9 +171,11 @@ const fail = [];
   if (!await page.evaluate(() => { const r = document.getElementById('code').getBoundingClientRect(); return r.top >= -20 && r.top < innerHeight; }))
     fail.push('the lock tab\'s "In your own code" link does not scroll there');
 
-  // the Engine tab's download of the simple arbiter
+  // the Engine tab's downloads of the simple arbiter, both versions
   const arbiterZip = await page.getAttribute('#dl-arbiterzip', 'href');
   if (!/mateless-arbiter\.zip$/.test(arbiterZip || '')) fail.push('the Engine tab has no download of mateless-arbiter.zip');
+  const arbiterFullZip = await page.getAttribute('#dl-arbiterfullzip', 'href');
+  if (!/mateless-arbiter-full\.zip$/.test(arbiterFullZip || '')) fail.push('the Engine tab has no download of mateless-arbiter-full.zip');
 
   // 4. the rules: an anchor inside the tab
   await page.click('.tabs a[data-tab="rules"]');

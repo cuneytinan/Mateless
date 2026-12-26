@@ -4,7 +4,7 @@ page.png
 test/page.png
 rust/target*/
 rust/wasm/target/
-# What building the versions of lock/, lock-full/ and arbiter/ in place leaves (the zips leave it out too)
+# What building the versions of lock/, lock-full/, arbiter/ and arbiter-full/ in place leaves (the zips leave it out too)
 lock/*/test
 lock/haskell/build/
 lock/kotlin/lock.jar
@@ -44,5 +44,18 @@ arbiter/**/*.ppu
 arbiter/**/*.cm[iox]
 arbiter/**/__pycache__/
 arbiter/**/nimcache/
+arbiter-full/*/test
+arbiter-full/haskell/build/
+arbiter-full/kotlin/arbiter.jar
+arbiter-full/rust/target/
+arbiter-full/rust/Cargo.lock
+arbiter-full/csharp/bin/
+arbiter-full/csharp/obj/
+arbiter-full/**/*.class
+arbiter-full/**/*.o
+arbiter-full/**/*.ppu
+arbiter-full/**/*.cm[iox]
+arbiter-full/**/__pycache__/
+arbiter-full/**/nimcache/
 # What test/lock_layers.js writes: the positions no layer proves
 test/unproven.txt

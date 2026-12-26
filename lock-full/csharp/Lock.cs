@@ -39,7 +39,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 
-namespace Mateless.Second;
+namespace Mateless.LockFull;
 
 /// <summary>What the lock detector reads from a position.</summary>
 public readonly record struct Pieces(
@@ -164,8 +164,8 @@ public static class Lock
     /// <summary>Can White (white = true) or Black never be mated, by the lock detector?</summary>
     public static bool CannotBeMated(Pieces p, bool white) => Locked(p, white) || StalematedFlagged(p, white);
 
-    // The lock: no series of legal moves opens the structure for the side asked about.
-    static bool Locked(Pieces p, bool white)
+    /// <summary>The lock: no series of legal moves opens the structure for the side asked about.</summary>
+    public static bool Locked(Pieces p, bool white)
     {
         if (ForcedStep(p) is Pieces after) return Locked(after, white);
         ulong wx = p.WhiteKnights | p.WhiteRooks | p.WhiteQueens, bx = p.BlackKnights | p.BlackRooks | p.BlackQueens;
@@ -662,12 +662,14 @@ public static class Lock
         return true;
     }
 
-    // The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-    // bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
-    // move: it has a legal move, and each one does that. With the flagged side to move: it has
-    // exactly one legal move (a promotion is four), after which every move of the mater's, if it
-    // has any, does that (with none, that one move ended the game). Not with an en passant right.
-    static bool StalematedFlagged(Pieces p, bool white)
+    /// <summary>
+    /// The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
+    /// bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
+    /// move: it has a legal move, and each one does that. With the flagged side to move: it has
+    /// exactly one legal move (a promotion is four), after which every move of the mater's, if it
+    /// has any, does that (with none, that one move ended the game). Not with an en passant right.
+    /// </summary>
+    public static bool StalematedFlagged(Pieces p, bool white)
     {
         ulong[] m = { p.WhitePawns, p.WhiteKnights, p.WhiteBishops, p.WhiteRooks, p.WhiteQueens, p.WhiteKing,
                       p.BlackPawns, p.BlackKnights, p.BlackBishops, p.BlackRooks, p.BlackQueens, p.BlackKing };

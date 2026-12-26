@@ -229,7 +229,7 @@ pub fn cannotBeMated(p: Pieces, white: bool) bool {
 }
 
 /// The lock: no series of legal moves opens the structure for the side asked about.
-fn locked(p: Pieces, white: bool) bool {
+pub fn locked(p: Pieces, white: bool) bool {
     if (forcedStep(p)) |after| return locked(after, white);
     const wx = p.white_knights | p.white_rooks | p.white_queens;
     const bx = p.black_knights | p.black_rooks | p.black_queens;
@@ -828,7 +828,7 @@ fn everyMoveStalemates(m: Men, side: usize, moves: *const MoveList) bool {
 /// move: it has a legal move, and each one does that. With the flagged side to move: it has
 /// exactly one legal move (a promotion is four), after which every move of the mater's, if it has
 /// any, does that (with none, that one move ended the game). Not with an en passant right.
-fn stalematedFlagged(p: Pieces, white: bool) bool {
+pub fn stalematedFlagged(p: Pieces, white: bool) bool {
     const m: Men = .{
         p.white_pawns, p.white_knights, p.white_bishops, p.white_rooks, p.white_queens, p.white_king,
         p.black_pawns, p.black_knights, p.black_bishops, p.black_rooks, p.black_queens, p.black_king,

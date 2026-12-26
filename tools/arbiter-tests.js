@@ -2,10 +2,14 @@
 /* Writes arbiter/positions.tsv, arbiter/games.tsv and arbiter/perft.tsv: what every version of the
    simple arbiter (arbiter/) is tested on. Every answer in them is mateless.js's own.
      node tools/arbiter-tests.js            writes the three files (the same files every time)
-     node tools/arbiter-tests.js --check    says whether they are up to date
-     node tools/arbiter-tests.js --out <folder> [--seed <n>] [--scale <n>]
+     node tools/arbiter-tests.js --full     writes arbiter-full/'s: the full version's
+                                            (site/second/mateless.js), and positions near a move rule
+     node tools/arbiter-tests.js --check    says whether all six are up to date
+     node tools/arbiter-tests.js [--full] --out <folder> [--seed <n>] [--scale <n>]
                                             other files of the same kind, <scale> times as long
-   positions.tsv    FEN, how it is read (strict or loose), then either why it is refused, or:
+   positions.tsv    FEN, how it is read (strict or loose; in the full version's, "loose 150": asked
+                    under the 75-move rule, "loose 100" under the 50-move rule), then either why it
+                    is refused, or:
                     what was read (the files of the rooks that may castle, the en passant square,
                     the halfmove clock) and the proof for White and for Black: the rung that proves
                     it can never be mated or why none does, and the nodes the search played.
@@ -16,10 +20,11 @@
    perft.tsv        FEN, depth, the number of lines of legal moves (standard chess and Chess960; read
                     loose: one of the Chess Programming Wiki's positions is composed). */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const E = require('../mateless.js');
+const FULL = process.argv.includes('--full'), NAME = FULL ? 'site/second/mateless.js' : 'mateless.js';
+const E = require('../' + NAME);
 const ROOT = path.join(__dirname, '..');
 const arg = name => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
-const SCALE = +(arg('--scale') || 1), OUT = arg('--out') || path.join(ROOT, 'arbiter');
+const SCALE = +(arg('--scale') || 1), OUT = arg('--out') || path.join(ROOT, FULL ? 'arbiter-full' : 'arbiter');
 
 let rng = +(arg('--seed') || 20261226);
 const rand = () => { rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5; return (rng >>> 0) / 4294967296; };
@@ -31,17 +36,18 @@ const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // ─── Labels ──────────────────────────────────────────────────────────────────────────────
 
 const SHREDDER = { K: 'H', Q: 'A', k: 'h', q: 'a' };
-function proofText(pos, flagged) {
-  const p = E.proveCannotBeMated(pos, flagged);
-  const why = !p.proven ? p.failure : !p.staticProof ? 'domino' : E.materialCannotMate(pos, flagged) ? 'material' : 'lock';
+function proofText(pos, flagged, moveRule) {
+  const p = E.proveCannotBeMated(pos, flagged, FULL ? { moveRule } : {});
+  const why = !p.proven ? p.failure : p.staticProof ? (E.materialCannotMate(pos, flagged) ? 'material' : 'lock')
+    : p.stuck ? 'stuck' : p.ruled ? 'rules' : p.deep ? 'deep' : 'domino';
   return why + ' ' + p.nodes;
 }
-function label(fen, strict) {
+function label(fen, strict, moveRule = 0) {
   const r = E.fromFen(fen, { strict });
   if (r.error) return r.error;
   const f = E.toFen(r.position).split(' ');
   const read = f[2].replace(/[KQkq]/g, c => SHREDDER[c]) + ' ' + f[3] + ' ' + Math.min(9999, +f[4]);
-  return read + '\t' + proofText(r.position, E.WHITE) + '\t' + proofText(r.position, E.BLACK);
+  return read + '\t' + proofText(r.position, E.WHITE, moveRule) + '\t' + proofText(r.position, E.BLACK, moveRule);
 }
 
 // ─── Boards as 64 characters, a1 first; '.' is empty ─────────────────────────────────────────
@@ -304,24 +310,89 @@ function positionPool() {
   }
   return pool;
 }
+/* The full version's own: its lock detector's test positions, and positions near a move rule: few
+   men, locks and near misses, and real games with some of the men gone. [fen, strict, move rule] */
+function fullPool() {
+  const pool = [], read = f => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
+  const locks = read('lock-full/positions.tsv').filter(l => l && l[0] !== '#').map(l => l.split('\t')[0]);
+  const lichess = read('test/chasolver/lichess.txt').filter(l => /^(WB|W-|-B|--) /.test(l)).map(l => l.slice(3).trim());
+  const rows = zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'data', 'chasolver_unfair_games_2026-11-19.csv.gz'))).toString().split('\n').slice(1);
+  for (let i = 0; i < 6000 * SCALE; i++) pool.push([pick(locks), rand() < 0.3, 0]);
+  for (const row of rows) {                          // every game that ends with a king and pawns against a side in a stalemate or close to it
+    const fen = (row.split(',')[4] || '').trim(), men = fen.split(' ')[0];
+    if (rand() < 0.04 * SCALE || !/[nbrq].*[NBRQ]|[NBRQ].*[nbrq]/.test(men) && rand() < 0.2 * SCALE) if (fen) pool.push([fen, true, 0]);
+  }
+  for (let i = 0; i < 12000 * SCALE; i++) {
+    const rule = pick([100, 150]), clock = rule - (rand() < 0.7 ? 1 + ri(14) : 1 + ri(42)), t = rand();
+    let a, side = pick('wb'), castling = '-';
+    if (t < 0.4) {
+      a = Array(64).fill('.');
+      const put = c => { for (;;) { const q = ri(64); if (a[q] === '.' && !(/p/i.test(c) && (q < 8 || q > 55))) { a[q] = c; return; } } };
+      put('K'); put('k'); for (let j = 1 + ri(4); j > 0; j--) put(pick('QRBNqrbnPpPp'));
+    } else if (t < 0.6) {
+      a = parse(pick(locks));
+      const q = ri(64);
+      if (rand() < 0.5 && !/k/i.test(a[q])) a[q] = /p/i.test(a[q]) ? '.' : q > 7 && q < 56 ? pick('pPnNbB') : '.';
+    } else {
+      const fen = t < 0.8 ? (pick(rows).split(',')[4] || START).trim() : pick(lichess);
+      a = parse(fen); side = fen.split(' ')[1];
+      if (t > 0.9) for (let q = 0; q < 64; q++) if (!/k/i.test(a[q]) && rand() < 0.6) a[q] = '.';
+      if (rand() < 0.2) castling = 'KQkq';
+    }
+    pool.push([placement(a) + ' ' + side + ' ' + castling + ' - ' + clock + ' 120', false, rule]);
+  }
+  return pool;
+}
+/* Positions picked by hand, each the kind on which one part of the full version's rules decides the
+   answer: a castling right beside a stuck mater, a boxed rook or a move rule; a mate already on the
+   board; nets of four and five men; flights that pawns close; bishops that meet; a deep search and a
+   search under the move rule that run out of nodes. [fen, move rule] */
+const PICKED = [
+  ['4k2r/8/7p/5p1P/5PpK/6P1/3r4/8 b KQkq - 0 40', 0],
+  ['4k2r/p4p1p/4pPpP/6K1/1rr5/1q6/8/8 b KQkq - 0 40', 0],
+  ['k4B2/Pp6/1P6/3R4/7p/4B2P/8/3NK2R w KQkq - 0 40', 0],
+  ['8/8/3B2P1/2Q3R1/k7/p1P5/P7/4K2R w KQkq - 0 40', 0],
+  ['8/2B5/6p1/5pPk/p4P1p/P6P/8/4K2R w KQkq - 0 40', 0],
+  ['krb5/1p1p1p1p/1P1P1P1P/8/8/8/8/4K3 w b - 0 1', 0],
+  ['4k3/8/8/8/1p1p1p1p/1P1P1P1P/8/KRB5 b B - 0 1', 0],
+  ['4k3/8/8/8/8/1p1p1p1p/1P1P1P1P/KRB5 b B - 0 1', 0],
+  ['2r4k/5p2/2K2P2/8/8/8/8/8 w KQkq - 149 120', 150],
+  ['8/K6Q/8/8/8/2q5/8/k7 b - - 127 120', 150],
+  ['8/k7/8/8/8/8/3q4/1r3K2 w - - 143 120', 150],
+  ['6B1/8/2N5/8/4R3/8/8/1K2N1k1 b - - 115 120', 150],
+  ['7n/8/6q1/8/r3b3/k7/8/5K2 b - - 146 120', 150],
+  ['5R2/7k/8/8/8/K1B1B3/8/8 w - - 124 120', 150],
+  ['8/3b4/8/8/8/7R/K6k/8 b - - 138 120', 150],
+  ['3k1b2/2pBp3/1pPpPp1N/pP1P1Pp1/P5Pp/7P/6K1/8 b - - 146 120', 150],
+  ['6k1/1p5p/pPp3pP/PKPp1pPb/1B1PpP2/4P3/8/4B3 w - - 94 120', 100],
+  ['6k1/1p5p/pPp3pP/PKPp1pPb/1B1PpP2/4P3/8/4B3 w - - 94 120', 150],
+  ['6k1/1p3b1p/pPpB2pP/P1Pp1pP1/3P1P2/8/K7/8 b - - 142 120', 150],
+  ['6kB/R1PP2P1/P4PPp/1p6/5P1P/1K6/1P6/8 w - - 0 1', 0],
+  ['5r1k/K7/8/8/8/8/8/8 w KQkq - 83 120', 100],
+];
 /* Of each kind of answer an even share: the kinds are the reason for each side with its nodes,
-   or why the FEN is refused. The rare kinds are all kept. */
+   or why the FEN is refused. The rare kinds are all kept. (The full version's searches are longer:
+   their nodes are told apart by size only, and few of the long ones are kept.) */
 function positions() {
   const kinds = new Map(), seen = new Set(), pool = positionPool(), kept = [];
-  for (const [fen, strict] of pool) {
-    const line = fen + '\t' + (strict ? 'strict' : 'loose');
+  const size = text => text.replace(/\d+/, n => !FULL || n < 14 ? n : '2^' + Math.round(Math.log2(n))), dear = [];
+  for (const [fen, strict, rule] of FULL ? pool.concat(fullPool()) : pool) {
+    const line = fen + '\t' + (strict ? 'strict' : 'loose') + (rule ? ' ' + rule : '');
     if (seen.has(line) || /[\t\r\n]/.test(fen)) continue;
     seen.add(line);
-    const l = label(fen, strict), cut = l.split('\t');
-    if (strict && pool.checks.has(fen)) { kept.push(line + '\t' + l); continue; }
+    const l = label(fen, strict, rule), cut = l.split('\t');
+    if (strict && !FULL && pool.checks.has(fen)) { kept.push(line + '\t' + l); continue; }
+    if (FULL && cut.length > 1 && +cut[1].split(' ')[1] + +cut[2].split(' ')[1] > 120) { dear.push(line + '\t' + l); continue; }
     // also apart: a castling right or an en passant square on the board, and a clock put right
     const castles = /^[A-H]/i.test(cut[0]);
-    const kind = cut.length === 1 ? l : castles ? 'castling ' + cut[0].split(' ')[0] : cut[1] + ' ' + cut[2] + (/^- - /.test(cut[0]) ? '' : ' +') + (cut[0].split(' ')[2] === (fen.split(' ')[4] || '0') ? '' : ' !');
+    const kind = cut.length === 1 ? l : castles ? 'castling ' + cut[0].split(' ')[0] : size(cut[1]) + ' ' + size(cut[2]) + (/^- - /.test(cut[0]) ? '' : ' +') + (cut[0].split(' ')[2] === (fen.split(' ')[4] || '0') ? '' : ' !');
     if (!kinds.has(kind)) kinds.set(kind, []);
     kinds.get(kind).push(line + '\t' + l);
   }
-  const out = kept;
-  for (const lines of kinds.values()) out.push(...shuffle(lines).slice(0, (/^[a-z]+$/.test(lines[0].split('\t')[2]) ? 300 : 90) * SCALE));
+  const out = kept, share = FULL ? 16 : 90;
+  for (const lines of kinds.values()) out.push(...shuffle(lines).slice(0, (/^[a-z]+$/.test(lines[0].split('\t')[2]) ? (FULL ? 25 : 300) : share) * SCALE));
+  if (FULL) out.push(...PICKED.map(([fen, rule]) => fen + '\tloose' + (rule ? ' ' + rule : '') + '\t' + label(fen, false, rule)));
+  if (FULL) out.push(...shuffle(dear.filter(l => !/ [3-9]\d{3}| \d{5}/.test(l.split('\t').slice(3).join('\t')))).slice(0, 30 * SCALE));
   return shuffle(out);
 }
 
@@ -348,8 +419,8 @@ function shuttleStart() {
 function games() {
   const lichess = fs.readFileSync(path.join(ROOT, 'test', 'chasolver', 'lichess.txt'), 'utf8').split('\n').filter(l => /^(WB|W-|-B|--) /.test(l)).map(l => l.slice(3).trim());
   const rows = zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'data', 'chasolver_unfair_games_2026-11-19.csv.gz'))).toString().split('\n').slice(1);
-  const out = [], ends = {};
-  for (let tries = 0; out.length < 700 * SCALE; tries++) {
+  const out = [], ends = {}, wanted = FULL ? 250 : 700;
+  for (let tries = 0; out.length < wanted * SCALE; tries++) {
     const t = ri(10);
     let fen = t < 1 ? START : t < 2 ? start960() : t < 6 ? pick(lichess) : (pick(rows).split(',')[4] || START).trim();
     const f = fen.split(' ');
@@ -363,6 +434,11 @@ function games() {
     const s = E.fromFen(fen);
     if (s.error) continue;
     const g = new E.Game(s.position, { moveRule: fifty ? 100 : 150, repetition: threefold ? 3 : 5 });
+    /* the full version's searches near a rule can be long: a game whose searches are is left out */
+    let nodes = 0;
+    const cost = () => { if (FULL && E.hasLegalMove(g.position)) for (const p of E.proveBoth(g.position, { moveRule: g.moveRule, repetition: g.repetition, history: g.repetitionHistory() })) nodes += p.nodes; };
+    cost();
+    if (nodes > 100) continue;
     let status = g.status(), last = [null, null], reps = '1', claims = '';
     const claim = () => status ? '0' : g.claimable() ? '1' : '0';
     claims += claim();
@@ -374,10 +450,13 @@ function games() {
       moves.push(uci(m, p[1]));
       reps += g.repetitions;
       claims += claim();
+      cost();
+      if (nodes > 500) break;
     }
+    if (nodes > 500) continue;
     const end = E.RESULT_NAMES[status];
     // enough of every ending, and not only games cut short
-    if ((ends[end] || 0) >= (status ? 110 : 260) * SCALE && tries < 200000 * SCALE) continue;
+    if ((ends[end] || 0) >= (status ? 110 : 260) * wanted / 700 * SCALE && tries < 200000 * SCALE) continue;
     ends[end] = (ends[end] || 0) + 1;
     const over = status > 0, verdict = (side, resigned) => E.RESULT_NAMES[over ? status : g.flagVerdict(side, { resigned })];
     out.push([fen, (fifty ? 50 : 75) + ' ' + (threefold ? 3 : 5), moves.join(' ') || '-', reps, claims, end, g.whiteDownAt, g.blackDownAt,
@@ -392,6 +471,7 @@ function games() {
 function perfts() {
   const out = [];
   const add = (fen, depth) => out.push(fen + '\t' + depth + '\t' + E.perft(E.fromFen(fen, { strict: false }).position, depth));
+  if (FULL) { add(START, 2); add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 2); return out; }   // arbiter/ tests the moves
   add(START, 3);
   add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 3);     // the Chess Programming Wiki's positions
   add('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', 4);
@@ -420,17 +500,17 @@ function perfts() {
 // ─── The files ─────────────────────────────────────────────────────────────────────────────
 
 const HEADS = {
-  'positions.tsv': '# FEN, strict or loose, then why it is refused, or: what was read, the proof for White, the proof for Black.\n',
+  'positions.tsv': '# FEN, strict or loose' + (FULL ? ' (and the move rule it is asked under)' : '') + ', then why it is refused, or: what was read, the proof for White, the proof for Black.\n',
   'games.tsv': '# FEN, rules, moves, repetitions, claims, result, White and Black proven unable to mate at ply, result if White\'s flag falls, if Black resigns.\n',
   'perft.tsv': '# FEN, depth, lines of legal moves.\n',
 };
 let stale = false;
 for (const [name, make] of [['positions.tsv', positions], ['games.tsv', games], ['perft.tsv', perfts]]) {
-  const lines = make(), text = HEADS[name] + '# Written by tools/arbiter-tests.js in Mateless\'s repository; every answer is mateless.js\'s.\n' + lines.join('\n') + '\n';
+  const lines = make(), text = HEADS[name] + '# Written by tools/arbiter-tests.js in Mateless\'s repository; every answer is ' + NAME + '\'s.\n' + lines.join('\n') + '\n';
   const file = path.join(OUT, name);
   if (process.argv.includes('--check')) {
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) console.log(name + ' is up to date');
-    else { console.log(name + ' is out of date: run node tools/arbiter-tests.js'); stale = true; }
+    else { console.log(name + ' is out of date: run node tools/arbiter-tests.js' + (FULL ? ' --full' : '')); stale = true; }
   } else {
     fs.writeFileSync(file, text);
     console.log(name + ': ' + lines.length + ' lines, ' + text.length + ' bytes');
@@ -443,4 +523,6 @@ for (const [name, make] of [['positions.tsv', positions], ['games.tsv', games], 
     }
   }
 }
+if (process.argv.includes('--check') && !FULL && !arg('--out'))   // and the full version's
+  if (require('child_process').spawnSync(process.execPath, [__filename, '--full', '--check'], { stdio: 'inherit' }).status) stale = true;
 if (stale) process.exit(1);

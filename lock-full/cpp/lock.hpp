@@ -676,9 +676,13 @@ inline bool locked(const Pieces& p, bool white) {
 
 }  // namespace detail
 
+// The two halves of the answer, for a program that asks them at different times.
+using detail::locked;
+using detail::stalemated_flagged;
+
 // Can White (white = true) or Black never be mated, by the lock detector?
 inline bool cannot_be_mated(const Pieces& p, bool white) {
-    return detail::locked(p, white) || detail::stalemated_flagged(p, white);
+    return locked(p, white) || stalemated_flagged(p, white);
 }
 
 }  // namespace mateless::lock_full

@@ -62,6 +62,11 @@ function FromFen(const fen: string): TPieces;
 { Can White (white = True) or Black never be mated, by the lock detector? }
 function CannotBeMated(const p: TPieces; white: Boolean): Boolean;
 
+{ Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+  stalemated flagged side. }
+function Locked(const p: TPieces; white: Boolean): Boolean;
+function StalematedFlagged(const p: TPieces; white: Boolean): Boolean;
+
 implementation
 
 const

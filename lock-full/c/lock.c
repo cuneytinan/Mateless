@@ -156,14 +156,13 @@ static bool net_leaks(const Pieces *p, const Sets *s, bool white, Set occ);
 static int families(const Pieces *p, Set gaps, Set frozen, bool white);
 static bool boxed_lock(const Pieces *p, bool white, Set wx, Set bx);
 static bool stuck_mater(const Pieces *p, bool white);
-static bool stalemated_flagged(const Pieces *p, bool white);
 
 enum { FAMILY_LOCK, FAMILY_REFUTED, FAMILY_NONE };   /* what the families of the open pairs say at one level */
 
 /* The lock: no series of legal moves opens the structure for the side asked about. */
-static bool locked(const Pieces *p, bool white) {
+bool lock_locked(const Pieces *p, bool white) {
     Pieces after;
-    if (forced_step(p, &after)) return locked(&after, white);
+    if (forced_step(p, &after)) return lock_locked(&after, white);
     Set wx = p->white_knights | p->white_rooks | p->white_queens, bx = p->black_knights | p->black_rooks | p->black_queens;
     if (wx | bx) return boxed_lock(p, white, wx, bx);
     if (p->en_passant) return false;
@@ -185,7 +184,7 @@ static bool locked(const Pieces *p, bool white) {
 }
 
 bool lock_cannot_be_mated(const Pieces *p, bool white) {
-    return locked(p, white) || stalemated_flagged(p, white);
+    return lock_locked(p, white) || lock_stalemated_flagged(p, white);
 }
 
 /* The levels: both kings free (0), then each king frozen on its square (a wall for both sides)
@@ -665,7 +664,7 @@ static bool every_move_stalemates(const Set m[12], int side, const Move *moves, 
    move: it has a legal move, and each one does that. With the flagged side to move: it has
    exactly one legal move (a promotion is four), after which every move of the mater's, if it has
    any, does that (with none, that one move ended the game). Not with an en passant right. */
-static bool stalemated_flagged(const Pieces *p, bool white) {
+bool lock_stalemated_flagged(const Pieces *p, bool white) {
     Set m[12] = { p->white_pawns, p->white_knights, p->white_bishops, p->white_rooks, p->white_queens, p->white_king,
                   p->black_pawns, p->black_knights, p->black_bishops, p->black_rooks, p->black_queens, p->black_king };
     int f = white ? 0 : 1, b = 6 * f, o = 6 * (1 - f);

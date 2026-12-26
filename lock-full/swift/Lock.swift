@@ -229,7 +229,7 @@ public enum Lock {
     }
 
     /// The lock: no series of legal moves opens the structure for the side asked about.
-    private static func locked(_ p: Pieces, _ white: Bool) -> Bool {
+    public static func locked(_ p: Pieces, _ white: Bool) -> Bool {
         if let after = forcedStep(p) { return locked(after, white) }
         let wx = p.whiteKnights | p.whiteRooks | p.whiteQueens
         let bx = p.blackKnights | p.blackRooks | p.blackQueens
@@ -736,7 +736,7 @@ public enum Lock {
     /// move: it has a legal move, and each one does that. With the flagged side to move: it has
     /// exactly one legal move (a promotion is four), after which every move of the mater's, if it has
     /// any, does that (with none, that one move ended the game). Not with an en passant right.
-    private static func stalematedFlagged(_ p: Pieces, _ white: Bool) -> Bool {
+    public static func stalematedFlagged(_ p: Pieces, _ white: Bool) -> Bool {
         let m = [
             p.whitePawns, p.whiteKnights, p.whiteBishops, p.whiteRooks, p.whiteQueens, p.whiteKing,
             p.blackPawns, p.blackKnights, p.blackBishops, p.blackRooks, p.blackQueens, p.blackKing,

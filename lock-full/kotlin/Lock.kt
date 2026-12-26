@@ -162,7 +162,7 @@ object Lock {
     fun cannotBeMated(p: Pieces, white: Boolean): Boolean = locked(p, white) || stalematedFlagged(p, white)
 
     /** The lock: no series of legal moves opens the structure for the side asked about. */
-    private fun locked(p: Pieces, white: Boolean): Boolean {
+    fun locked(p: Pieces, white: Boolean): Boolean {
         val after = forcedStep(p)
         if (after != null) return locked(after, white)
         val wx = p.whiteKnights or p.whiteRooks or p.whiteQueens
@@ -705,7 +705,7 @@ object Lock {
         move: it has a legal move, and each one does that. With the flagged side to move: it has
         exactly one legal move (a promotion is four), after which every move of the mater's, if it
         has any, does that (with none, that one move ended the game). Not with an en passant right. */
-    private fun stalematedFlagged(p: Pieces, white: Boolean): Boolean {
+    fun stalematedFlagged(p: Pieces, white: Boolean): Boolean {
         val m = longArrayOf(p.whitePawns, p.whiteKnights, p.whiteBishops, p.whiteRooks, p.whiteQueens, p.whiteKing,
                             p.blackPawns, p.blackKnights, p.blackBishops, p.blackRooks, p.blackQueens, p.blackKing)
         val f = if (white) 0 else 1

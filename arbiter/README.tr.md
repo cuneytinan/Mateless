@@ -12,7 +12,9 @@ hamle sayısı da aynı.
 
 **Hangisi?** Programında tahta, hamleler ve oyun zaten varsa ve yalnızca statik testi istiyorsan
 kilit dedektörünü al ([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)). Bütün cevabı
-istiyorsan ya da dilinde bir satranç kütüphanesi yoksa bunu al.
+istiyorsan ya da dilinde bir satranç kütüphanesi yoksa bunu al. Tam sürümün hakemi
+([`arbiter-full/`](https://github.com/cuneytinan/Mateless/blob/main/arbiter-full/README.tr.md))
+daha çok şey ispatlıyor; oyunda seyrek gerekir, kodu da daha uzun.
 
 ## Neyi cevaplıyor
 
@@ -173,7 +175,8 @@ mikrosaniyeden az. Hız önemliyse Mateless'in kendisini kullan: `mateless.js`, 
 
 Bu, Mateless'in hızlı sürümü, Lichess'e önerileni. Tam sürümün ekleri (donmuş şahlar ve
 [`lock-full/`](https://github.com/cuneytinan/Mateless/tree/main/lock-full) klasöründeki öbür kurallar,
-aramanın ikinci kademesi) burada yok.
+hamlesiz kalan rakip, aramanın ikinci kademesi, ispatta sayılan kurallar)
+[`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full) klasöründe.
 
 ## Lisans
 

@@ -657,7 +657,7 @@ proc everyMoveStalemates(m: Men, side: int, moves: seq[Move]): bool =
     if not stalemated(play(m, side, mv), 1 - side, mv.passed): return false
   true
 
-proc stalematedFlagged(p: Pieces, white: bool): bool =
+proc stalematedFlagged*(p: Pieces, white: bool): bool =
   ## The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
   ## bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
   ## move: it has a legal move, and each one does that. With the flagged side to move: it has
@@ -680,7 +680,7 @@ proc stalematedFlagged(p: Pieces, white: bool): bool =
   let q = play(m, f, only[0])
   everyMoveStalemates(q, 1 - f, legalMoves(q, 1 - f, only[0].passed))
 
-proc locked(p: Pieces, white: bool): bool =
+proc locked*(p: Pieces, white: bool): bool =
   ## The lock: no series of legal moves opens the structure for the side asked about.
   let after = forcedStep(p)
   if after.isSome: return locked(after.get, white)

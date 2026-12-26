@@ -1,0 +1,90 @@
+// Tests arbiter.dart on ../positions.tsv, ../games.tsv and ../perft.tsv: dart run test.dart [the folder of the three files]
+import 'dart:io';
+
+import 'arbiter.dart';
+
+int wrong = 0;
+
+/// One answer against the file's.
+void check(String fen, String what, String expected, Object got) {
+  if (expected == '$got') return;
+  if (++wrong <= 10) print('wrong: $fen: $what: expected $expected, got $got');
+}
+
+/// What was read, as the file writes it: the files of the rooks that may castle, en passant, the clock.
+String readAs(Position p) {
+  final rooks = [
+    for (final (i, sq) in p.rooks.indexed)
+      if (sq != null) (i < 2 ? 'ABCDEFGH' : 'abcdefgh')[sq % 8],
+  ];
+  final sq = p.enPassant;
+  final ep = sq == null ? '-' : '${'abcdefgh'[sq % 8]}${sq ~/ 8 + 1}';
+  return '${rooks.isEmpty ? '-' : rooks.join()} $ep ${p.halfmove}';
+}
+
+String proofAs(Proof proof) {
+  if (proof.proven != (proof.reason.index <= Reason.rules.index)) return 'proven and reason disagree';
+  return '${proof.reason.name} ${proof.nodes}';
+}
+
+int square(String name) => 'abcdefgh'.indexOf(name[0]) + 8 * (int.parse(name[1]) - 1);
+
+void main(List<String> args) {
+  final folder = args.isNotEmpty ? args[0] : '..';
+
+  /// The lines of a file that are not comments, cut at their tabs.
+  List<List<String>> lines(String name) => [
+    for (final line in File('$folder/$name').readAsLinesSync())
+      if (line.isNotEmpty && !line.startsWith('#')) line.split('\t'),
+  ];
+
+  final positions = lines('positions.tsv');
+  for (final [fen, mode, read, ...proofs] in positions) {
+    final Position p;
+    try {
+      p = readFen(fen, strict: mode.startsWith('strict'));
+    } on FormatException catch (error) {
+      check(fen, 'read', read, error.message);
+      continue;
+    }
+    check(fen, 'read', read, readAs(p));
+    if (proofs.isEmpty) continue;
+    // 'loose 150': asked under the 75-move rule
+    final moveRule = mode.contains(' ') ? int.parse(mode.split(' ')[1]) : 0;
+    check(fen, 'White', proofs[0], proofAs(cannotBeMated(p, true, moveRule: moveRule)));
+    check(fen, 'Black', proofs[1], proofAs(cannotBeMated(p, false, moveRule: moveRule)));
+  }
+
+  final games = lines('games.tsv');
+  for (final [fen, rules, moves, reps, claims, result, whiteDown, blackDown, onTime, resigned] in games) {
+    final g = Game(readFen(fen), fiftyMoves: rules.startsWith('50'), threefold: rules.endsWith('3'));
+    if (g.play(const Move(0, 0))) check(fen, 'a1a1', 'refused', 'played');
+    var gotReps = '${g.repetitions}', gotClaims = g.canClaim ? '1' : '0';
+    for (final m in moves == '-' ? <String>[] : moves.split(' ')) {
+      if (!g.play(Move(square(m), square(m.substring(2)), m.length > 4 ? m[4] : null))) {
+        check(fen, 'move', m, 'not legal');
+        break;
+      }
+      gotReps += '${g.repetitions}';
+      gotClaims += g.canClaim ? '1' : '0';
+    }
+    if (g.result != Result.ongoing && legalMoves(g.position).any(g.play)) {
+      check(fen, 'a move after the end', 'refused', 'played');
+    }
+    check(fen, 'repetitions', reps, gotReps);
+    check(fen, 'claims', claims, gotClaims);
+    check(fen, 'result', result, g.result.words);
+    check(fen, 'White down at', whiteDown, g.whiteDownAt ?? -1);
+    check(fen, 'Black down at', blackDown, g.blackDownAt ?? -1);
+    check(fen, "White's flag falls", onTime, g.verdict(true).words);
+    check(fen, 'Black resigns', resigned, g.verdict(false, resigns: true).words);
+  }
+
+  final perfts = lines('perft.tsv');
+  for (final [fen, depth, count] in perfts) {
+    check(fen, 'perft', count, perft(readFen(fen, strict: false), int.parse(depth)));
+  }
+
+  print('dart: ${positions.length} positions, ${games.length} games, ${perfts.length} perfts, $wrong wrong');
+  exit(wrong > 0 ? 1 : 0);
+}

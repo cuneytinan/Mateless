@@ -11,7 +11,10 @@ Mateless'in tam sürümünün cevaplarını veriyor.
 
 **Hangisi?** Hızlı sürüm iki yüz satır, tahtada at, kale ya da vezir varken hemen dönüyor ve gerçek
 oyunların kilitlerini buluyor; Lichess'e önerilen o. Tam olan daha fazlasını ispatlıyor; oyunda
-nadiren gerekiyor, bedeli daha çok kod.
+nadiren gerekiyor, bedeli daha çok kod. Tam sürümün geri kalanı, tahtası, hamleleri ve oyunuyla,
+aynı dillerde
+[`arbiter-full/`](https://github.com/cuneytinan/Mateless/blob/main/arbiter-full/README.tr.md)
+klasöründe.
 
 ## Neyi cevaplıyor
 
@@ -71,6 +74,10 @@ biraz daha az ispatlar, asla yanlış ispatlamaz.
 pieces = fromFen(fen)              // ya da Pieces'ı kendi bitboard'larından doldur
 cannotBeMated(pieces, white)       // true: Beyaz (false: Siyah) asla mat edilemez
 ```
+
+İki yarısı ayrı ayrı da çağrılabilir: `locked` ve `stalematedFlagged` (son kural). Böylece bir program
+ilkini yalnızca bir piyon hamlesi ya da alış onu değiştirmiş olabilirken, ikincisini her hamleden
+sonra sorabilir.
 
 `Pieces` on altı alan taşıyor. Tam sürüm her taş türünü ayrı ayrı, sıranın kimde olduğunu ve
 her tarafın hâlâ rok yapıp yapamayacağını istiyor:

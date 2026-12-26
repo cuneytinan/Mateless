@@ -216,8 +216,8 @@ defmodule Lock do
   @doc "Can White (`white` = true) or Black never be mated, by the lock detector?"
   def cannot_be_mated?(p, white), do: locked?(p, white) or stalemated_flagged?(p, white)
 
-  # The lock: no series of legal moves opens the structure for the side asked about.
-  defp locked?(p, white) do
+  @doc "The lock: no series of legal moves opens the structure for the side asked about."
+  def locked?(p, white) do
     wx = p.white_knights ||| p.white_rooks ||| p.white_queens
     bx = p.black_knights ||| p.black_rooks ||| p.black_queens
 
@@ -900,12 +900,14 @@ defmodule Lock do
       legal_moves(q, other, passed) == []
   end
 
-  # The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-  # bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
-  # move: it has a legal move, and each one does that. With the flagged side to move: it has
-  # exactly one legal move (a promotion is four), after which every move of the mater's, if it has
-  # any, does that (with none, that one move ended the game). Not with an en passant right.
-  defp stalemated_flagged?(p, white) do
+  @doc """
+  The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
+  bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
+  move: it has a legal move, and each one does that. With the flagged side to move: it has
+  exactly one legal move (a promotion is four), after which every move of the mater's, if it has
+  any, does that (with none, that one move ended the game). Not with an en passant right.
+  """
+  def stalemated_flagged?(p, white) do
     m =
       {p.white_pawns, p.white_knights, p.white_bishops, p.white_rooks, p.white_queens,
        p.white_king, p.black_pawns, p.black_knights, p.black_bishops, p.black_rooks,

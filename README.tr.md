@@ -303,8 +303,8 @@ gelir). Varsayılan dil İngilizce; Türkçe seçilebilir. Yedi sekme:
   üçlü ve beşli tekrar için de aynısı). Motor hiç kırpılmıyor: seçimler bir ayar dosyasına giriyor;
   yanında README, lisans, öz test ve SHA256SUMS (`site/download/builder.js`; `test/package_check.js`
   her dil ve sürümden paketler üretip çalıştırıyor). Aramanın bütçesi bir seçim değil; README
-  nerede değiştirileceğini söylüyor. Altında bütün diller için indirmeler var: sade hakem
-  (`mateless-arbiter.zip`) ve iki sürümüyle yalnızca kilit dedektörü.
+  nerede değiştirileceğini söylüyor. Altında bütün diller için indirmeler var: sade hakem ve
+  yalnızca kilit dedektörü, ikisi de iki sürümüyle.
 
 Sayfa `site/`'tan kuruluyor (her sekmeye bir klasör, bkz. [site/README.md](site/README.md)) ve
 motoru gömülü taşıyor; `src/` ya da `site/` değişince:
@@ -441,6 +441,12 @@ standart kütüphanesiyle. Hepsi aynı 9.303 pozisyonda, 700 oyunda ve 306 perft
 cevaplarını veriyor, düğüm sayıları dahil ([arbiter/README.tr.md](arbiter/README.tr.md)). Hız için
 değil, okunmak için yazıldı: hız önemliyse yukarıdaki motoru kullan.
 
+Tam sürümün hakemi, aynı dillerde, [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
+([`arbiter-full/`](arbiter-full/) klasörü): tam kilit dedektörü, hamlesiz kalan rakip, aramanın ikinci
+kademesi ve ispatta sayılan hamle kuralı ile tekrar. Kilit dedektörünün dosyasının yanında 600 ile
+1.300 ve 200 ile 420 satır arası iki dosya; 4.528 pozisyon ve 250 oyunla denendi
+([arbiter-full/README.tr.md](arbiter-full/README.tr.md)).
+
 ## Yalnızca kilit dedektörünü almak
 
 Merdivenin geri kalanı olmadan yalnızca kilit dedektörünü almak isteyen bir platform için.
@@ -558,8 +564,10 @@ lock/                kilit dedektörünün kendisi, en sade hâliyle, 23 dilde, 
 lock-full/           tam sürümün kilit dedektörü, aynı biçimde (lock-full/README.tr.md)
 arbiter/             hakemin tamamı, en sade hâliyle, 23 dilde, ve hepsini deneyen pozisyonlar,
                      oyunlar ve perft'ler (arbiter/README.tr.md)
-mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip
-                     lock/, lock-full/ ve arbiter/, her biri tek bir indirme olarak (tools/build-lock-zip.js)
+arbiter-full/        tam sürümün hakemi, aynı biçimde (arbiter-full/README.tr.md)
+mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip, mateless-arbiter-full.zip
+                     lock/, lock-full/, arbiter/ ve arbiter-full/, her biri tek bir indirme olarak
+                     (tools/build-lock-zip.js)
 site/                index.html'in kaynakları, her sekmeye bir klasör; tools/build-site.js birleştiriyor
                      (site/README.md); site/second/: tam sürümün motoru (JavaScript, Rust, WebAssembly)
 rust/                Rust çevirisi: kütüphane, komut satırı aracı, chasolver karşılaştırmaları;
@@ -589,10 +597,11 @@ node game_flags_check.js 1 3000 200              # düşen her bayrak, chasolver
 node twosided_check.js <dosyalar>                # iki taraf tek geçişte = taraf taraf, her alanda
 node trigger_check.js                            # testsAfter = sayaç kuralı, geri almalar dahil
 node build_check.js                              # mateless.js ve .mjs = src/'nin derlemesi, sayfa aynı motoru taşıyor,
-                                                 # lock/, lock-full/ ve arbiter/ test dosyaları ve zip'ler güncel
+                                                 # aşağıdaki dört klasörün test dosyaları ve zip'ler güncel
 (cd ../lock && sh test-all.sh)                   # kilit dedektörünün kendisi, her dilde, lock/positions.tsv üzerinde
 (cd ../lock-full && sh test-all.sh)              # tam sürümünki, her dilde, lock-full/positions.tsv üzerinde
 (cd ../arbiter && sh test-all.sh)                # sade hakem, her dilde, arbiter/'ın üç dosyası üzerinde
+(cd ../arbiter-full && sh test-all.sh)           # tam sürümünki, her dilde, arbiter-full/'un üç dosyası üzerinde
 node page_check.js                               # sayfa, her sekmesiyle, başsız Chromium'da
 node wasm_check.js                               # mateless.wasm = mateless.js
 node types_check.js                              # mateless.d.ts motora karşı (npm i --no-save typescript)
