@@ -5,9 +5,9 @@
 (function () {
   'use strict';
   const { V, Mt, tr, L, GLYPH, FILES, big, hex, names, esc, EXAMPLES, pieceArray, boardHTML, panelHTML, analyse, wallsOf } = window.LockBoards;
-  // The zip lies beside the page on the site; a copy of the page saved on its own fetches it from GitHub.
+  // The zips lie beside the page on the site; a copy of the page saved on its own fetches them from GitHub.
   if (location.protocol === 'file:')
-    document.querySelectorAll('#lockzip, #tab-lock a.zip').forEach(a => { a.href = 'https://github.com/cuneytinan/Mateless/raw/main/mateless-lock.zip'; });
+    document.querySelectorAll('#lockzip, #lockfullzip, #tab-lock a.zip').forEach(a => { a.href = 'https://github.com/cuneytinan/Mateless/raw/main/' + a.getAttribute('download'); });
 
   const pick2 = p => tr() ? p[1] : p[0];
 

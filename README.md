@@ -260,7 +260,7 @@ Turkish to choose. Seven tabs:
   CSV. chasolver's lists of the Lichess games lost on time that should have been drawn,
   [chasolver.org/unfair-games](https://chasolver.org/unfair-games), drop straight in. Two versions
   to choose from: the fast one (this library, the rules proposed to Lichess) and the full one
-  (the `second-version` branch, below), with a move rule (75 or 50 moves) and a repetition rule
+  (`site/second/`, below), with a move rule (75 or 50 moves) and a repetition rule
   (fivefold or threefold) to choose, and Chess960 (castling by its rules, the board's castling
   files from a start position's number, 0–959); a box runs the chosen version's lock detector alone, to see which
   positions it catches. The search's limits are in the engine's settings beside the board: the
@@ -277,7 +277,7 @@ Turkish to choose. Seven tabs:
   structure, the answer, the one-sided locks and the speed. Then an explorer that
   steps through the passes for any FEN; its boards are computed in the browser and checked against
   mateless.js as they are drawn. The detector alone, in 23 languages, downloads from there as
-  `mateless-lock.zip`.
+  `mateless-lock.zip`, and the full version's as `mateless-lock-full.zip`.
 - **How it works**: the algorithm, written out, with boards and the Rust code the page's
   WebAssembly is built from (drawn from `rust/src/` when the page is built). Its first chapter is
   the lock detector: what the Lichess locks hold, and why knights, rooks, queens and twin bishops
@@ -442,6 +442,12 @@ TypeScript, Zig. Each is about two hundred lines on its language's standard libr
 the same answers on the same 36,291 test positions ([lock/README.md](lock/README.md)). The table
 below is the fast versions inside Mateless.
 
+The full version's detector, in the same languages, is [`mateless-lock-full.zip`](mateless-lock-full.zip)
+(the folder [`lock-full/`](lock-full/)): 600 to 1,200 lines each, tested on 66,100 positions
+([lock-full/README.md](lock-full/README.md)). It also proves open pawn pairs, boxed knights, rooks and
+queens, twin bishops, frozen kings and the ways a game of kings and pawns runs into a stalemate. What
+follows is about the fast one.
+
 **What it needs:** the bitboards of the pawns, kings and bishops (by colour), whether any knight,
 rook or queen is on the board, and the en passant square (only when a legal capture onto it
 exists). It generates no move and searches nothing.
@@ -540,14 +546,20 @@ mateless.wasm        the Rust port as WebAssembly (tools/build-wasm.js); bridge:
 index.html           the whole site in one page: arbiter, lock detector, rules, Lichess scan, chasolver
 lock/                the lock detector alone, in its simplest form, in 23 languages, and the
                      positions that test them all (lock/README.md)
-mateless-lock.zip    lock/ as one download (tools/build-lock-zip.js)
-site/                its sources, one folder per tab; tools/build-site.js joins them (site/README.md)
+lock-full/           the full version's lock detector alone, the same way (lock-full/README.md)
+mateless-lock.zip, mateless-lock-full.zip
+                     lock/ and lock-full/, each as one download (tools/build-lock-zip.js)
+site/                the sources of index.html, one folder per tab; tools/build-site.js joins them
+                     (site/README.md); site/second/: the full version's engine (JavaScript, Rust,
+                     WebAssembly)
 rust/                the Rust port: library, command-line tool, comparisons with chasolver;
                      rust/wasm: a thin C ABI for WebAssembly
-tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js
+tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
+                     lock-full-positions.js
 test/                the test suite (test/README.md)
 data/                the classification of the Lichess data (data/README.md)
-docs/                DESIGN.md (how it works and why), RESULTS.md (measurements)
+docs/                DESIGN.md (how it works and why), DESIGN-FULL.md (what the full version adds),
+                     RESULTS.md (measurements)
 README.tr.md         this file in Turkish
 LICENSE              MIT
 ```
@@ -567,8 +579,9 @@ node game_flags_check.js 1 3000 200              # every flag that comes down, a
 node twosided_check.js <files>                   # both sides in one pass = each side alone, every field
 node trigger_check.js                            # testsAfter = the clock rule, takebacks included
 node build_check.js                              # mateless.js and .mjs = a build of src/, the page carries the same engine,
-                                                 # lock/positions.tsv and mateless-lock.zip are up to date
+                                                 # the positions of lock/ and lock-full/ and both zips are up to date
 (cd ../lock && sh test-all.sh)                   # the lock detector alone, every language, on lock/positions.tsv
+(cd ../lock-full && sh test-all.sh)              # the full version's, every language, on lock-full/positions.tsv
 node page_check.js                               # the page, every tab, in headless Chromium
 node wasm_check.js                               # mateless.wasm = mateless.js
 node types_check.js                              # mateless.d.ts against the engine (npm i --no-save typescript)
@@ -578,8 +591,8 @@ node lock_invariant.js ../data/locked_positions.tsv 50   # the invariant check, 
 ## What comes next
 
 This version, the fast one, is the layer for a game server: sound, small, and meant to run after
-every move. The full version stands beside it, on the `second-version` branch, and the arbiter page
-runs it when it is chosen. It is not complete either; "full" names its goal, and it keeps growing as
+every move. The full version stands beside it, in [`site/second/`](site/second/), and the arbiter page
+runs it when it is chosen ([docs/DESIGN-FULL.md](docs/DESIGN-FULL.md)). It is not complete either; "full" names its goal, and it keeps growing as
 new rules are added: a king frozen on its square, as a wall for both sides; open pawn pairs, boxed knights, rooks and queens (walled in by their own pawns
 and pieces, a still bishop or their frozen king among them), twin bishops, four rules for
 the ways a game of kings and pawns runs into a stalemate, the stalemated flagged side (whatever the

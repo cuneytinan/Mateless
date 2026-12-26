@@ -1514,7 +1514,7 @@ function materialCannotMate(pos, flagged) { return materialTest(pos, flagged); }
      second version's stalemated flagged side looks two plies ahead, on the bitboards: below).
 
    The detector comes in two versions in this file. The first is the lock detector proper, the one
-   proposed to Lichess (Lock.scala) and kept alone in 20 languages in lock/: a knight, rook or queen
+   proposed to Lichess (Lock.scala) and kept alone in 23 languages in lock/: a knight, rook or queen
    on the board fails it at once (coreLockTest below runs it alone). The second version adds rules,
    each entered only when its own situation is on the board, so that every other position runs the
    first version's code: open pawn pairs (when the pawns hold one) and boxed knights, rooks and
@@ -2585,7 +2585,7 @@ function levelsSets(flagged, levels) {
 }
 
 /** The first version's lock detector alone (the rules of the scalachess patch's Lock.scala and of
-    lock/, the detector in 20 languages): the levels above, without the open-pair rule and boxed
+    lock/, the detector in 23 languages): the levels above, without the open-pair rule and boxed
     pieces. For lock/positions.tsv and the lock tab's explorer; the ladder asks lockTest. */
 function coreLockTest(pos, flagged) {
   const lo = pos.lo, hi = pos.hi;

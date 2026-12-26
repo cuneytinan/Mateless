@@ -346,7 +346,7 @@ Made on the Mateless site (https://cuneytinan.github.io/Mateless/) with these se
 
 | | |
 |---|---|
-| version | ${full ? 'full (the second-version branch): more rules in the lock detector, the stuck mater and a second tier of the search; no third tier (that one is for the analysis after the game)' : 'fast: the rules proposed to Lichess'} |
+| version | ${full ? 'full: more rules in the lock detector, the stuck mater and a second tier of the search; no third tier (that one is for the analysis after the game)' : 'fast: the rules proposed to Lichess'} |
 | ladder | ${ladder} |
 | the search runs | ${when} |
 | 50/75 moves | ${moves} |

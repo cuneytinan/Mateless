@@ -107,8 +107,9 @@ leaks if any of these holds:
 - a bishop can reach a pawn's path;
 - the king asked about can reach a square the other side attacks, where it has no sure flight.
 
-Mateless's full version also tries each king frozen on its square, as a wall for both sides; that
-rule is not here. The
+Mateless's full version also tries each king frozen on its square, as a wall for both sides, and has
+eight more rules; they are not here. Its detector alone, in the same languages, is in
+[`lock-full/`](https://github.com/cuneytinan/Mateless/tree/main/lock-full). The
 [How it works tab](https://cuneytinan.github.io/Mateless/#how) explains each step, with boards,
 and the [Lock detector tab](https://cuneytinan.github.io/Mateless/#explore) lets you step through
 any position.

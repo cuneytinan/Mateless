@@ -1,7 +1,7 @@
 'use strict';
 /* The files the Download tab packs (site/download/builder.js), for each version of the engine:
      fast   this repository: mateless.js, mateless.d.ts, mateless-wasm.js, mateless.wasm, rust/src
-     full   site/second/: the same files, copied from the second-version branch (site/README.md)
+     full   site/second/: the same files (site/README.md)
    The Rust sources are the library's (src/*.rs, without the command-line tool in src/bin).
    Used by tools/build-site.js (which embeds them in index.html, the engines apart: the page has
    those already) and by test/package_check.js. */

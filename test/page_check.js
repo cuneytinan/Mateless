@@ -11,7 +11,7 @@
      chasolver  a position handed over by the arbiter's "Ask chasolver" link (#chasolver?fen=…)
      download   a package made and downloaded (the full version in WebAssembly)
      lock       every example, both sides, every level and pass of the explorer, in both languages;
-                the download of the detector alone (mateless-lock.zip) and its section
+                the downloads of the detector alone (mateless-lock.zip, mateless-lock-full.zip) and its section
      rules      an anchor link inside the tab
      scan       a small Lichess-style PGN through the workers: a timeout in a lock and a draw
                 played on after one
@@ -164,6 +164,8 @@ const fail = [];
   const zip = await page.getAttribute('#lockzip', 'href');
   console.log('lock zip:', zip);
   if (!/mateless-lock\.zip$/.test(zip || '')) fail.push('the lock tab has no download of mateless-lock.zip');
+  const fullZip = await page.getAttribute('#lockfullzip', 'href');
+  if (!/mateless-lock-full\.zip$/.test(fullZip || '')) fail.push('the lock tab has no download of mateless-lock-full.zip');
   await page.locator('#tab-lock a[href="#code"]:visible').first().click();
   await page.waitForTimeout(200);
   if (!await page.evaluate(() => { const r = document.getElementById('code').getBoundingClientRect(); return r.top >= -20 && r.top < innerHeight; }))

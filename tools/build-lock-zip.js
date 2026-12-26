@@ -1,12 +1,13 @@
 'use strict';
-/* Builds mateless-lock.zip, the lock detector alone in every language, from lock/:
-     node tools/build-lock-zip.js            writes mateless-lock.zip
-     node tools/build-lock-zip.js --check    says whether mateless-lock.zip is up to date
-   The archive holds one folder, mateless-lock/: everything in lock/ (build products left out)
-   and the licence. It comes out byte for byte the same from the same files: the entries are in
-   name order and carry no dates (1 January 1980, the zip format's first day). */
+/* Builds mateless-lock.zip and mateless-lock-full.zip, the lock detector alone in every language, the
+   fast version from lock/ and the full one from lock-full/:
+     node tools/build-lock-zip.js            writes both
+     node tools/build-lock-zip.js --check    says whether they are up to date
+   Each archive holds one folder with its own name: everything in lock/ or lock-full/ (build products
+   left out) and the licence. It comes out byte for byte the same from the same files: the entries are
+   in name order and carry no dates (1 January 1980, the zip format's first day). */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'lock'), OUT = path.join(ROOT, 'mateless-lock.zip');
+const ROOT = path.join(__dirname, '..');
 const SKIP = /(^|\/)(target|bin|obj|_build|node_modules|zig-out|\.zig-cache|\.crystal|nimcache|__pycache__)(\/|$)|\.(class|o|obj|ppu|cmi|cmx|cmo|hi|exe|dll|jar|pyc)$|(^|\/)(Cargo\.lock|test)$/;
 
 function files(dir, rel = '') {
@@ -50,19 +51,24 @@ function zip(entries) {   // entries: [name, Buffer, executable]
   return Buffer.concat([...parts, ...central, end]);
 }
 
-function build() {
-  const entries = files(SRC).map(r => [ 'mateless-lock/' + r, fs.readFileSync(path.join(SRC, r)), r.endsWith('.sh') ]);
-  entries.push(['mateless-lock/LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE')), false]);
+function build(folder) {
+  const src = path.join(ROOT, folder), top = 'mateless-' + folder + '/';
+  const entries = files(src).map(r => [top + r, fs.readFileSync(path.join(src, r)), r.endsWith('.sh')]);
+  entries.push([top + 'LICENSE', fs.readFileSync(path.join(ROOT, 'LICENSE')), false]);
   entries.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
   return { bytes: zip(entries), count: entries.length };
 }
 
-const { bytes, count } = build();
-if (process.argv.includes('--check')) {
-  const now = fs.existsSync(OUT) ? fs.readFileSync(OUT) : Buffer.alloc(0);
-  if (!now.equals(bytes)) { console.log('mateless-lock.zip is out of date: run node tools/build-lock-zip.js'); process.exit(1); }
-  console.log('mateless-lock.zip is up to date (' + count + ' files)');
-} else {
-  fs.writeFileSync(OUT, bytes);
-  console.log('mateless-lock.zip: ' + count + ' files, ' + bytes.length + ' bytes');
+let stale = false;
+for (const folder of ['lock', 'lock-full']) {
+  const { bytes, count } = build(folder), name = 'mateless-' + folder + '.zip', out = path.join(ROOT, name);
+  if (process.argv.includes('--check')) {
+    const now = fs.existsSync(out) ? fs.readFileSync(out) : Buffer.alloc(0);
+    if (now.equals(bytes)) console.log(name + ' is up to date (' + count + ' files)');
+    else { console.log(name + ' is out of date: run node tools/build-lock-zip.js'); stale = true; }
+  } else {
+    fs.writeFileSync(out, bytes);
+    console.log(name + ': ' + count + ' files, ' + bytes.length + ' bytes');
+  }
 }
+if (stale) process.exit(1);

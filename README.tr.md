@@ -258,7 +258,7 @@ gelir). Varsayılan dil İngilizce; Türkçe seçilebilir. Yedi sekme:
   indirilir. chasolver'ın, berabere bitmesi gerekirken süreden kaybedilmiş Lichess oyunları
   listeleri ([chasolver.org/unfair-games](https://chasolver.org/unfair-games)) doğrudan bırakılabilir.
   İki sürümden biri seçilebilir: hızlı olan (bu kütüphane, Lichess'e önerilen kurallar) ve tam
-  olan (`second-version` dalı, aşağıda), seçilebilir bir hamle sınırı (75 ya da 50 hamle) ve tekrar kuralıyla
+  olan (`site/second/`, aşağıda), seçilebilir bir hamle sınırı (75 ya da 50 hamle) ve tekrar kuralıyla
   (beşli ya da üçlü) ve Chess960'la (rok onun kurallarıyla, tahtanın rok sütunları bir başlangıç pozisyonunun
   numarasından, 0–959); bir kutu, seçili sürümün kilit dedektörünü tek başına çalıştırıp
   hangi pozisyonları yakaladığını gösteriyor. Aramanın sınırları tahtanın yanındaki motor
@@ -274,7 +274,8 @@ gelir). Varsayılan dil İngilizce; Türkçe seçilebilir. Yedi sekme:
   soruyu ne tetikliyor (yarım hamle sayacı, bayrak düşmesi ya da terk), kapsamı ne, yapı, cevap,
   tek taraflı kilitler ve hız. Sonra her FEN için geçişleri adım adım gösteren bir
   gezgin; tahtaları tarayıcıda hesaplanıyor ve çizildikçe mateless.js ile denetleniyor.
-  Dedektörün kendisi, 23 dilde, oradan `mateless-lock.zip` olarak iniyor.
+  Dedektörün kendisi, 23 dilde, oradan `mateless-lock.zip` olarak iniyor; tam sürümünki de
+  `mateless-lock-full.zip` olarak.
 - **Nasıl çalışır**: algoritmanın yazılı anlatımı; tahtalarla ve sayfanın WebAssembly'sinin
   derlendiği Rust koduyla (sayfa kurulurken `rust/src/`'den alınıyor). İlk bölümü kilit
   dedektörü: Lichess kilitlerinde ne var, at, kale, vezir ve ikiz filler neden dışarıda;
@@ -437,6 +438,12 @@ Zig. Her biri kendi dilinin standart kütüphanesi üzerinde iki yüz kadar sat�
 test pozisyonunda aynı cevapları veriyor ([lock/README.tr.md](lock/README.tr.md)). Aşağıdaki tablo
 Mateless'in içindeki hızlı sürümler.
 
+Tam sürümün dedektörü, aynı dillerde, [`mateless-lock-full.zip`](mateless-lock-full.zip)
+([`lock-full/`](lock-full/) klasörü): her biri 600 ile 1.200 satır arası, 66.100 pozisyonda denendi
+([lock-full/README.tr.md](lock-full/README.tr.md)). Önü açık piyon çiftlerini, kutulu at, kale ve vezirleri,
+ikiz filleri, donmuş şahları ve yalnız şahlarla piyonların kaldığı oyunların pata gittiği yolları da
+ispatlıyor. Aşağıda anlatılan, hızlı olanı.
+
 **Ne istiyor:** piyonların, şahların ve fillerin (renkleriyle) bitboard'ları, tahtada at, kale ya
 da vezir olup olmadığı ve en passant karesi (yalnızca o kareye yasal bir alış varsa). Hamle
 üretmiyor, aramıyor.
@@ -534,14 +541,19 @@ mateless.wasm        Rust çevirisi, WebAssembly olarak (tools/build-wasm.js); k
 index.html           bütün site tek sayfada: hakem, kilit dedektörü, kurallar, Lichess taraması, chasolver
 lock/                kilit dedektörünün kendisi, en sade hâliyle, 23 dilde, ve hepsini deneyen
                      pozisyonlar (lock/README.tr.md)
-mateless-lock.zip    lock/ tek bir indirme olarak (tools/build-lock-zip.js)
-site/                kaynakları, her sekmeye bir klasör; tools/build-site.js birleştiriyor (site/README.md)
+lock-full/           tam sürümün kilit dedektörü, aynı biçimde (lock-full/README.tr.md)
+mateless-lock.zip, mateless-lock-full.zip
+                     lock/ ve lock-full/, her biri tek bir indirme olarak (tools/build-lock-zip.js)
+site/                index.html'in kaynakları, her sekmeye bir klasör; tools/build-site.js birleştiriyor
+                     (site/README.md); site/second/: tam sürümün motoru (JavaScript, Rust, WebAssembly)
 rust/                Rust çevirisi: kütüphane, komut satırı aracı, chasolver karşılaştırmaları;
                      rust/wasm: WebAssembly için ince bir C arayüzü
-tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js
+tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
+                     lock-full-positions.js
 test/                test takımı (test/README.md)
 data/                Lichess verisinin sınıflaması (data/README.md)
-docs/                DESIGN.md (nasıl çalışıyor, neden), RESULTS.md (ölçümler)
+docs/                DESIGN.md (nasıl çalışıyor, neden), DESIGN-FULL.md (tam sürümün ekledikleri),
+                     RESULTS.md (ölçümler)
 README.tr.md         bu dosya
 LICENSE              MIT
 ```
@@ -561,8 +573,9 @@ node game_flags_check.js 1 3000 200              # düşen her bayrak, chasolver
 node twosided_check.js <dosyalar>                # iki taraf tek geçişte = taraf taraf, her alanda
 node trigger_check.js                            # testsAfter = sayaç kuralı, geri almalar dahil
 node build_check.js                              # mateless.js ve .mjs = src/'nin derlemesi, sayfa aynı motoru taşıyor,
-                                                 # lock/positions.tsv ve mateless-lock.zip güncel
+                                                 # lock/ ve lock-full/ pozisyonları ve iki zip güncel
 (cd ../lock && sh test-all.sh)                   # kilit dedektörünün kendisi, her dilde, lock/positions.tsv üzerinde
+(cd ../lock-full && sh test-all.sh)              # tam sürümünki, her dilde, lock-full/positions.tsv üzerinde
 node page_check.js                               # sayfa, her sekmesiyle, başsız Chromium'da
 node wasm_check.js                               # mateless.wasm = mateless.js
 node types_check.js                              # mateless.d.ts motora karşı (npm i --no-save typescript)
@@ -572,8 +585,8 @@ node lock_invariant.js ../data/locked_positions.tsv 50   # değişmez kontrolü,
 ## Sırada ne var
 
 Bu sürüm, hızlı olanı, bir oyun sunucusu için yapılan katman: sağlam, küçük ve her hamleden sonra
-çalışmak için yapıldı. Yanında `second-version` dalında tam sürüm duruyor; hakem sayfası, seçilince
-onu çalıştırıyor. O da tam değil; "tam" hedefinin adı ve yeni kurallar eklendikçe büyüyor: karesinde
+çalışmak için yapıldı. Yanında, [`site/second/`](site/second/) klasöründe tam sürüm duruyor; hakem sayfası, seçilince
+onu çalıştırıyor ([docs/DESIGN-FULL.md](docs/DESIGN-FULL.md), İngilizce). O da tam değil; "tam" hedefinin adı ve yeni kurallar eklendikçe büyüyor: karesinde
 donmuş, iki taraf için de duvar olan şah; önü açık piyon çiftleri, kutulu at, kale ve vezir (kendi piyonları ve taşlarıyla, aralarında hareketsiz bir
 fil ya da donmuş şahlarıyla kapanmış), ikiz filler, şah ve piyonlu bir oyunun pata gidiş yolları
 için dört kural, bayrağı düşen tarafın patı (mat edecek taraf ne oynarsa oynasın, şahı ve

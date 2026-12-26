@@ -64,7 +64,7 @@ wrappers, Rust sources and the licence, gzipped) makes index.html 1.53 MB instea
 
 The figures below were measured with the Domino search at 6 plies and 100 nodes, its default
 until 26 November 2026. Since then it is 3 plies and 10 nodes, in both versions; the full version
-(the `second-version` branch) adds after it, where it fails without a mate, the stuck mater move by
+(`site/second/`) adds after it, where it fails without a mate, the stuck mater move by
 move and a second tier (9 plies, 5,000 nodes). A third tier (150 plies, 5,000,000 nodes) is the
 arbiter page's own, for analysis after the game, off by default and in no engine. On chasolver's
 list of 19 November 2026 (204,484 rows), the flagged side's opponent:

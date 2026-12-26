@@ -109,8 +109,9 @@ ediyor. Şunlardan biri olursa yapı sızdırıyor:
 - sorulan şah, karşı tarafın saldırdığı ve kesin bir kaçış karesi olmayan bir kareye
   varabiliyor.
 
-Mateless'in tam sürümü ayrıca her şahı karesinde, iki taraf için de duvar olarak dondurup deniyor;
-bu kural burada yok. [Nasıl çalışır sekmesi](https://cuneytinan.github.io/Mateless/#how) her adımı tahtalarla
+Mateless'in tam sürümü ayrıca her şahı karesinde, iki taraf için de duvar olarak dondurup deniyor ve
+sekiz kuralı daha var; bunlar burada yok. Onun dedektörü, aynı dillerde,
+[`lock-full/`](https://github.com/cuneytinan/Mateless/tree/main/lock-full) klasöründe. [Nasıl çalışır sekmesi](https://cuneytinan.github.io/Mateless/#how) her adımı tahtalarla
 anlatıyor; [Kilit dedektörü sekmesi](https://cuneytinan.github.io/Mateless/#explore) herhangi bir
 pozisyonda adım adım ilerlemeni sağlıyor.
 
