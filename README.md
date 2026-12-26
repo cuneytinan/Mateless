@@ -276,7 +276,7 @@ Turkish to choose. Seven tabs:
   what triggers the question (the halfmove clock, a flag or a resignation), what it covers, the
   structure, the answer, the one-sided locks and the speed. Then an explorer that
   steps through the passes for any FEN; its boards are computed in the browser and checked against
-  mateless.js as they are drawn. The detector alone, in 20 languages, downloads from there as
+  mateless.js as they are drawn. The detector alone, in 23 languages, downloads from there as
   `mateless-lock.zip`.
 - **How it works**: the algorithm, written out, with boards and the Rust code the page's
   WebAssembly is built from (drawn from `rust/src/` when the page is built). Its first chapter is
@@ -436,11 +436,11 @@ The patch proposed for Lichess, #916, is `in-game` and `a-lock` together.
 For a platform that wants the lock detector without the rest of the ladder.
 
 **The simplest way:** [`mateless-lock.zip`](mateless-lock.zip) (the folder [`lock/`](lock/)) holds
-the detector alone, in its simplest form, in 20 languages: C, C++, C#, Crystal, Go, Haskell, Java,
-JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, TypeScript, Zig. Each
-is about two hundred lines on its language's standard library, and all give the same answers on the
-same 36,291 test positions ([lock/README.md](lock/README.md)). The table below is the fast versions
-inside Mateless.
+the detector alone, in its simplest form, in 23 languages: C, C++, C#, Crystal, Dart, Elixir, Go,
+Haskell, Java, JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift,
+TypeScript, Zig. Each is about two hundred lines on its language's standard library, and all give
+the same answers on the same 36,291 test positions ([lock/README.md](lock/README.md)). The table
+below is the fast versions inside Mateless.
 
 **What it needs:** the bitboards of the pawns, kings and bishops (by colour), whether any knight,
 rook or queen is on the board, and the en passant square (only when a legal capture onto it
@@ -538,7 +538,7 @@ mateless.mjs         the same file as an ES module (also from tools/build.js)
 mateless.d.ts        TypeScript types
 mateless.wasm        the Rust port as WebAssembly (tools/build-wasm.js); bridge: mateless-wasm.js
 index.html           the whole site in one page: arbiter, lock detector, rules, Lichess scan, chasolver
-lock/                the lock detector alone, in its simplest form, in 20 languages, and the
+lock/                the lock detector alone, in its simplest form, in 23 languages, and the
                      positions that test them all (lock/README.md)
 mateless-lock.zip    lock/ as one download (tools/build-lock-zip.js)
 site/                its sources, one folder per tab; tools/build-site.js joins them (site/README.md)

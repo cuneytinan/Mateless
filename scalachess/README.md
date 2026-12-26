@@ -168,7 +168,7 @@ not recognise every dead position. There is no written proof yet; the evidence:
 - `Lock.scala` is a port of the algorithm of Mateless's `src/lock.js` (the same sets and tests,
   not a line-for-line translation). On 3,643,939 positions the first version gives `mateless.js`'s
   answer for both sides on every one (`check/lock`); the sixth commit's, on 248,178 positions (the
-  timeouts, the locked positions, the lock tests of the 20 languages, the late draws), against
+  timeouts, the locked positions, the lock tests of the 23 languages, the late draws), against
   `mateless.js` without the frozen-king levels (`check/proposed`).
   With `in-game`'s hook, `autoDraw` is today's, or the clock at
   0 or 1 and the lock for both sides, without exception (`check/ingame`); for Standard and From

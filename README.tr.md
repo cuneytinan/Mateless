@@ -274,7 +274,7 @@ gelir). Varsayılan dil İngilizce; Türkçe seçilebilir. Yedi sekme:
   soruyu ne tetikliyor (yarım hamle sayacı, bayrak düşmesi ya da terk), kapsamı ne, yapı, cevap,
   tek taraflı kilitler ve hız. Sonra her FEN için geçişleri adım adım gösteren bir
   gezgin; tahtaları tarayıcıda hesaplanıyor ve çizildikçe mateless.js ile denetleniyor.
-  Dedektörün kendisi, 20 dilde, oradan `mateless-lock.zip` olarak iniyor.
+  Dedektörün kendisi, 23 dilde, oradan `mateless-lock.zip` olarak iniyor.
 - **Nasıl çalışır**: algoritmanın yazılı anlatımı; tahtalarla ve sayfanın WebAssembly'sinin
   derlendiği Rust koduyla (sayfa kurulurken `rust/src/`'den alınıyor). İlk bölümü kilit
   dedektörü: Lichess kilitlerinde ne var, at, kale, vezir ve ikiz filler neden dışarıda;
@@ -431,11 +431,11 @@ dedektör süre bitince (`a-lock`) ve merdivenin tamamı (`c-ladder`, başvuru i
 Merdivenin geri kalanı olmadan yalnızca kilit dedektörünü almak isteyen bir platform için.
 
 **En sade yol:** [`mateless-lock.zip`](mateless-lock.zip) ([`lock/`](lock/) klasörü) dedektörün
-kendisini en sade hâliyle 20 dilde taşıyor: C, C++, C#, Crystal, Go, Haskell, Java, JavaScript,
-Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, TypeScript, Zig. Her biri kendi
-dilinin standart kütüphanesi üzerinde iki yüz kadar satır ve hepsi aynı 36.291 test pozisyonunda
-aynı cevapları veriyor ([lock/README.tr.md](lock/README.tr.md)). Aşağıdaki tablo Mateless'in
-içindeki hızlı sürümler.
+kendisini en sade hâliyle 23 dilde taşıyor: C, C++, C#, Crystal, Dart, Elixir, Go, Haskell, Java,
+JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift, TypeScript,
+Zig. Her biri kendi dilinin standart kütüphanesi üzerinde iki yüz kadar satır ve hepsi aynı 36.291
+test pozisyonunda aynı cevapları veriyor ([lock/README.tr.md](lock/README.tr.md)). Aşağıdaki tablo
+Mateless'in içindeki hızlı sürümler.
 
 **Ne istiyor:** piyonların, şahların ve fillerin (renkleriyle) bitboard'ları, tahtada at, kale ya
 da vezir olup olmadığı ve en passant karesi (yalnızca o kareye yasal bir alış varsa). Hamle
@@ -532,7 +532,7 @@ mateless.mjs         aynı dosya, ES modülü olarak (o da tools/build.js'ten)
 mateless.d.ts        TypeScript tipleri
 mateless.wasm        Rust çevirisi, WebAssembly olarak (tools/build-wasm.js); köprüsü mateless-wasm.js
 index.html           bütün site tek sayfada: hakem, kilit dedektörü, kurallar, Lichess taraması, chasolver
-lock/                kilit dedektörünün kendisi, en sade hâliyle, 20 dilde, ve hepsini deneyen
+lock/                kilit dedektörünün kendisi, en sade hâliyle, 23 dilde, ve hepsini deneyen
                      pozisyonlar (lock/README.tr.md)
 mateless-lock.zip    lock/ tek bir indirme olarak (tools/build-lock-zip.js)
 site/                kaynakları, her sekmeye bir klasör; tools/build-site.js birleştiriyor (site/README.md)

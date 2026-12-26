@@ -1,6 +1,6 @@
 # Kilit dedektörü, tek başına
 
-[Mateless](https://github.com/cuneytinan/Mateless)'in kilit dedektörü, en sade hâliyle, 20 dilde.
+[Mateless](https://github.com/cuneytinan/Mateless)'in kilit dedektörü, en sade hâliyle, 23 dilde.
 Her sürüm iki yüz kadar satır ve yalnızca kendi dilinin standart kütüphanesini kullanıyor. Hepsi
 satır satır aynı algoritma ve hepsi `positions.tsv`'deki 36.291 pozisyonda Mateless'in cevaplarını
 veriyor.
@@ -55,6 +55,8 @@ kendin ver.
 | C++ | [`cpp/`](cpp/) | `c++ -std=c++17 -O2 -o test test.cpp && ./test` | GCC 13.3, Clang 18 |
 | C# | [`csharp/`](csharp/) | `dotnet run -c Release -- ../positions.tsv` | .NET 8 |
 | Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr -- ../positions.tsv` | Crystal 1.11 |
+| Dart | [`dart/`](dart/) | `dart run test.dart` | Dart 3.14 (3.0 ya da sonrası gerekir) |
+| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex test.exs` | Elixir 1.14, 1.18 |
 | Go | [`go/`](go/) | `go test -v` | Go 1.24 |
 | Haskell | [`haskell/`](haskell/) | `ghc -O2 -outputdir build -o test Test.hs && ./test` | GHC 9.4 |
 | Java | [`java/`](java/) | `javac Lock.java Test.java && java Test` | Java 21 (17 ya da sonrası gerekir) |
@@ -69,8 +71,12 @@ kendin ver.
 | Ruby | [`ruby/`](ruby/) | `ruby test.rb` | Ruby 3.3 (3.0 ya da sonrası gerekir) |
 | Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.97 |
 | Scala | [`scala/`](scala/) | `scalac Lock.scala Test.scala && scala Test` | Scala 2.11; 2.12, 2.13 ve 3 için de yazıldı, ama 3 ile henüz derlenmedi |
+| Swift | [`swift/`](swift/) | `swiftc -O -o test Lock.swift Test.swift && ./test` | Swift 6.1 |
 | TypeScript | [`typescript/`](typescript/) | `node test.ts` | Node 22.18 ya da sonrası (türleri atarak çalıştırır); `tsc --strict` türleri denetler |
 | Zig | [`zig/`](zig/) | `zig run -O ReleaseFast test.zig` | Zig 0.17 |
+
+Dart sürümü webde WebAssembly olarak derlenince çalışıyor. JavaScript'e derlenen Dart'ta 64 bitlik
+tamsayı yok, orada derlenmiyor; onun yerine JavaScript sürümünü çağır.
 
 `sh test-all.sh`, derleyicisi kurulu olan her testi çalıştırıyor. Her test her pozisyonda iki
 tarafı da cevaplıyor ve `<dil>: 36291 positions, 0 wrong` yazıyor.

@@ -1,7 +1,7 @@
 # The lock detector, alone
 
 The lock detector of [Mateless](https://github.com/cuneytinan/Mateless), in its simplest form,
-in 20 languages. Each version is about two hundred lines and uses its language's standard library
+in 23 languages. Each version is about two hundred lines and uses its language's standard library
 only. All of them are the same algorithm, line for line, and all give Mateless's answers on the
 36,291 positions of `positions.tsv`.
 
@@ -54,6 +54,8 @@ knows that, pass it.
 | C++ | [`cpp/`](cpp/) | `c++ -std=c++17 -O2 -o test test.cpp && ./test` | GCC 13.3, Clang 18 |
 | C# | [`csharp/`](csharp/) | `dotnet run -c Release -- ../positions.tsv` | .NET 8 |
 | Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr -- ../positions.tsv` | Crystal 1.11 |
+| Dart | [`dart/`](dart/) | `dart run test.dart` | Dart 3.14 (needs 3.0 or later) |
+| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex test.exs` | Elixir 1.14, 1.18 |
 | Go | [`go/`](go/) | `go test -v` | Go 1.24 |
 | Haskell | [`haskell/`](haskell/) | `ghc -O2 -outputdir build -o test Test.hs && ./test` | GHC 9.4 |
 | Java | [`java/`](java/) | `javac Lock.java Test.java && java Test` | Java 21 (needs 17 or later) |
@@ -68,8 +70,12 @@ knows that, pass it.
 | Ruby | [`ruby/`](ruby/) | `ruby test.rb` | Ruby 3.3 (needs 3.0 or later) |
 | Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.97 |
 | Scala | [`scala/`](scala/) | `scalac Lock.scala Test.scala && scala Test` | Scala 2.11; written for 2.12, 2.13 and 3 too, but not compiled with 3 yet |
+| Swift | [`swift/`](swift/) | `swiftc -O -o test Lock.swift Test.swift && ./test` | Swift 6.1 |
 | TypeScript | [`typescript/`](typescript/) | `node test.ts` | Node 22.18 or later (it strips the types); `tsc --strict` checks them |
 | Zig | [`zig/`](zig/) | `zig run -O ReleaseFast test.zig` | Zig 0.17 |
+
+On the web, the Dart version works compiled to WebAssembly. Dart compiled to JavaScript has no 64-bit
+integers and refuses to build it; there, call the JavaScript version.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each test answers both sides for
 every position and prints `<language>: 36291 positions, 0 wrong`.
