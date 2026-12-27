@@ -4,7 +4,7 @@
      node tools/arbiter-tests.js            writes the three files (the same files every time)
      node tools/arbiter-tests.js --full     writes arbiter-full/'s: the full version's
                                             (site/second/mateless.js), and positions near a move rule
-     node tools/arbiter-tests.js --check    says whether all six are up to date
+     node tools/arbiter-tests.js --check    says whether all of them are up to date
      node tools/arbiter-tests.js [--full] --out <folder> [--seed <n>] [--scale <n>]
                                             other files of the same kind, <scale> times as long
    positions.tsv    FEN, how it is read (strict or loose; in the full version's, "loose 150": asked
@@ -18,7 +18,10 @@
                     1 each), the result, the ply at which White and Black were proven unable to mate
                     (-1: never), the result if White's flag falls at the end, and if Black resigns.
    perft.tsv        FEN, depth, the number of lines of legal moves (standard chess and Chess960; read
-                    loose: one of the Chess Programming Wiki's positions is composed). */
+                    loose: one of the Chess Programming Wiki's positions is composed). The counts others
+                    published stand in it too, as far as 30,000 lines.
+   arbiter/perft-published.tsv, the counts others published, is not written here; arbiter-full/'s is
+   its copy. */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const FULL = process.argv.includes('--full'), NAME = FULL ? 'site/second/mateless.js' : 'mateless.js';
 const E = require('../' + NAME);
@@ -496,10 +499,26 @@ function games() {
 
 // ─── perft.tsv ─────────────────────────────────────────────────────────────────────────────
 
+/* The positions others published counts for (arbiter/perft-published.tsv), those picked one by one:
+   castling, en passant, promotion, pins, checks, stalemate. [fen, depth, count], each as deep as `most`
+   lines go; the engine must agree. */
+const PUBLISHED = path.join(ROOT, 'arbiter', 'perft-published.tsv');
+function published(most) {
+  const out = [];
+  for (const l of fs.readFileSync(PUBLISHED, 'utf8').split('\n').filter(l => l && l[0] !== '#')) {
+    const [fen, list, ...counts] = l.split('\t');
+    if (list === 'random' || list === 'chess960') continue;
+    let depth = 1; while (depth < counts.length && +counts[depth] <= most) depth++;
+    const n = E.perft(E.fromFen(fen, { strict: false }).position, depth);
+    if (n !== +counts[depth - 1]) throw new Error(`${fen}: ${n} lines at depth ${depth}, ${counts[depth - 1]} published`);
+    out.push(fen + '\t' + depth + '\t' + n);
+  }
+  return out;
+}
 function perfts() {
   const out = [];
   const add = (fen, depth) => out.push(fen + '\t' + depth + '\t' + E.perft(E.fromFen(fen, { strict: false }).position, depth));
-  if (FULL) { add(START, 2); add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 2); for (const [fen, depth] of picked('perft')) add(fen, +depth); return out; }   // arbiter/ tests the moves
+  if (FULL) { add(START, 2); add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 2); for (const [fen, depth] of picked('perft')) add(fen, +depth); return SCALE === 1 ? [...new Set(out.concat(published(30000)))] : out; }   // the Chess960 ones are arbiter/'s
   add(START, 3);
   add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 3);     // the Chess Programming Wiki's positions
   add('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', 4);
@@ -523,7 +542,7 @@ function perfts() {
     i++;
   }
   for (const [fen, depth] of picked('perft')) add(fen, +depth);
-  return out;
+  return SCALE === 1 ? [...new Set(out.concat(published(30000)))] : out;
 }
 
 // ─── The files ─────────────────────────────────────────────────────────────────────────────
@@ -551,6 +570,11 @@ for (const [name, make] of [['positions.tsv', positions], ['games.tsv', games], 
       console.log(n);
     }
   }
+}
+if (FULL && !arg('--out')) {                                      // the published counts: arbiter/'s file, copied
+  const copy = path.join(OUT, 'perft-published.tsv');
+  if (!process.argv.includes('--check')) fs.copyFileSync(PUBLISHED, copy);
+  else if (!fs.existsSync(copy) || !fs.readFileSync(copy).equals(fs.readFileSync(PUBLISHED))) { console.log('arbiter-full/perft-published.tsv is not arbiter/\'s: run node tools/arbiter-tests.js --full'); stale = true; }
 }
 if (process.argv.includes('--check') && !FULL && !arg('--out'))   // and the full version's
   if (require('child_process').spawnSync(process.execPath, [__filename, '--full', '--check'], { stdio: 'inherit' }).status) stale = true;

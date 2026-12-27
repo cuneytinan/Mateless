@@ -5,7 +5,7 @@ the same ones as the fast version's
 ([`arbiter/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter)): one file on its language's
 standard library only. It is Mateless's engine itself, written for speed: bitboards, magic
 bitboards, moves made and taken back on one board. All of them are the same algorithm, step for
-step, and all give the answers of Mateless's full version on the 4,752 positions, 298 games and 2
+step, and all give the answers of Mateless's full version on the 4,752 positions, 298 games and 182
 move counts beside this file, the number of moves the searches play included.
 
 [Türkçe](README.tr.md) · [The fast version](https://github.com/cuneytinan/Mateless/tree/main/arbiter) · [Try it on the site](https://cuneytinan.github.io/Mateless/)
@@ -150,7 +150,7 @@ On the web, the Dart version needs WebAssembly: Dart compiled to JavaScript has 
 There, you can also call the JavaScript version.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each prints
-`<language>: 4752 positions, 298 games, 2 perfts, 0 wrong`.
+`<language>: 4752 positions, 298 games, 182 perfts, 0 wrong`.
 
 ## How it was tested
 
@@ -166,10 +166,18 @@ them is the full version's own engine's, `site/second/mateless.js`:
 - **`games.tsv`**: 298 games, played move by move, under each pair of rules: the repetitions of
   every position, where a draw may be claimed, the result, the ply at which each side was proven
   unable to mate, and the result of a flag and of a resignation at the end.
-- **`perft.tsv`**: 2 counts of all lines of legal moves, standard chess and Chess960. The moves are the
-  fast version's, tested there on 312.
+- **`perft.tsv`**: 182 counts of all lines of legal moves, 180 of them in the list below too. The moves are
+  the fast version's, tested there on 487.
 
 Some lines of each were picked because they notice a mistake that all the others let through (below).
+
+**The move counts others published.** `perft-published.tsv` holds 7,888 positions with the counts their
+authors gave, up to depth 8: the Chess Programming Wiki's, lists picked for castling, en passant,
+promotion, pins, checks and stalemate (Martin Sedlak's, John Merlino's, Roman Hartmann's and others'),
+Marcel van Kervinck's positions from random games, and 960 of Chess960. `sh test-all.sh --perft` asks
+every version for them, each position as deep as the language's speed allows: 4.9 billion lines of moves in
+18 of the languages, 105 million in Elixir and Lua, 18 million in PHP, Python and Ruby. None is wrong.
+Stockfish 16 gives the same counts.
 
 Beyond these files, every version was also run on a larger set of the same kind, with no wrong
 answer: 70,000 positions, 20,000 of them asked about under a move rule, 40,868 with two or three
@@ -178,10 +186,9 @@ counts. Each version refused or read 40,000 broken FENs (cut, shuffled, very lon
 other alphabets) alike, without a crash or a hang.
 
 And the tests were tested. Every place of the C version's code was changed on purpose, one at a
-time: a sign, a number, a comparison. Of those 4,764 mistakes the files here notice 3,854; 38 more,
-nearly all in the making of moves, are noticed by the larger set and by `arbiter/`'s move counts.
-The other 872 change no answer there either: as far as we can see they touch only speed or memory,
-or look a second time at what is already known.
+time: a sign, a number, a comparison. Of those 4,764 mistakes the files here notice 3,886, and
+the larger set a few more. The others change no answer there either: as far as we can see they touch
+only speed or memory, or look a second time at what is already known.
 
 ## How it is fast
 

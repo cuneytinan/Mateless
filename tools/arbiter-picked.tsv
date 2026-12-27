@@ -111,6 +111,10 @@ fast	perft	1nnbrkrq/2pp1ppp/8/pp2p3/8/2P4P/PP1PPPQ1/BNNBRKR1 w GEge - 0 1	3
 fast	perft	rkbqnbnr/2pppppp/8/pp6/8/P2P1P2/RPP1P1PP/1KBQNBNR w Hha - 0 1	3
 fast	perft	1qn2nb1/rpp2p2/5k2/P1P3pp/P7/3Pp2Q/4r1Pb/R1NKRN1B b EA - 0 1	3
 fast	perft	nbnr3q/p3k1p1/1Ppp3p/3b2r1/P3Pp2/1P1P3P/3R1B2/NBN1KR1Q b F - 0 1	3
+fast	perft	brk1nbrn/pp1ppppp/2p5/7P/5P2/q2P4/PPP1P1P1/BRKQNBRN w GBgb - 1 9	3
+fast	perft	brkqnbrn/ppp1p1p1/Q2p4/5p2/7p/2P5/PP1PPPPP/BRK1NBRN b GBgb - 1 9	3
+fast	perft	nrbq2kr/ppppppb1/5n1p/5Pp1/8/P5P1/1PPPP2P/NRBQNBKR w HBhb - 1 9	3
+fast	perft	nrbqnbkr/1pppp2p/p5p1/8/5pP1/5N1P/PPPPPPB1/NRBQ2KR b HBhb - 1 9	3
 full	game	Kbk2b2/b1p1p1p1/1pP1P1P1/pP6/6P1/P7/8/8 w - -	75 5	-
 full	game	8/8/p7/6p1/Pp6/1Pp1p1p1/B1P1P1P1/kBK2B2 b - -	75 5	-
 full	game	7k/7P/6KP/5B2/p7/P7/8/8 w - - 0 66	75 5	-
@@ -383,3 +387,7 @@ full	position	bbkrrQr1/2B5/2PKP3/3P2R1/2r5/4q3/N7/8 w - - 9 40	strict
 full	position	8/n7/4Q3/2R5/3p2r1/2pkp3/2b5/BBKRRqR1 b - - 9 40	strict
 full	position	8/8/4k3/3p2p1/1p1P1pP1/1P3P2/8/3K4 b -w - 47 92	strict
 full	position	3k4/8/1p3p2/1P1p1Pp1/3P2P1/4K3/8/8 w -W - 47 92	strict
+full	perft	brk1nbrn/pp1ppppp/2p5/7P/5P2/q2P4/PPP1P1P1/BRKQNBRN w GBgb - 1 9	3
+full	perft	brkqnbrn/ppp1p1p1/Q2p4/5p2/7p/2P5/PP1PPPPP/BRK1NBRN b GBgb - 1 9	3
+full	perft	nrbq2kr/ppppppb1/5n1p/5Pp1/8/P5P1/1PPPP2P/NRBQNBKR w HBhb - 1 9	3
+full	perft	nrbqnbkr/1pppp2p/p5p1/8/5pP1/5N1P/PPPPPPB1/NRBQ2KR b HBhb - 1 9	3

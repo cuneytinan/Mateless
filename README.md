@@ -443,13 +443,14 @@ moves (standard chess and Chess960), climbs the three rungs of the fast version,
 flags, the 50- and 75-move rules, threefold and fivefold repetition, the result of a flag or a
 resignation. It is one file on its language's standard library. All 23 are written from one source
 ([`tools/arbiter/`](tools/arbiter/)) and give this engine's answers, node counts included, on the same
-9,367 positions, 740 games and 312 perfts; how fast each is stands in
+9,367 positions, 740 games and 487 perfts, and the move counts others published for 7,888 positions
+(castling, en passant, promotion, random games, Chess960); how fast each is stands in
 [arbiter/README.md](arbiter/README.md).
 
 The full version's arbiter, in the same languages, is [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
 (the folder [`arbiter-full/`](arbiter-full/)): the full lock detector, the stuck mater, the second
 search tier, and the move and repetition rules counted in the proof, tested on 4,752 positions,
-298 games and 2 perfts ([arbiter-full/README.md](arbiter-full/README.md)).
+298 games, 182 perfts and the same 7,888 positions ([arbiter-full/README.md](arbiter-full/README.md)).
 
 ## Taking only the lock detector
 
@@ -602,6 +603,7 @@ with `CHASOLVER=<chasolver>/tests`):
 ```sh
 node smoke.js                                    # perft
 node perft_cpw.js 5                              # the six Chess Programming Wiki positions
+node perft_published.js                          # 7,888 positions with the move counts others published
 python3 perft_python.py | node perft960.js -     # Chess960 moves = python-chess's (every start, ~780,000 positions)
 python3 fen_python.py | node fen_check.js -      # fromFen: python-chess's legal games read as they are, its invalid boards refused
 node classify.js 6 100 1                         # against chasolver's labels: FALSE DRAWS must be 0
@@ -615,6 +617,7 @@ node build_check.js                              # mateless.js and .mjs = a buil
 (cd ../lock-full && sh test-all.sh)              # the full version's, every language, on lock-full/positions.tsv
 (cd ../arbiter && sh test-all.sh)                # the arbiter, every language, on arbiter/'s three files
 (cd ../arbiter-full && sh test-all.sh)           # the full version's, every language, on arbiter-full/'s three files
+(cd ../arbiter && sh test-all.sh --perft)        # the moves alone, every language, on the 7,888 positions (arbiter-full/ too)
 node page_check.js                               # the page, every tab, in headless Chromium
 node wasm_check.js                               # mateless.wasm = mateless.js
 node types_check.js                              # mateless.d.ts against the engine (npm i --no-save typescript)

@@ -438,14 +438,15 @@ tahtada yapılıp geri alınan hamleler, kesin hash, aynı aramalar. Her biri FE
 hamleleri oynatıyor (standart satranç ve Chess960), hızlı sürümün üç basamağını çıkıyor ve oyunu
 tutuyor: bayraklar, 50 ve 75 hamle kuralları, üçlü ve beşli tekrar, süre bitince ya da terkte sonuç.
 Hepsi tek dosya, yalnızca kendi dilinin standart kütüphanesiyle. 23'ünü de tek bir kaynak yazıyor
-([`tools/arbiter/`](tools/arbiter/)); hepsi aynı 9.367 pozisyonda, 740 oyunda ve 312 perft'te bu
-motorun cevaplarını veriyor, düğüm sayıları dahil. Her birinin ne kadar hızlı olduğu
+([`tools/arbiter/`](tools/arbiter/)); hepsi aynı 9.367 pozisyonda, 740 oyunda ve 487 perft'te bu
+motorun cevaplarını, 7.888 pozisyonda da (rok, en passant, terfi, rastgele oyunlar, Chess960) başkalarının
+yayımladığı hamle sayılarını veriyor, düğüm sayıları dahil. Her birinin ne kadar hızlı olduğu
 [arbiter/README.tr.md](arbiter/README.tr.md) içinde.
 
 Tam sürümün hakemi, aynı dillerde, [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
 ([`arbiter-full/`](arbiter-full/) klasörü): tam kilit dedektörü, hamlesiz kalan rakip, aramanın ikinci
-kademesi ve ispatta sayılan hamle kuralı ile tekrar; 4.752 pozisyon, 298 oyun ve 2 perft'le
-denendi ([arbiter-full/README.tr.md](arbiter-full/README.tr.md)).
+kademesi ve ispatta sayılan hamle kuralı ile tekrar; 4.752 pozisyon, 298 oyun, 182 perft
+ve aynı 7.888 pozisyonla denendi ([arbiter-full/README.tr.md](arbiter-full/README.tr.md)).
 
 ## Yalnızca kilit dedektörünü almak
 
@@ -597,6 +598,7 @@ test dosyaları için `CHASOLVER=<chasolver>/tests`):
 ```sh
 node smoke.js                                    # perft
 node perft_cpw.js 5                              # Chess Programming Wiki'nin altı pozisyonu
+node perft_published.js                          # başkalarının yayımladığı hamle sayılarıyla 7.888 pozisyon
 python3 perft_python.py | node perft960.js -     # Chess960 hamleleri = python-chess'inkiler (her başlangıç, ~780.000 pozisyon)
 python3 fen_python.py | node fen_check.js -      # fromFen: python-chess'in yasal oyunları olduğu gibi okunur, geçersiz tahtaları reddedilir
 node classify.js 6 100 1                         # chasolver etiketlerine karşı: FALSE DRAWS 0 olmalı
@@ -610,6 +612,7 @@ node build_check.js                              # mateless.js ve .mjs = src/'ni
 (cd ../lock-full && sh test-all.sh)              # tam sürümünki, her dilde, lock-full/positions.tsv üzerinde
 (cd ../arbiter && sh test-all.sh)                # hakem, her dilde, arbiter/'ın üç dosyası üzerinde
 (cd ../arbiter-full && sh test-all.sh)           # tam sürümünki, her dilde, arbiter-full/'un üç dosyası üzerinde
+(cd ../arbiter && sh test-all.sh --perft)        # yalnız hamleler, her dilde, 7.888 pozisyonda (arbiter-full/ da)
 node page_check.js                               # sayfa, her sekmesiyle, başsız Chromium'da
 node wasm_check.js                               # mateless.wasm = mateless.js
 node types_check.js                              # mateless.d.ts motora karşı (npm i --no-save typescript)

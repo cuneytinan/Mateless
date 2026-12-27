@@ -4,7 +4,7 @@
 bitirmesi için gereken her şey, tek dosyada, yalnızca kendi dilinin standart kütüphanesiyle. Bu,
 Mateless'in motorunun kendisi, hız için yazılmış: bitboard'lar, sihirli bitboard'lar, tek tahtada
 yapılıp geri alınan hamleler. Hepsi adım adım aynı algoritma ve hepsi bu dosyanın yanındaki 9.367
-pozisyonda, 740 oyunda ve 312 hamle sayımında Mateless'in cevaplarını veriyor; aramanın oynadığı
+pozisyonda, 740 oyunda ve 487 hamle sayımında Mateless'in cevaplarını veriyor; aramanın oynadığı
 hamle sayısı da aynı.
 
 [English](README.md) · [Sitede dene](https://cuneytinan.github.io/Mateless/)
@@ -139,7 +139,7 @@ Webde Dart sürümü WebAssembly istiyor: JavaScript'e derlenen Dart'ta 64 bitli
 JavaScript sürümünü de çağırabilirsin.
 
 `sh test-all.sh`, derleyicisi kurulu olan her testi çalıştırıyor. Her biri
-`<dil>: 9367 positions, 740 games, 312 perfts, 0 wrong` yazıyor.
+`<dil>: 9367 positions, 740 games, 487 perfts, 0 wrong` yazıyor.
 
 ## Nasıl denendi
 
@@ -154,10 +154,18 @@ Mateless'in kendi motorunun, `mateless.js`'in:
 - **`games.tsv`**: her kural çiftiyle, hamle hamle oynanan 740 oyun: her pozisyonun tekrar sayısı,
   nerede beraberlik istenebileceği, sonuç, her tarafın mat edemeyeceğinin ispatlandığı ply, sonda süre
   biterse ve terk edilirse sonuç.
-- **`perft.tsv`**: standart satrançta ve Chess960'ta bütün geçerli hamle dizilerinin 312 sayımı.
+- **`perft.tsv`**: standart satrançta ve Chess960'ta bütün geçerli hamle dizilerinin 487 sayımı;
+  183'ü aşağıdaki listede de var.
 
 Her birinin birkaç satırı, öbürlerinin hepsinin gözünden kaçan bir hatayı yakaladığı için seçildi
 (aşağıda).
+
+**Başkalarının yayımladığı hamle sayıları.** `perft-published.tsv`'de 7.888 pozisyon var, yazarlarının verdiği
+sayılarla, derinlik 8'e kadar: Chess Programming Wiki'ninkiler; rok, en passant, terfi, açmaz, şah ve pat için
+seçilmiş listeler (Martin Sedlak'ın, John Merlino'nun, Roman Hartmann'ın ve başkalarının), Marcel van
+Kervinck'in rastgele oyunlardan pozisyonları ve 960 Chess960 pozisyonu. `sh test-all.sh --perft` bunları her
+sürüme soruyor, her pozisyonu dilin hızının yettiği derinlikte: 18 dilde 4,9 milyar hamle dizisi, Elixir ve
+Lua'da 105 milyon, PHP, Python ve Ruby'de 18 milyon. Yanlış yok. Stockfish 16 da aynı sayıları veriyor.
 
 Bu dosyaların dışında her sürüm aynı türden daha büyük bir setle de denendi, hiç yanlış cevap çıkmadı:
 237.403 pozisyon, her biri iki tarafı birden soran 60.000 kısa oyun ve Chess960'tan 200 hamle sayımı.
@@ -165,7 +173,7 @@ Her sürüm 40.000 bozuk FEN'i (kesilmiş, karıştırılmış, çok uzun, başk
 okudu ya da geri çevirdi; hiçbiri çökmedi, takılmadı.
 
 Testler de denendi. C sürümünün kodunun her yeri bilerek, tek tek bozuldu: bir işaret, bir sayı, bir
-karşılaştırma. Bu 2.564 hatanın 2.105'ini buradaki dosyalar yakalıyor. Kalan 459'u büyük sette de
+karşılaştırma. Bu 2.564 hatanın 2.107'sini buradaki dosyalar yakalıyor. Kalan 457'si büyük sette de
 hiçbir cevabı değiştirmiyor: gördüğümüz kadarıyla yalnızca hıza ya da belleğe dokunuyorlar ya da
 zaten bilinen bir şeye ikinci kez bakıyorlar.
 

@@ -4,7 +4,7 @@ The arbiter of [Mateless](https://github.com/cuneytinan/Mateless) in 23 language
 platform needs to end its games right, in one file on its language's standard library only. It is
 Mateless's engine itself, written for speed: bitboards, magic bitboards, moves made and taken back on
 one board. All of them are the same algorithm, step for step, and all give Mateless's answers on the
-9,367 positions, 740 games and 312 move counts beside this file, the number of moves the search plays
+9,367 positions, 740 games and 487 move counts beside this file, the number of moves the search plays
 included.
 
 [Türkçe](README.tr.md) · [Try it on the site](https://cuneytinan.github.io/Mateless/)
@@ -134,7 +134,7 @@ On the web, the Dart version needs WebAssembly: Dart compiled to JavaScript has 
 There, you can also call the JavaScript version.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each prints
-`<language>: 9367 positions, 740 games, 312 perfts, 0 wrong`.
+`<language>: 9367 positions, 740 games, 487 perfts, 0 wrong`.
 
 ## How it was tested
 
@@ -149,9 +149,18 @@ Mateless's own engine's, `mateless.js`:
 - **`games.tsv`**: 740 games, played move by move, under each pair of rules: the repetitions of
   every position, where a draw may be claimed, the result, the ply at which each side was proven
   unable to mate, and the result of a flag and of a resignation at the end.
-- **`perft.tsv`**: 312 counts of all lines of legal moves, standard chess and Chess960.
+- **`perft.tsv`**: 487 counts of all lines of legal moves, standard chess and Chess960; 183 of them stand in
+  the list below too.
 
 Some lines of each were picked because they notice a mistake that all the others let through (below).
+
+**The move counts others published.** `perft-published.tsv` holds 7,888 positions with the counts their
+authors gave, up to depth 8: the Chess Programming Wiki's, lists picked for castling, en passant,
+promotion, pins, checks and stalemate (Martin Sedlak's, John Merlino's, Roman Hartmann's and others'),
+Marcel van Kervinck's positions from random games, and 960 of Chess960. `sh test-all.sh --perft` asks
+every version for them, each position as deep as the language's speed allows: 4.9 billion lines of moves in
+18 of the languages, 105 million in Elixir and Lua, 18 million in PHP, Python and Ruby. None is wrong.
+Stockfish 16 gives the same counts.
 
 Beyond these files, every version was also run on a larger set of the same kind, with no wrong answer:
 237,403 positions, 60,000 short games, each of which asks about both sides at once, and 200 move counts
@@ -159,8 +168,8 @@ of Chess960. Each version refused or read 40,000 broken FENs (cut, shuffled, ver
 of other alphabets) alike, without a crash or a hang.
 
 And the tests were tested. Every place of the C version's code was changed on purpose, one at a
-time: a sign, a number, a comparison. Of those 2,564 mistakes the files here notice 2,105. The other
-459 change no answer on the larger set either: as far as we can see they touch only speed or memory,
+time: a sign, a number, a comparison. Of those 2,564 mistakes the files here notice 2,107. The other
+457 change no answer on the larger set either: as far as we can see they touch only speed or memory,
 or look a second time at what is already known.
 
 ## How it is fast
