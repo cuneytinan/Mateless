@@ -36,59 +36,9 @@
    needs to work (the syntax, the kings, no pawn on an edge rank, the side not to move out of
    check), for composed positions and test sets. */
 
-import { BISHOP, BLACK, DARK_SQUARES, inCheck, isAttacked, KING, KNIGHT, lowestBit, NO_SQUARE, PAWN, popcount, QUEEN, readFen,
-         ROOK, toFen, WHITE } from './board.js';
-
-const LEAPS_N = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
-const STEPS_K = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-const RAYS_D = [[1, 1], [1, -1], [-1, 1], [-1, -1]], RAYS_S = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const on = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
-const BOARD = new Uint8Array(64);                             // the board the last move is made back on
-
-/** The men of colour `by` that attack square k on the mailbox board b (64 piece codes): their
-    squares, each with the squares strictly between it and k when it attacks along a line. With
-    first: stops at the first one. */
-function attackers(b, k, by, first = false) {
-  const kf = k & 7, kr = k >> 3, out = [];
-  for (const [df, dr] of LEAPS_N) if (on(kf + df, kr + dr) && b[8 * (kr + dr) + kf + df] === (by | KNIGHT)) { out.push({ sq: 8 * (kr + dr) + kf + df, line: null }); if (first) return out; }
-  for (const [df, dr] of STEPS_K) if (on(kf + df, kr + dr) && b[8 * (kr + dr) + kf + df] === (by | KING)) { out.push({ sq: 8 * (kr + dr) + kf + df, line: null }); if (first) return out; }
-  const pr = kr + (by === WHITE ? -1 : 1);                    // a white pawn attacks from one rank below
-  for (const df of [-1, 1]) if (on(kf + df, pr) && b[8 * pr + kf + df] === (by | PAWN)) { out.push({ sq: 8 * pr + kf + df, line: null }); if (first) return out; }
-  for (const [rays, slider] of [[RAYS_D, BISHOP], [RAYS_S, ROOK]])
-    for (const [df, dr] of rays) {
-      let f = kf + df, r = kr + dr;
-      const line = [];
-      while (on(f, r)) {
-        const p = b[8 * r + f];
-        if (p) { if (p === (by | slider) || p === (by | QUEEN)) { out.push({ sq: 8 * r + f, line }); if (first) return out; } break; }
-        line.push(8 * r + f);
-        f += df; r += dr;
-      }
-    }
-  return out;
-}
-/** Is square k attacked by colour `by` on the mailbox board b? */
-function attacked(b, k, by) {
-  const kf = k & 7, kr = k >> 3;
-  for (let i = 0; i < 8; i++) {
-    let f = kf + LEAPS_N[i][0], r = kr + LEAPS_N[i][1];
-    if (on(f, r) && b[8 * r + f] === (by | KNIGHT)) return true;
-    f = kf + STEPS_K[i][0]; r = kr + STEPS_K[i][1];
-    if (on(f, r) && b[8 * r + f] === (by | KING)) return true;
-  }
-  const pr = kr + (by === WHITE ? -1 : 1);
-  if (pr >= 0 && pr < 8 && ((kf > 0 && b[8 * pr + kf - 1] === (by | PAWN)) || (kf < 7 && b[8 * pr + kf + 1] === (by | PAWN)))) return true;
-  for (let i = 0; i < 8; i++) {
-    const [df, dr] = STEPS_K[i], diagonal = df !== 0 && dr !== 0;
-    let f = kf + df, r = kr + dr;
-    while (on(f, r)) {
-      const p = b[8 * r + f];
-      if (p) { if (p === (by | QUEEN) || p === (by | (diagonal ? BISHOP : ROOK))) return true; break; }
-      f += df; r += dr;
-    }
-  }
-  return false;
-}
+import { attackersHi, attackersLo, BETWEEN, BISHOP, BISHOP_HI, BISHOP_LO, bishopIndex, BLACK, DARK_SQUARES, findAttackers, inCheck,
+         isAttacked, KING, KING_STEPS, KNIGHT, KNIGHT_STEPS, lowestBit, NO_SQUARE, PAWN, popcount, QUEEN, readFen, ROOK,
+         ROOK_HI, ROOK_LO, rookIndex, SQ_HI, SQ_LO, toFen, WHITE } from './board.js';
 
 /** Material: at most 8 pawns and 16 men a side, the men beyond the starting set paid for by
     missing pawns (bishops counted by the colour of their squares), and captures: a pawn that left
@@ -96,34 +46,55 @@ function attacked(b, k, by) {
     fewest-moves matching of their files to the eight starting files), and each capture took an
     enemy man, so they need no more captures than enemy men are missing. */
 function materialProblem(pos) {
-  const lo = pos.lo, hi = pos.hi, count = i => popcount(lo[i]) + popcount(hi[i]);
-  for (const c of [WHITE, BLACK]) {
-    const side = c === WHITE ? 'w' : 'b', pawns = count(c | PAWN), men = count(c);
-    if (pawns > 8) return { error: 'pawns', detail: [side, pawns] };
-    if (men > 16) return { error: 'pieces', detail: [side, men] };
-    const dark = popcount(lo[c | BISHOP] & DARK_SQUARES) + popcount(hi[c | BISHOP] & DARK_SQUARES), light = count(c | BISHOP) - dark;
-    const extra = Math.max(0, count(c | QUEEN) - 1) + Math.max(0, count(c | ROOK) - 2) + Math.max(0, count(c | KNIGHT) - 2) +
-                  Math.max(0, light - 1) + Math.max(0, dark - 1);
-    if (extra > 8 - pawns) return { error: 'promo', detail: [side, extra, 8 - pawns] };
+  const lo = pos.lo, hi = pos.hi;
+  for (let i = 0; i < 2; i++) {
+    const c = i ? BLACK : WHITE, pawns = popcount(lo[c | PAWN]) + popcount(hi[c | PAWN]), men = popcount(lo[c]) + popcount(hi[c]);
+    if (pawns > 8) return { error: 'pawns', detail: [i ? 'b' : 'w', pawns] };
+    if (men > 16) return { error: 'pieces', detail: [i ? 'b' : 'w', men] };
+    const bLo = lo[c | BISHOP], bHi = hi[c | BISHOP];
+    const extra = Math.max(0, popcount(lo[c | QUEEN]) + popcount(hi[c | QUEEN]) - 1) + Math.max(0, popcount(lo[c | ROOK]) + popcount(hi[c | ROOK]) - 2) +
+                  Math.max(0, popcount(lo[c | KNIGHT]) + popcount(hi[c | KNIGHT]) - 2) +
+                  Math.max(0, popcount(bLo & DARK_SQUARES) + popcount(bHi & DARK_SQUARES) - 1) +
+                  Math.max(0, popcount(bLo & ~DARK_SQUARES) + popcount(bHi & ~DARK_SQUARES) - 1);
+    if (extra > 8 - pawns) return { error: 'promo', detail: [i ? 'b' : 'w', extra, 8 - pawns] };
   }
-  for (const c of [WHITE, BLACK]) {
-    // the pawns' files, from a to h: a pawn on each file the bits of each half say
-    const files = [];
-    for (let f = 0; f < 8; f++) {
-      const mask = 0x01010101 << f;
-      for (let k = popcount(lo[c | PAWN] & mask) + popcount(hi[c | PAWN] & mask); k > 0; k--) files.push(f);
+  for (let i = 0; i < 2; i++) {
+    const c = i ? BLACK : WHITE, pLo = lo[c | PAWN], pHi = hi[c | PAWN];
+    // no two pawns on one file: each can have stayed on its own
+    let ahead = pLo << 8; ahead |= ahead << 8; ahead |= ahead << 16;
+    let above = pHi << 8; above |= above << 8; above |= above << 16;
+    const files = pLo | (pLo << 8), below = (files | (files << 16)) >>> 24;
+    if (!((ahead & pLo) | (above & pHi) | (Math.imul(below, 0x01010101) & pHi))) continue;
+    // fewest[j]: the fewest file changes for the pawns so far, from the first j starting files
+    const fewest = FEWEST;
+    fewest.fill(0);
+    for (let file = 0; file < 8; file++) {
+      const mask = 0x01010101 << file;
+      for (let k = popcount(pLo & mask) + popcount(pHi & mask); k > 0; k--) {
+        let left = fewest[0];
+        fewest[0] = 99;
+        for (let j = 1; j < 9; j++) {
+          const here = left + Math.abs(file - (j - 1));
+          left = fewest[j];
+          fewest[j] = Math.min(here, fewest[j - 1]);
+        }
+      }
     }
-    // row[j]: the fewest file changes for the pawns so far, from the first j starting files
-    let row = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-    for (let i = 1; i <= files.length; i++) {
-      const next = [1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9];
-      for (let j = i; j <= 8; j++) next[j] = Math.min(next[j - 1], row[j - 1] + Math.abs(files[i - 1] - (j - 1)));
-      row = next;
-    }
-    const need = files.length ? row[8] : 0, missing = 16 - count(c ^ WHITE);
-    if (need > missing) return { error: 'captures', detail: [c === WHITE ? 'w' : 'b', need, missing] };
+    const need = fewest[8], missing = 16 - popcount(lo[c ^ WHITE]) - popcount(hi[c ^ WHITE]);
+    if (need > missing) return { error: 'captures', detail: [i ? 'b' : 'w', need, missing] };
   }
   return null;
+}
+const FEWEST = new Int32Array(9);
+
+/* Would the king of the side to move be out of check with man a on square A, b on B and (C >= 0) c on C? The position
+   is put back as it was. */
+function safeWith(pos, A, a, B, b, C = -1, c = 0) {
+  const oldA = pos.replace(A, a), oldB = pos.replace(B, b), oldC = C >= 0 ? pos.replace(C, c) : 0;
+  const safe = !inCheck(pos);
+  if (C >= 0) pos.replace(C, oldC);
+  pos.replace(B, oldB); pos.replace(A, oldA);
+  return safe;
 }
 
 /** Did the checks on the side to move come from a last move? True when some move of the other
@@ -131,79 +102,78 @@ function materialProblem(pos) {
     ep: the en passant square the FEN keeps (NO_SQUARE: none); then the last move is the two-square
     advance it records, and only that move is made back. A move made back can only help when every
     checking man is the man that moved, or attacks along a line that a square the move fills again
-    lies on; the others are not tried. quiet: only moves that leave the halfmove clock running (no
-    pawn move, no capture: a piece's move or castling). */
-function checksExplained(b, side, ep, quietOnly = false) {
-  const mover = side ^ WHITE, king = b.indexOf(side | KING), up = mover === WHITE ? 8 : -8;
-  const first = mover === WHITE ? 0 : 7, last = 7 - first;
-  // b with the squares sq set to the pieces ps: is the king out of check there?
-  const quiet = (sqs, ps) => {
-    const old = sqs.map(q => b[q]);
-    sqs.forEach((q, i) => { b[q] = ps[i]; });
-    const free = !attacked(b, king, mover);
-    sqs.forEach((q, i) => { b[q] = old[i]; });
-    return free;
+    lies on; the others are not tried. quietOnly: only moves that leave the halfmove clock running
+    (no pawn move, no capture: a piece's move or castling). The position is put back as it was. */
+function checksExplained(pos, ep, quietOnly = false) {
+  const side = pos.side, mover = side ^ WHITE, king = pos.kingSquare(side), white = mover === WHITE, up = white ? 8 : -8;
+  const pawn = mover | PAWN, lo = pos.lo, hi = pos.hi, board = pos.board;
+  if (ep !== NO_SQUARE) return safeWith(pos, ep - up, pawn, ep + up, 0);
+  findAttackers(pos, king, mover);
+  const checkLo = attackersLo, checkHi = attackersHi;
+  // could the move from s, filling the squares (fLo, fHi), take every check away?
+  const helps = (s, fLo, fHi) => {
+    let cLo = checkLo & ~SQ_LO[s], cHi = checkHi & ~SQ_HI[s];
+    while (cLo | cHi) {
+      let c;
+      if (cLo) { c = lowestBit(cLo); cLo &= cLo - 1; } else { c = 32 + lowestBit(cHi); cHi &= cHi - 1; }
+      const line = 2 * (64 * king + c);
+      if (!((BETWEEN[line] & fLo) | (BETWEEN[line + 1] & fHi))) return false;
+    }
+    return true;
   };
-  if (ep !== NO_SQUARE) return quiet([ep - up, ep + up], [b[ep + up], 0]);
-  const checkers = attackers(b, king, mover);
-  // could the move from s, filling the squares filled, take every check away?
-  const helps = (s, filled) => checkers.every(c => c.sq === s || (c.line && filled.some(q => c.line.includes(q))));
-  let men = 0, pawns = 0, moverPawns = 0;
-  for (let q = 0; q < 64; q++) {
-    const p = b[q];
-    if (!p) continue;
-    if ((p & WHITE) === side) { men++; pawns += (p & 7) === PAWN; } else moverPawns += (p & 7) === PAWN;
-  }
-  const blocker = men < 16 && !quietOnly ? side | KNIGHT : 0;   // a man captured by the last move, put back (any man blocks)
-  const passant = men < 16 && pawns < 8, promotion = moverPawns < 8;   // the pawn taken en passant; the pawn that promoted
-  // the piece `moved` came to s from x; s held `captured` (0: nothing); extra: more squares filled
-  const back = (s, x, moved, captured, extraSq = [], extraPiece = []) =>
-    helps(s, [x, ...extraSq]) && quiet([x, s, ...extraSq], [moved, captured, ...extraPiece]);
-  for (let s = 0; s < 64; s++) {
-    const p = b[s];
-    if (!p || (p & WHITE) !== mover) continue;
-    const t = p & 7, sf = s & 7, sr = s >> 3, behind = sr - up / 8;
-    if (t === PAWN) {
-      if (quietOnly) continue;
-      const one = s - up, rel = mover === WHITE ? sr : 7 - sr;         // rel: the pawn's rank from its side
-      if (rel >= 2 && !b[one] && back(s, one, p, 0)) return true;      // a one-square advance
-      if (rel === 3 && !b[one] && !b[one - up] && back(s, one - up, p, 0)) return true;   // two squares
-      if (rel < 2) continue;
-      for (const df of [-1, 1]) {
-        if (!on(sf + df, behind) || b[one + df]) continue;
-        if (blocker && back(s, one + df, p, blocker)) return true;     // a capture
-        if (passant && rel === 5 && !b[one] && back(s, one + df, p, 0, [one], [side | PAWN])) return true;   // en passant
-      }
-      continue;
-    }
-    if (t === KNIGHT || t === KING) {
-      for (const [df, dr] of t === KNIGHT ? LEAPS_N : STEPS_K) {
-        if (!on(sf + df, sr + dr)) continue;
-        const x = 8 * (sr + dr) + sf + df;
-        if (!b[x] && back(s, x, p, blocker)) return true;
-      }
-    } else {
-      const rays = t === BISHOP ? RAYS_D : t === ROOK ? RAYS_S : RAYS_D.concat(RAYS_S);
-      for (const [df, dr] of rays) {
-        let f = sf + df, r = sr + dr;
-        while (on(f, r) && !b[8 * r + f]) { if (back(s, 8 * r + f, p, blocker)) return true; f += df; r += dr; }
-      }
-    }
-    if (promotion && !quietOnly && t !== KING && sr === last) {                      // a promotion, by an advance or a capture
+  const missing = popcount(lo[side]) + popcount(hi[side]) < 16;
+  const captured = missing && !quietOnly ? side | KNIGHT : 0;   // a man captured by the last move, put back (any man blocks)
+  // the pawn taken en passant; the pawn that promoted
+  const passant = missing && popcount(lo[side | PAWN]) + popcount(hi[side | PAWN]) < 8, promotion = popcount(lo[pawn]) + popcount(hi[pawn]) < 8;
+  // the man that came to s stood on x, and s held `taken` (0: nothing)
+  const back = (s, x, stood, taken) => !board[x] && helps(s, SQ_LO[x], SQ_HI[x]) && safeWith(pos, x, stood, s, taken);
+  let mLo = lo[mover], mHi = hi[mover];
+  while (mLo | mHi) {
+    let s;
+    if (mLo) { s = lowestBit(mLo); mLo &= mLo - 1; } else { s = 32 + lowestBit(mHi); mHi &= mHi - 1; }
+    const man = board[s], type = man & 7, file = s & 7, rank = white ? s >> 3 : 7 - (s >> 3);   // rank: from the mover's side
+    if (!quietOnly && (type === PAWN ? rank >= 2 : promotion && type !== KING && rank === 7)) {   // a pawn's advance or capture
       const one = s - up;
-      if (!b[one] && back(s, one, mover | PAWN, 0)) return true;
-      for (const df of [-1, 1]) if (blocker && on(sf + df, behind) && !b[one + df] && back(s, one + df, mover | PAWN, blocker)) return true;
+      if (back(s, one, pawn, 0)) return true;
+      if (type === PAWN && rank === 3 && !board[one] && back(s, one - up, pawn, 0)) return true;
+      for (let df = -1; df <= 1; df += 2) {
+        if (file + df < 0 || file + df > 7) continue;
+        const x = one + df;
+        if (captured && back(s, x, pawn, captured)) return true;
+        if (type === PAWN && passant && rank === 5 && !board[one] && !board[x] &&
+            helps(s, SQ_LO[x] | SQ_LO[one], SQ_HI[x] | SQ_HI[one]) && safeWith(pos, x, pawn, s, 0, one, side | PAWN)) return true;
+      }
     }
-    if (t === KING && sr === first && (sf === 2 || sf === 6)) {        // castling: the king beside its rook
-      const rookSq = s + (sf === 6 ? -1 : 1), base = 8 * first;
-      if (b[rookSq] !== (mover | ROOK)) continue;
-      for (let kx = 1; kx <= 6; kx++) for (let rx = 0; rx <= 7; rx++) {
-        if (rx === kx || (sf === 6 ? rx < kx : rx > kx)) continue;   // the rook started beyond the king, on its side
+    if (type === PAWN) continue;
+    const occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
+    let tLo, tHi;
+    if (type === KNIGHT) { tLo = KNIGHT_STEPS[2 * s]; tHi = KNIGHT_STEPS[2 * s + 1]; }
+    else if (type === KING) { tLo = KING_STEPS[2 * s]; tHi = KING_STEPS[2 * s + 1]; }
+    else {
+      tLo = 0; tHi = 0;
+      if (type !== ROOK) { const b = bishopIndex(s, occLo, occHi); tLo |= BISHOP_LO[b]; tHi |= BISHOP_HI[b]; }
+      if (type !== BISHOP) { const r = rookIndex(s, occLo, occHi); tLo |= ROOK_LO[r]; tHi |= ROOK_HI[r]; }
+    }
+    tLo &= ~occLo; tHi &= ~occHi;
+    while (tLo | tHi) {
+      let x;
+      if (tLo) { x = lowestBit(tLo); tLo &= tLo - 1; } else { x = 32 + lowestBit(tHi); tHi &= tHi - 1; }
+      if (back(s, x, man, captured)) return true;
+    }
+    if (type === KING && rank === 0 && (file === 2 || file === 6)) {        // castling: the king beside its rook
+      const kingSide = file === 6, rookSq = kingSide ? s - 1 : s + 1, base = s & 56;
+      if (board[rookSq] !== (mover | ROOK)) continue;
+      for (let kx = 1; kx < 7; kx++) for (let rx = 0; rx < 8; rx++) {
+        if (rx === kx || kingSide !== rx > kx) continue;   // the rook started beyond the king, on its side
         const kSq = base + kx, rSq = base + rx;
-        if ((b[kSq] && kSq !== s && kSq !== rookSq) || (b[rSq] && rSq !== s && rSq !== rookSq)) continue;
-        const sqs = [s, rookSq, kSq, rSq], ps = [0, 0, mover | KING, mover | ROOK];
-        if (!checkers.every(c => c.line ? c.line.includes(kSq) || c.line.includes(rSq) || c.sq === rookSq : c.sq === rookSq)) continue;
-        if (quiet(sqs, ps)) return true;
+        if ((board[kSq] && kSq !== s && kSq !== rookSq) || (board[rSq] && rSq !== s && rSq !== rookSq)) continue;
+        if (!helps(rookSq, SQ_LO[kSq] | SQ_LO[rSq], SQ_HI[kSq] | SQ_HI[rSq])) continue;
+        pos.replace(s, 0); pos.replace(rookSq, 0);
+        pos.replace(kSq, man); pos.replace(rSq, mover | ROOK);
+        const safe = !inCheck(pos);
+        pos.replace(kSq, 0); pos.replace(rSq, 0);
+        pos.replace(s, man); pos.replace(rookSq, mover | ROOK);
+        if (safe) return true;
       }
     }
   }
@@ -225,24 +195,22 @@ export function fromFen(fen, { strict = true } = {}) {
     const m = materialProblem(pos);
     if (m) return m;
     let ep = r.epDeclared;
-    const check = inCheck(pos);
-    if (ep !== NO_SQUARE || check) {
-      const b = BOARD;
-      b.set(pos.board);
-      if (ep !== NO_SQUARE && !checksExplained(b, side, ep)) { ep = NO_SQUARE; pos.ep = NO_SQUARE; fixed.push('en passant'); }
-      if (ep === NO_SQUARE && check && !(pos.halfmove > 0 && checksExplained(b, side, NO_SQUARE, true))) {
-        if (!checksExplained(b, side, NO_SQUARE)) return { error: 'checks', detail: [attackers(b, pos.kingSquare(side), side ^ WHITE).length] };
-        if (pos.halfmove > 0) {   // only a capture or a pawn move gives these checks: the clock starts again
-          pos.halfmove = 0;
-          fixed = fixed.filter(f => f !== 'fullmove');   // the move number that clock needed is needed no more
-          fixed.push('halfmove');
-          fullmove = Math.max(1, r.fullmoveRead);
-          if (r.fullmoveRead < 1) fixed.push('fullmove');
-        }
+    if (ep !== NO_SQUARE && !checksExplained(pos, ep)) { ep = NO_SQUARE; pos.ep = NO_SQUARE; fixed.push('en passant'); }
+    if (ep === NO_SQUARE && inCheck(pos) && !(pos.halfmove > 0 && checksExplained(pos, NO_SQUARE, true))) {
+      if (!checksExplained(pos, NO_SQUARE)) {
+        findAttackers(pos, pos.kingSquare(side), side ^ WHITE);
+        return { error: 'checks', detail: [popcount(attackersLo) + popcount(attackersHi)] };
+      }
+      if (pos.halfmove > 0) {   // only a capture or a pawn move gives these checks: the clock starts again
+        pos.halfmove = 0;
+        fixed = fixed.filter(f => f !== 'fullmove');   // the move number that clock needed is needed no more
+        fixed.push('halfmove');
+        fullmove = Math.max(1, r.fullmoveRead);
+        if (r.fullmoveRead < 1) fixed.push('fullmove');
       }
     }
   }
   return { position: pos, halfmoveGiven: r.halfmoveGiven, fullmove,
-           fixed: FIXED_ORDER.filter(f => fixed.includes(f)), fen: toFen(pos, fullmove) };
+           fixed: fixed.length > 1 ? FIXED_ORDER.filter(f => fixed.includes(f)) : fixed, fen: toFen(pos, fullmove) };
 }
 const FIXED_ORDER = ['castling', 'en passant', 'halfmove', 'fullmove'];

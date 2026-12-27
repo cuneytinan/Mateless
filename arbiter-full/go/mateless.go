@@ -160,6 +160,23 @@ func bishopFrom(sq int, occ uint64) uint64 {
 	return sliderFrom[bishopAt[sq]+int(((occ&bishopMask[sq])*BISHOP_MAGIC[sq])>>(uint(bishopShift[sq])&63))]
 }
 
+// Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+func slidersOn(sq int, occ uint64, bishops uint64, rooks uint64) uint64 {
+	return (bishopFrom(sq, occ) & bishops) | (rookFrom(sq, occ) & rooks)
+}
+
+func snipersOn(sq int, bishops uint64, rooks uint64) uint64 {
+	return (bishopOpen[sq] & bishops) | (rookOpen[sq] & rooks)
+}
+
+func squaresBetween(a int, b int) uint64 {
+	return between[(a<<6)|b]
+}
+
+func lineThrough(a int, b int) uint64 {
+	return lineOf[(a<<6)|b]
+}
+
 func onBoard(file int, rank int) bool {
 	return file >= 0 && file < 8 && rank >= 0 && rank < 8
 }
@@ -378,7 +395,7 @@ func attacksOf(bb []uint64, by int, occ uint64) uint64 {
 	return a
 }
 
-// Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+// Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 func enPassantLegal(p *Position, from int, to int) bool {
 	us := p.Side
 	them := us ^ WHITE
@@ -606,7 +623,7 @@ func targetsOf(p *Position, from int, c *Context) uint64 {
 	return (rookFrom(from, occupied(p)) | bishopFrom(from, occupied(p))) & allowed
 }
 
-// The flags of the move from . to of a man of this kind.
+// The flags of the move from -> to of a man of this kind.
 func flagsOf(p *Position, kind int, from int, to int) int {
 	if kind == PAWN {
 		if to == p.EnPassant {
@@ -856,7 +873,7 @@ func make_(p *Position, move int, promotion int) uint64 {
 	return uint64(move|(man<<16)|(captured<<20)|(castling<<24)) | (uint64(enPassant+1) << 28) | (uint64(halfmove) << 35)
 }
 
-// Takes back a move, from what make_ returned.
+// Takes back a move, from what make returned.
 func unmake(p *Position, undo uint64) {
 	low := int(undo & 0x000000000FFFFFFF)
 	from := low & 63
@@ -1200,31 +1217,6 @@ func fillSouth(g uint64, p uint64) uint64 {
 	return b | (r & (b >> 32))
 }
 
-// The king's reach from k through the squares of m.
-func fillKing(k uint64, m uint64) uint64 {
-	notA := m & ^FILE_A
-	notH := m & ^FILE_H
-	var last uint64
-	w := k
-	for w != last {
-		v := w | (w << 8) | (w >> 8)
-		last = w
-		w |= (v & m) | ((v << 1) & notA) | ((v >> 1) & notH)
-	}
-	return w
-}
-
-// The bishops' reach from b through the squares of m.
-func fillBishops(b uint64, m uint64) uint64 {
-	var last uint64
-	w := b
-	for w != last {
-		last = w
-		w |= diagonal(w) & m
-	}
-	return w
-}
-
 // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 func takesSouth(t uint64, wall uint64) uint64 {
 	return t | south(fillSouth(t & ^wall, ^wall))
@@ -1266,59 +1258,30 @@ func takeCensus(b []uint64, side int, c *Census) {
 	c.BTwin = twinSquares(c.Bb)
 }
 
-// The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-func netLeaks(c *Census, s *Reach, flagged int) bool {
-	white := flagged == WHITE
-	var hits uint64
-	if white {
-		hits = diagonal(s.BBish) | sideways(south(s.BCone))
-	} else {
-		hits = diagonal(s.WBish) | sideways(north(s.WCone))
-	}
-	var king uint64
-	if white {
-		king = s.WKing
-	} else {
-		king = s.BKing
-	}
-	var t16 uint64
-	if white {
-		t16 = s.WCone
-	} else {
-		t16 = s.BCone
-	}
-	var t17 uint64
-	if white {
-		t17 = s.BKing
-	} else {
-		t17 = s.WKing
-	}
-	free := ^(t16 | s.Boxed | zone(t17) | hits)
-	var t18 uint64
-	if white {
-		t18 = s.WBish
-	} else {
-		t18 = s.BBish
-	}
-	spare := free & ^t18
-	var t19 uint64
-	if white {
-		t19 = c.WTwin
-	} else {
-		t19 = c.BTwin
-	}
-	two := (north(free) | south(free)) & sideways(free) & ^t19
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+func netCatches(hits uint64, king uint64, bishops uint64, cone uint64, mater uint64, boxed uint64, twins uint64) bool {
+	free := ^(cone | boxed | zone(mater) | hits)
+	spare := free & ^bishops
+	two := (north(free) | south(free)) & sideways(free) & ^twins
 	return (hits & king & ^(sideways(spare) | north(spare) | south(spare) | two)) != 0
 }
 
 // Of the sides in ask, those whose king the net can catch.
 func netLeaksTo(c *Census, s *Reach, ask int) int {
 	leaks := 0
-	if (ask&ASK_WHITE) != 0 && netLeaks(c, s, WHITE) {
-		leaks |= ASK_WHITE
+	if (ask & ASK_WHITE) != 0 {
+		hits := diagonal(s.BBish) | sideways(south(s.BCone))
+		if netCatches(hits, s.WKing, s.WBish, s.WCone, s.BKing, s.Boxed, c.WTwin) {
+			leaks |= ASK_WHITE
+		}
 	}
-	if (ask&ASK_BLACK) != 0 && netLeaks(c, s, BLACK) {
-		leaks |= ASK_BLACK
+	if (ask & ASK_BLACK) != 0 {
+		hits := diagonal(s.WBish) | sideways(north(s.WCone))
+		if netCatches(hits, s.BKing, s.BBish, s.BCone, s.WKing, s.Boxed, c.BTwin) {
+			leaks |= ASK_BLACK
+		}
 	}
 	return leaks
 }
@@ -1410,8 +1373,8 @@ func checkSeed(c *Census) uint64 {
 	return steps
 }
 
-// One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-// . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 // structure leaks whichever side is asked about, otherwise the sets the net reads.
 func lockLevel(c *Census, frozen uint64, out *Reach) bool {
 	wp := c.Wp
@@ -1470,8 +1433,27 @@ func lockLevel(c *Census, frozen uint64, out *Reach) bool {
 		}
 		bHits := sideways(south(bf))
 		wHits := sideways(north(wf))
-		w := fillKing(wKing, ^(wf | bHits | nearBlack))
-		b := fillKing(bKing, ^(bf | wHits | nearWhite))
+		w := wKing
+		b := bKing
+		wOpen := ^(wf | bHits | nearBlack)
+		bOpen := ^(bf | wHits | nearWhite)
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+			v := w | (w << 8) | (w >> 8)
+			u := b | (b << 8) | (b >> 8)
+			wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
 		if (whiteFrozen && w != wk) || (blackFrozen && b != bk) {
 			return false // the frozen king can move
 		}
@@ -1499,8 +1481,27 @@ func lockLevel(c *Census, frozen uint64, out *Reach) bool {
 		bGuard = bg
 	}
 	if (wGuard | bGuard) != 0 { // a king that takes a guarded pawn ends the game: its reach stops there
-		wKing = fillKing(wSeed, ^(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard)))
-		bKing = fillKing(bSeed, ^(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard)))
+		wOpen := ^(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard))
+		bOpen := ^(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard))
+		wKing = wSeed
+		bKing = bSeed
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((wKing ^ wSeen) | (bKing ^ bSeen)) != 0 {
+			v := wKing | (wKing << 8) | (wKing >> 8)
+			u := bKing | (bKing << 8) | (bKing >> 8)
+			wSeen = wKing | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = bKing | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			wKing = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bKing = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
 	}
 	wCone := fillNorth(wp, ^bWall)
 	bCone := fillSouth(bp, ^wWall)
@@ -1510,8 +1511,22 @@ func lockLevel(c *Census, frozen uint64, out *Reach) bool {
 		return false
 	}
 	if (wBish | bBish) != 0 {
-		wBish = fillBishops(wBish, ^(wFixed | bFixed))
-		bBish = fillBishops(bBish, ^(wFixed | bFixed))
+		open := ^(wFixed | bFixed)
+		// and both sides' bishops
+		openEast := open & ^FILE_A
+		openWest := open & ^FILE_H
+		var wbSeen uint64
+		var bbSeen uint64
+		for ((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0 {
+			v := (wBish << 8) | (wBish >> 8)
+			u := (bBish << 8) | (bBish >> 8)
+			wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest)
+			v = (wbSeen << 8) | (wbSeen >> 8)
+			u = (bbSeen << 8) | (bbSeen >> 8)
+			wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+		}
 		if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
 			return false // a bishop meets a pawn's path
 		}
@@ -1593,8 +1608,27 @@ func familyLevel(c *Census, g *Family, frozen uint64) bool {
 		if wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed {
 			break
 		}
-		w := fillKing(wKing, ^(wf | sideways(south(bf)) | nearBlack))
-		b := fillKing(bKing, ^(bf | sideways(north(wf)) | nearWhite))
+		w := wKing
+		b := bKing
+		wOpen := ^(wf | sideways(south(bf)) | nearBlack)
+		bOpen := ^(bf | sideways(north(wf)) | nearWhite)
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+			v := w | (w << 8) | (w >> 8)
+			u := b | (b << 8) | (b >> 8)
+			wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
 		if (whiteFrozen && w != wk) || (blackFrozen && b != bk) {
 			return false
 		}
@@ -1616,8 +1650,22 @@ func familyLevel(c *Census, g *Family, frozen uint64) bool {
 		return false
 	}
 	if (wBish | bBish) != 0 {
-		wBish = fillBishops(wBish, ^(wFixed | bFixed))
-		bBish = fillBishops(bBish, ^(wFixed | bFixed))
+		open := ^(wFixed | bFixed)
+		// and both sides' bishops
+		openEast := open & ^FILE_A
+		openWest := open & ^FILE_H
+		var wbSeen uint64
+		var bbSeen uint64
+		for ((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0 {
+			v := (wBish << 8) | (wBish >> 8)
+			u := (bBish << 8) | (bBish >> 8)
+			wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest)
+			v = (wbSeen << 8) | (wbSeen >> 8)
+			u = (bbSeen << 8) | (bbSeen >> 8)
+			wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+		}
 		if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
 			return false
 		}
@@ -1861,10 +1909,45 @@ func boxedLevel(c *Census, x *Boxes, frozen uint64, out *Reach) bool {
 		bc := fillSouth(bCone, ^wWall)
 		wStill := stillBishops(c.Wb, wf|wBoxed, bKing|bBish)
 		bStill := stillBishops(c.Bb, bf|bBoxed, wKing|wBish)
-		w := fillKing(wKing, ^(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill))
-		b := fillKing(bKing, ^(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill))
-		wb := fillBishops(wBish, ^(wf | bf))
-		bb := fillBishops(bBish, ^(wf | bf))
+		w := wKing
+		b := bKing
+		wb := wBish
+		bb := bBish
+		open := ^(wf | bf)
+		wOpen := ^(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill)
+		bOpen := ^(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill)
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+			v := w | (w << 8) | (w >> 8)
+			u := b | (b << 8) | (b >> 8)
+			wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
+		// and both sides' bishops
+		openEast := open & ^FILE_A
+		openWest := open & ^FILE_H
+		var wbSeen uint64
+		var bbSeen uint64
+		for ((wb ^ wbSeen) | (bb ^ bbSeen)) != 0 {
+			v := (wb << 8) | (wb >> 8)
+			u := (bb << 8) | (bb >> 8)
+			wbSeen = wb | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bbSeen = bb | ((u << 1) & openEast) | ((u >> 1) & openWest)
+			v = (wbSeen << 8) | (wbSeen >> 8)
+			u = (bbSeen << 8) | (bbSeen >> 8)
+			wb = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bb = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+		}
 		bt := takesSouth(bTake|b, bWall)
 		wt := takesNorth(wTake|w, wWall)
 		changed = wc != wCone || bc != bCone || wf != wFixed || bf != bFixed || w != wKing || b != bKing || wb != wBish || bb != bBish || bt != bTake || wt != wTake
@@ -1893,21 +1976,21 @@ func boxedLevel(c *Census, x *Boxes, frozen uint64, out *Reach) bool {
 	if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
 		return false
 	}
-	var t20 uint64
+	var t16 uint64
 	if whiteFrozen && x.WkHolds {
-		t20 = wk
+		t16 = wk
 	} else {
-		t20 = 0
+		t16 = 0
 	}
 	// does every step square stay held?
-	wHeld := wFixed | wLast | stillBishops(c.Wb, wFixed|wLast, bKing|bBish) | t20
-	var t21 uint64
+	wHeld := wFixed | wLast | stillBishops(c.Wb, wFixed|wLast, bKing|bBish) | t16
+	var t17 uint64
 	if blackFrozen && x.BkHolds {
-		t21 = bk
+		t17 = bk
 	} else {
-		t21 = 0
+		t17 = 0
 	}
-	bHeld := bFixed | bLast | stillBishops(c.Bb, bFixed|bLast, wKing|wBish) | t21
+	bHeld := bFixed | bLast | stillBishops(c.Bb, bFixed|bLast, wKing|wBish) | t17
 	if ((x.WSteps & ^wHeld) | (x.BSteps & ^bHeld)) != 0 {
 		return false
 	}
@@ -1940,23 +2023,23 @@ func boxedTest(b []uint64, side int, castling int, ask int) int {
 	// it beside its rook (the tests are not asked after a castling).
 	x.WkHolds = (castling&3) == 0 && (b[WHITE|ROOK]&(((wk&bit(6))>>1)|((wk&bit(2))<<1))) == 0
 	x.BkHolds = (castling&12) == 0 && (b[BLACK|ROOK]&(((bk&bit(62))>>1)|((bk&bit(58))<<1))) == 0
-	var t22 uint64
+	var t18 uint64
 	if x.WkHolds {
-		t22 = none
+		t18 = none
 	} else {
-		t22 = wk
+		t18 = wk
 	}
-	x.WSteps = boxedSteps(b[WHITE|KNIGHT], b[WHITE|ROOK], b[WHITE|QUEEN], b[WHITE] & ^t22)
+	x.WSteps = boxedSteps(b[WHITE|KNIGHT], b[WHITE|ROOK], b[WHITE|QUEEN], b[WHITE] & ^t18)
 	if x.Wx != 0 && x.WSteps == 0 {
 		return 0
 	}
-	var t23 uint64
+	var t19 uint64
 	if x.BkHolds {
-		t23 = none
+		t19 = none
 	} else {
-		t23 = bk
+		t19 = bk
 	}
-	x.BSteps = boxedSteps(b[BLACK|KNIGHT], b[BLACK|ROOK], b[BLACK|QUEEN], b[BLACK] & ^t23)
+	x.BSteps = boxedSteps(b[BLACK|KNIGHT], b[BLACK|ROOK], b[BLACK|QUEEN], b[BLACK] & ^t19)
 	if x.Bx != 0 && x.BSteps == 0 {
 		return 0
 	}
@@ -2014,13 +2097,13 @@ func materStuck(b []uint64, flagged int) bool {
 		return false // a capture is left
 	}
 	one := up & ^occ
-	var t24 uint64
+	var t20 uint64
 	if white {
-		t24 = RANK_3
+		t20 = RANK_3
 	} else {
-		t24 = RANK_6
+		t20 = RANK_6
 	}
-	two := ahead(one&t24, white) & ^occ
+	two := ahead(one&t20, white) & ^occ
 	pushes := one | two
 	near := kingFrom[bits.TrailingZeros64(enemyKing)]
 	steps := kingFrom[bits.TrailingZeros64(king)] & ^pawns & ^enemyHits & ^near
@@ -2043,13 +2126,13 @@ func materStuck(b []uint64, flagged int) bool {
 		covered &= kingFrom[bits.TrailingZeros64(m)]
 		m &= m - 1
 	}
-	var t25 uint64
+	var t21 uint64
 	if steps == 0 {
-		t25 = king
+		t21 = king
 	} else {
-		t25 = 0
+		t21 = 0
 	}
-	if (enemyUp & ^(pawns | enemyPawns | enemyKing | t25)) != 0 {
+	if (enemyUp & ^(pawns | enemyPawns | enemyKing | t21)) != 0 {
 		return false // a pawn may be freed
 	}
 	if (enemyHits & pawns) != 0 {
@@ -2091,22 +2174,8 @@ func forcedStep(b []uint64, side int, after []uint64) bool {
 	return true
 }
 
-// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-func lockBoard(b []uint64, side int, castling int, ask int) int {
-	bishops := b[WHITE|BISHOP] | b[BLACK|BISHOP]
-	simple := b[WHITE|PAWN] | b[BLACK|PAWN] | b[WHITE|KING] | b[BLACK|KING] | bishops
-	if (b[WHITE] | b[BLACK]) != simple {
-		if rookOrQueenFree(b) {
-			return 0
-		}
-		return boxedTest(b, side, castling, ask)
-	}
-	if bishops == 0 {
-		var after [16]uint64
-		if forcedStep(b, side, after[:]) {
-			return lockBoard(after[:], side^WHITE, 0, ask)
-		}
-	}
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+func simpleTest(b []uint64, side int, ask int) int {
 	var c Census
 	takeCensus(b, side, &c)
 	held := c.Wp | c.Bp | sideways(north(c.Wp)|south(c.Bp))
@@ -2142,10 +2211,29 @@ func lockBoard(b []uint64, side int, castling int, ask int) int {
 			}
 		}
 	}
-	if (open&askBit(side)) != 0 && bishops == 0 && materStuck(b, side) {
+	if (open&askBit(side)) != 0 && (c.Wb|c.Bb) == 0 && materStuck(b, side) {
 		open &^= askBit(side)
 	}
 	return ask & ^open
+}
+
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+func lockBoard(b []uint64, side int, castling int, ask int) int {
+	bishops := b[WHITE|BISHOP] | b[BLACK|BISHOP]
+	simple := b[WHITE|PAWN] | b[BLACK|PAWN] | b[WHITE|KING] | b[BLACK|KING] | bishops
+	if (b[WHITE] | b[BLACK]) != simple {
+		if rookOrQueenFree(b) {
+			return 0
+		}
+		return boxedTest(b, side, castling, ask)
+	}
+	if bishops == 0 {
+		var after [16]uint64
+		if forcedStep(b, side, after[:]) {
+			return simpleTest(after[:], side^WHITE, ask)
+		}
+	}
+	return simpleTest(b, side, ask)
 }
 
 func lockTest(p *Position, ask int) int {
@@ -2211,7 +2299,7 @@ func canMove(b []uint64, mover int, enPassant int) bool {
 	}
 	bishops := b[other|BISHOP] | b[other|QUEEN]
 	rooks := b[other|ROOK] | b[other|QUEEN]
-	checking := (pawnHits(king, white) & b[other|PAWN]) | (knightFrom[k] & b[other|KNIGHT]) | (bishopFrom(k, occ) & bishops) | (rookFrom(k, occ) & rooks)
+	checking := (pawnHits(king, white) & b[other|PAWN]) | (knightFrom[k] & b[other|KNIGHT]) | slidersOn(k, occ, bishops, rooks)
 	if several(checking) {
 		return false
 	}
@@ -2219,12 +2307,12 @@ func canMove(b []uint64, mover int, enPassant int) bool {
 	if checking == 0 {
 		evade = ALL
 	} else {
-		evade = between[(k<<6)|bits.TrailingZeros64(checking)] | checking
+		evade = squaresBetween(k, bits.TrailingZeros64(checking)) | checking
 	}
 	var pinned uint64
-	snipers := (bishopOpen[k] & bishops) | (rookOpen[k] & rooks)
+	snipers := snipersOn(k, bishops, rooks)
 	for snipers != 0 {
-		onLine := between[(k<<6)|bits.TrailingZeros64(snipers)] & occ
+		onLine := squaresBetween(k, bits.TrailingZeros64(snipers)) & occ
 		snipers &= snipers - 1
 		if onLine != 0 && !several(onLine) {
 			pinned |= onLine & pawns
@@ -2240,17 +2328,17 @@ func canMove(b []uint64, mover int, enPassant int) bool {
 		from := bits.TrailingZeros64(pawns)
 		pawn := bit(from)
 		one := ahead(pawn, white) & ^occ
-		var t26 uint64
+		var t22 uint64
 		if white {
-			t26 = RANK_3
+			t22 = RANK_3
 		} else {
-			t26 = RANK_6
+			t22 = RANK_6
 		}
-		two := ahead(one&t26, white) & ^occ
+		two := ahead(one&t22, white) & ^occ
 		hits := pawnHits(pawn, white)
 		var line uint64
 		if (pinned & pawn) != 0 {
-			line = lineOf[(k<<6)|from]
+			line = lineThrough(k, from)
 		} else {
 			line = ALL
 		}
@@ -2267,7 +2355,7 @@ func canMove(b []uint64, mover int, enPassant int) bool {
 	return false
 }
 
-// After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+// After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
 // a legal move? With quiet, a move that gives check counts as one that leaves it a move.
 func leavesAMove(b []uint64, side int, from int, to int, kind int, now int, two bool, enPassant bool, quiet bool) bool {
 	mater := side ^ WHITE
@@ -2287,13 +2375,13 @@ func leavesAMove(b []uint64, side int, from int, to int, kind int, now int, two 
 	after[mater|PAWN] &^= taken
 	after[mater] &^= taken
 	after[side|now] |= t
-	var t27 int
+	var t23 int
 	if two {
-		t27 = (from + to) >> 1
+		t23 = (from + to) >> 1
 	} else {
-		t27 = 64
+		t23 = 64
 	}
-	if canMove(after[:], mater, t27) {
+	if canMove(after[:], mater, t23) {
 		return true
 	}
 	return quiet && (attacksOf(after[:], side, after[WHITE]|after[BLACK])&after[mater|KING]) != 0
@@ -2317,13 +2405,13 @@ func everyMoveSticks(b []uint64, side int, castling int, enPassant int, quiet bo
 	if b[mater] != (enemyPawns | enemyKing) {
 		return false
 	}
-	var t28 int
+	var t24 int
 	if white {
-		t28 = 3
+		t24 = 3
 	} else {
-		t28 = 12
+		t24 = 12
 	}
-	if (castling & t28) != 0 {
+	if (castling & t24) != 0 {
 		return false
 	}
 	enemyHits := pawnHits(enemyPawns, !white)
@@ -2399,13 +2487,13 @@ func everyMoveSticks(b []uint64, side int, castling int, enPassant int, quiet bo
 		} else {
 			one = ahead(bit(from), white) & ^occ
 		}
-		var t29 uint64
+		var t25 uint64
 		if white {
-			t29 = RANK_3
+			t25 = RANK_3
 		} else {
-			t29 = RANK_6
+			t25 = RANK_6
 		}
-		two := ahead(one&t29, white) & ^occ
+		two := ahead(one&t25, white) & ^occ
 		pawns &= pawns - 1
 		targets = one | two | (hits & b[mater] & allowed) | (hits & passant)
 		for targets != 0 {
@@ -2423,13 +2511,13 @@ func everyMoveSticks(b []uint64, side int, castling int, enPassant int, quiet bo
 			}
 		}
 	}
-	var t30 bool
+	var t26 bool
 	if quiet {
-		t30 = noneIsRight
+		t26 = noneIsRight
 	} else {
-		t30 = !check
+		t26 = !check
 	}
-	return any || t30
+	return any || t26
 }
 
 // The stuck mater, for the side to move.
@@ -2459,7 +2547,7 @@ func onlyMove(b []uint64, side int) int {
 	}
 	bishops := b[other|BISHOP] | b[other|QUEEN]
 	rooks := b[other|ROOK] | b[other|QUEEN]
-	checking := (pawnHits(king, white) & b[other|PAWN]) | (knightFrom[k] & b[other|KNIGHT]) | (bishopFrom(k, occ) & bishops) | (rookFrom(k, occ) & rooks)
+	checking := (pawnHits(king, white) & b[other|PAWN]) | (knightFrom[k] & b[other|KNIGHT]) | slidersOn(k, occ, bishops, rooks)
 	if several(checking) {
 		return move
 	}
@@ -2467,12 +2555,12 @@ func onlyMove(b []uint64, side int) int {
 	if checking == 0 {
 		evade = ALL
 	} else {
-		evade = between[(k<<6)|bits.TrailingZeros64(checking)] | checking
+		evade = squaresBetween(k, bits.TrailingZeros64(checking)) | checking
 	}
 	var pinned uint64
-	snipers := (bishopOpen[k] & bishops) | (rookOpen[k] & rooks)
+	snipers := snipersOn(k, bishops, rooks)
 	for snipers != 0 {
-		onLine := between[(k<<6)|bits.TrailingZeros64(snipers)] & occ
+		onLine := squaresBetween(k, bits.TrailingZeros64(snipers)) & occ
 		snipers &= snipers - 1
 		if onLine != 0 && !several(onLine) {
 			pinned |= onLine & pawns
@@ -2482,17 +2570,17 @@ func onlyMove(b []uint64, side int) int {
 		from := bits.TrailingZeros64(pawns)
 		pawn := bit(from)
 		one := ahead(pawn, white) & ^occ
-		var t31 uint64
+		var t27 uint64
 		if white {
-			t31 = RANK_3
+			t27 = RANK_3
 		} else {
-			t31 = RANK_6
+			t27 = RANK_6
 		}
-		two := ahead(one&t31, white) & ^occ
+		two := ahead(one&t27, white) & ^occ
 		targets := (one | two | (pawnHits(pawn, white) & b[other])) & evade
 		pawns &= pawns - 1
 		if (pinned & pawn) != 0 {
-			targets &= lineOf[(k<<6)|from]
+			targets &= lineThrough(k, from)
 		}
 		if targets == 0 {
 			continue
@@ -2506,9 +2594,9 @@ func onlyMove(b []uint64, side int) int {
 }
 
 // The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-// moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-func stalematedSide(p *Position, flagged int) bool {
-	b := p.Bb[:]
+// moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+// en passant right.
+func stalematedOn(b []uint64, side int, castling int, flagged int) bool {
 	mater := flagged ^ WHITE
 	if b[flagged] != (b[flagged|PAWN] | b[flagged|KING]) {
 		return false
@@ -2516,11 +2604,8 @@ func stalematedSide(p *Position, flagged int) bool {
 	if (b[mater|KNIGHT] | b[mater|ROOK] | b[mater|QUEEN]) != 0 {
 		return false
 	}
-	if p.EnPassant != NO_SQUARE {
-		return false
-	}
-	if p.Side == mater {
-		return everyMoveSticks(b, mater, p.Castling, NO_SQUARE, true, false)
+	if side == mater {
+		return everyMoveSticks(b, mater, castling, NO_SQUARE, true, false)
 	}
 	move := onlyMove(b, flagged)
 	if move < 0 {
@@ -2537,22 +2622,26 @@ func stalematedSide(p *Position, flagged int) bool {
 	after[mater|PAWN] &^= t
 	after[mater|BISHOP] &^= t
 	after[mater] &^= t
-	var t32 int
+	var t28 int
 	if (b[flagged|KING] & f) != 0 {
-		t32 = KING
+		t28 = KING
 	} else {
-		t32 = PAWN
+		t28 = PAWN
 	}
-	after[flagged|t32] ^= f | t
+	after[flagged|t28] ^= f | t
 	after[flagged] ^= f | t
 	two := (b[flagged|PAWN]&f) != 0 && (to == from+16 || from == to+16)
-	var t33 int
+	var t29 int
 	if two {
-		t33 = (from + to) >> 1
+		t29 = (from + to) >> 1
 	} else {
-		t33 = NO_SQUARE
+		t29 = NO_SQUARE
 	}
-	return everyMoveSticks(after[:], mater, p.Castling, t33, true, true)
+	return everyMoveSticks(after[:], mater, castling, t29, true, true)
+}
+
+func stalematedSide(p *Position, flagged int) bool {
+	return p.EnPassant == NO_SQUARE && stalematedOn(p.Bb[:], p.Side, p.Castling, flagged)
 }
 
 // Of the sides in ask not yet in proven, those it proves, with proven.
@@ -2739,13 +2828,13 @@ func makeRows(r *Region, index int, sq int) {
 	r.Made[from] = r.Stamp
 	if index == MATER_KING || index == OTHER_KING { // a king never steps where a pawn attacks
 		white := (index == MATER_KING) == (r.Mater == WHITE)
-		var t34 uint64
+		var t30 uint64
 		if white {
-			t34 = pawnHits(r.Bp, false)
+			t30 = pawnHits(r.Bp, false)
 		} else {
-			t34 = pawnHits(r.Wp, true)
+			t30 = pawnHits(r.Wp, true)
 		}
-		open &^= t34
+		open &^= t30
 	}
 	for to := 0; to < 64; to++ {
 		r.Moves[from*64+to] = FAR
@@ -3171,13 +3260,13 @@ func exitInTime(c *Clock, p *Position, left int) bool {
 			} else {
 				sq = c.MaterSquare[j]
 			}
-			var t35 int
+			var t31 int
 			if by == 0 {
-				t35 = WHITE
+				t31 = WHITE
 			} else {
-				t35 = BLACK
+				t31 = BLACK
 			}
-			if index != MATER_KING && c.Victim[t35|index] {
+			if index != MATER_KING && c.Victim[t31|index] {
 				met |= r.Reach[(index*64+sq)*LEVELS+other]
 			}
 		}
@@ -3469,13 +3558,13 @@ func domino(s *Search, depth int, tests int) bool {
 				}
 				s.Budget--
 				undo := make_(p, from|(to<<6)|(flags<<12), int(PROMOTIONS[i]))
-				var t36 int
+				var t32 int
 				if p.EnPassant == NO_SQUARE {
-					t36 = next
+					t32 = next
 				} else {
-					t36 = 0
+					t32 = 0
 				}
-				ok := domino(s, depth-1, t36)
+				ok := domino(s, depth-1, t32)
 				unmake(p, undo)
 				if !ok {
 					return false
@@ -3588,13 +3677,13 @@ func dominoBoth(s *Search, depth int, live int, tests int) {
 					return
 				}
 				undo := make_(p, from|(to<<6)|(flags<<12), int(PROMOTIONS[i]))
-				var t37 int
+				var t33 int
 				if p.EnPassant == NO_SQUARE {
-					t37 = next
+					t33 = next
 				} else {
-					t37 = 0
+					t33 = 0
 				}
-				dominoBoth(s, depth-1, live, t37)
+				dominoBoth(s, depth-1, live, t33)
 				unmake(p, undo)
 				live &^= s.Dead
 				if live == 0 {
@@ -3612,13 +3701,13 @@ func dominoBoth(s *Search, depth int, live int, tests int) {
 func runBoth(s *Search, p *Position, ask int, plies int, budget int) int {
 	copyPosition(&s.Position, p)
 	if ask == ASK_WHITE || ask == ASK_BLACK {
-		var t38 int
+		var t34 int
 		if ask == ASK_WHITE {
-			t38 = WHITE
+			t34 = WHITE
 		} else {
-			t38 = BLACK
+			t34 = BLACK
 		}
-		proven := run(s, t38, plies, budget)
+		proven := run(s, t34, plies, budget)
 		s.Failures[ask>>1] = s.Failure
 		if proven {
 			return ask
@@ -3792,13 +3881,13 @@ func runRules(s *Search, p *Position, flagged int, moveRule int, first int) bool
 			clockOpen(&s.Clock, p, flagged^WHITE, moveRule-p.Halfmove)
 			proven = !ruleHits(s, 0)
 		}
-		var t39 int
+		var t35 int
 		if s.RuleBudget > 0 {
-			t39 = s.RuleBudget
+			t35 = s.RuleBudget
 		} else {
-			t39 = 0
+			t35 = 0
 		}
-		s.Moves += RULE_MOVES - t39
+		s.Moves += RULE_MOVES - t35
 		s.Failure = s.RuleFailure
 	} else if s.UseDrawn {
 		var budget int
@@ -3950,12 +4039,16 @@ func materialProblem(p *Position) int {
 		} else {
 			us = BLACK
 		}
+		pawns := men(p, us|PAWN)
 		pawnFile := FILE_A
+		if (north(fillNorth(pawns, ALL)) & pawns) == 0 {
+			continue // no two on one file: each may have stayed on its own
+		}
 		for j := 0; j < 9; j++ {
 			fewest[j] = 0
 		}
 		for file := 0; file < 8; file++ {
-			n := bits.OnesCount64(men(p, us|PAWN) & pawnFile)
+			n := bits.OnesCount64(pawns & pawnFile)
 			pawnFile = pawnFile << 1
 			for one := 0; one < n; one++ {
 				left := fewest[0]
@@ -3988,13 +4081,13 @@ func materialProblem(p *Position) int {
 func checkers(p *Position, king int, by int) uint64 {
 	occ := occupied(p)
 	queens := men(p, by|QUEEN)
-	var t40 uint64
+	var t36 uint64
 	if by == WHITE {
-		t40 = blackPawnFrom[king]
+		t36 = blackPawnFrom[king]
 	} else {
-		t40 = whitePawnFrom[king]
+		t36 = whitePawnFrom[king]
 	}
-	return (t40 & men(p, by|PAWN)) | (knightFrom[king] & men(p, by|KNIGHT)) | (rookFrom(king, occ) & (men(p, by|ROOK) | queens)) | (bishopFrom(king, occ) & (men(p, by|BISHOP) | queens))
+	return (t36 & men(p, by|PAWN)) | (knightFrom[king] & men(p, by|KNIGHT)) | (rookFrom(king, occ) & (men(p, by|ROOK) | queens)) | (bishopFrom(king, occ) & (men(p, by|BISHOP) | queens))
 }
 
 // Would the king of the side to move be out of check with manA on a, manB on b and (c >= 0) manC on c?
@@ -4078,13 +4171,13 @@ func checkExplained(p *Position, enPassant int, quiet bool) bool {
 		}
 		one := s - up
 		all &= all - 1
-		var t41 bool
+		var t37 bool
 		if kind == PAWN {
-			t41 = rank >= 2
+			t37 = rank >= 2
 		} else {
-			t41 = promoted && kind != KING && rank == 7
+			t37 = promoted && kind != KING && rank == 7
 		}
-		if !quiet && t41 { // a pawn's advance or capture
+		if !quiet && t37 { // a pawn's advance or capture
 			free := (empty & bit(one)) != 0
 			if free && answersAll(king, checking, s, bit(one)) && safeWith(p, one, mover|PAWN, s, 0, -1, 0) {
 				return true
@@ -4260,13 +4353,13 @@ func readCastling(p *Position, text []uint8, from int, to int) {
 		}
 		kingFile = king
 		rookFiles[wing] = file
-		var t42 int
+		var t38 int
 		if white {
-			t42 = 0
+			t38 = 0
 		} else {
-			t42 = 2
+			t38 = 2
 		}
-		right := t42 + wing
+		right := t38 + wing
 		p.Castling |= 1 << (uint(right) & 63)
 		p.CastlingRook[right] = uint8(first + file)
 	}
@@ -4417,13 +4510,13 @@ func readFenBytes(p *Position, text []uint8, n int, strict bool) int {
 		up = -8
 	}
 	if square != NO_SQUARE {
-		var t43 int
+		var t39 int
 		if white {
-			t43 = 5
+			t39 = 5
 		} else {
-			t43 = 2
+			t39 = 2
 		}
-		stands := (square>>3) == t43 && p.Halfmove == 0 && int(p.Board[square]) == 0
+		stands := (square>>3) == t39 && p.Halfmove == 0 && int(p.Board[square]) == 0
 		if !stands || int(p.Board[square+up]) != 0 || int(p.Board[square-up]) != ((p.Side^WHITE)|PAWN) {
 			square = NO_SQUARE
 		}
@@ -4529,19 +4622,19 @@ func findDrawn(g *Game, repetition int) {
 func lowerFlags(g *Game, tests int) {
 	p := &g.Position
 	s := g.Search
-	var t44 int
+	var t40 int
 	if g.BlackDownAt < 0 {
-		t44 = ASK_WHITE
+		t40 = ASK_WHITE
 	} else {
-		t44 = 0
+		t40 = 0
 	}
-	var t45 int
+	var t41 int
 	if g.WhiteDownAt < 0 {
-		t45 = ASK_BLACK
+		t41 = ASK_BLACK
 	} else {
-		t45 = 0
+		t41 = 0
 	}
-	ask := t44 | t45
+	ask := t40 | t41
 	if ask == 0 {
 		return
 	}
@@ -4572,27 +4665,27 @@ func lowerFlags(g *Game, tests int) {
 			proven |= runBoth(s, p, deep, DEEP_PLIES, DEEP_MOVES)
 		}
 		if (ask & ^proven) != 0 {
-			var t46 int
+			var t42 int
 			if g.Threefold {
-				t46 = 3
+				t42 = 3
 			} else {
-				t46 = 5
+				t42 = 5
 			}
-			findDrawn(g, t46)
+			findDrawn(g, t42)
 			for i := 0; i < 2; i++ {
-				var t47 int
+				var t43 int
 				if i == 0 {
-					t47 = WHITE
+					t43 = WHITE
 				} else {
-					t47 = BLACK
+					t43 = BLACK
 				}
-				var t48 int
+				var t44 int
 				if g.FiftyMoves {
-					t48 = 100
+					t44 = 100
 				} else {
-					t48 = 150
+					t44 = 150
 				}
-				if (ask & ^proven & (1<<(uint(i)&63))) != 0 && runRules(s, p, t47, t48, first[i]) {
+				if (ask & ^proven & (1<<(uint(i)&63))) != 0 && runRules(s, p, t43, t44, first[i]) {
 					proven |= 1 << (uint(i) & 63)
 				}
 			}
@@ -4621,26 +4714,26 @@ func judge(g *Game, tests int) {
 		return
 	}
 	lowerFlags(g, tests)
-	var t49 int
+	var t45 int
 	if g.FiftyMoves {
-		t49 = 100
+		t45 = 100
 	} else {
-		t49 = 150
+		t45 = 150
 	}
-	if p.Halfmove >= t49 {
+	if p.Halfmove >= t45 {
 		if g.FiftyMoves {
 			g.Result = FIFTY_MOVES
 		} else {
 			g.Result = SEVENTY_FIVE_MOVES
 		}
 	} else {
-		var t50 int
+		var t46 int
 		if g.Threefold {
-			t50 = 3
+			t46 = 3
 		} else {
-			t50 = 5
+			t46 = 5
 		}
-		if g.Repetitions >= t50 {
+		if g.Repetitions >= t46 {
 			if g.Threefold {
 				g.Result = THREEFOLD
 			} else {
@@ -4717,13 +4810,13 @@ func GamePlay(g *Game, from int, to int, promotion int) bool {
 	} else {
 		tests = 0
 	}
-	var t51 int
+	var t47 int
 	if p.EnPassant != NO_SQUARE {
-		t51 = 0
+		t47 = 0
 	} else {
-		t51 = tests
+		t47 = tests
 	}
-	judge(g, t51)
+	judge(g, t47)
 	return true
 }
 
@@ -4737,13 +4830,13 @@ func GameVerdict(g *Game, white bool, resigns bool) int {
 	if g.Result != ONGOING {
 		return g.Result
 	}
-	var t52 int
+	var t48 int
 	if white {
-		t52 = g.BlackDownAt
+		t48 = g.BlackDownAt
 	} else {
-		t52 = g.WhiteDownAt
+		t48 = g.WhiteDownAt
 	}
-	if t52 >= 0 {
+	if t48 >= 0 {
 		if resigns {
 			return DRAW_ON_RESIGNATION
 		}

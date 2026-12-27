@@ -38,19 +38,11 @@ RANK_6 = 0x0000FF0000000000
 RANK_8 = 0xFF00000000000000
 DARK_SQUARES = 0xAA55AA55AA55AA55   # a1 is dark
 
-# The two squares beside every square of the set.
-
 # Every square of the set and its eight neighbours.
 def zone(w):
     v = (w | (w << 8) | (w >> 8)) & ALL
     return v | ((v << 1) & 0xFEFEFEFEFEFEFEFE) | ((v >> 1) & 0x7F7F7F7F7F7F7F7F)
 
-
-# The four diagonal neighbours of every square of the set.
-
-# What pawns attack: White's north, Black's south.
-
-# One step the way a side's pawns go.
 
 # The tables, filled once by build_tables.
 
@@ -232,7 +224,7 @@ def attacks_of(bb, by, occ):
     return a
 
 
-# Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+# Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 def en_passant_legal(p, from_, to):
     us = p.side
     them = us ^ WHITE
@@ -375,7 +367,7 @@ def targets_of(p, from_, c):
     return (ROOK_FROM[from_][(p.bb[WHITE] | p.bb[BLACK]) & ROOK_MASK[from_]] | BISHOP_FROM[from_][(p.bb[WHITE] | p.bb[BLACK]) & BISHOP_MASK[from_]]) & allowed
 
 
-# The flags of the move from . to of a man of this kind.
+# The flags of the move from -> to of a man of this kind.
 def flags_of(p, kind, from_, to):
     if kind == PAWN:
         if to == p.en_passant:
@@ -737,15 +729,16 @@ def fill_king(k, m):
 
 # The bishops' reach from b through the squares of m.
 def fill_bishops(b, m):
+    not_a = m & 0xFEFEFEFEFEFEFEFE
+    not_h = m & 0x7F7F7F7F7F7F7F7F
     last = 0
     w = b
     while w != last:
+        v = ((w << 8) | (w >> 8)) & ALL
         last = w
-        w |= ((((t1 := ((w << 8) | (w >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F)) & m
+        w |= ((v << 1) & not_a) | ((v >> 1) & not_h)
     return w
 
-
-# The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 
 # Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
 # at most one; the king squares where it may not be used.
@@ -766,31 +759,32 @@ def take_census(b, c):
     c.b_twin = twin_squares(c.bb)
 
 
-# The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-def net_leaks(c, s, flagged):
-    white = flagged == WHITE
-    hits = (((t1 := ((s.b_bish << 8) | (s.b_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t8 := s.b_cone >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t8 >> 1) & 0x7F7F7F7F7F7F7F7F) if white else (((t1 := ((s.w_bish << 8) | (s.w_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t9 := (s.w_cone << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t9 >> 1) & 0x7F7F7F7F7F7F7F7F)
-    king = s.w_king if white else s.b_king
-    free = ((s.w_cone if white else s.b_cone) | s.boxed | zone(s.b_king if white else s.w_king) | hits) ^ ALL
-    spare = free & ~(s.w_bish if white else s.b_bish)
-    two = ((free << 8) | (free >> 8)) & (((free << 1) & 0xFEFEFEFEFEFEFEFE) | ((free >> 1) & 0x7F7F7F7F7F7F7F7F)) & ~(c.w_twin if white else c.b_twin)
+# The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+# ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+# where the mater's king can; twins: where the second flight rule does not count.
+def net_catches(hits, king, bishops, cone, mater, boxed, twins):
+    free = (cone | boxed | zone(mater) | hits) ^ ALL
+    spare = free & ~bishops
+    two = ((free << 8) | (free >> 8)) & (((free << 1) & 0xFEFEFEFEFEFEFEFE) | ((free >> 1) & 0x7F7F7F7F7F7F7F7F)) & ~twins
     return (hits & king & ~((((spare << 1) & 0xFEFEFEFEFEFEFEFE) | ((spare >> 1) & 0x7F7F7F7F7F7F7F7F) | (spare << 8) | (spare >> 8) | two) & ALL)) != 0
 
 
 # Of the sides in ask, those whose king the net can catch.
 def net_leaks_to(c, s, ask):
     leaks = 0
-    if (ask & ASK_WHITE) != 0 and net_leaks(c, s, WHITE):
-        leaks |= ASK_WHITE
-    if (ask & ASK_BLACK) != 0 and net_leaks(c, s, BLACK):
-        leaks |= ASK_BLACK
+    if (ask & ASK_WHITE) != 0:
+        hits = (((t1 := ((s.b_bish << 8) | (s.b_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t8 := s.b_cone >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t8 >> 1) & 0x7F7F7F7F7F7F7F7F)
+        if net_catches(hits, s.w_king, s.w_bish, s.w_cone, s.b_king, s.boxed, c.w_twin):
+            leaks |= ASK_WHITE
+    if (ask & ASK_BLACK) != 0:
+        hits = (((t1 := ((s.w_bish << 8) | (s.w_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t9 := (s.w_cone << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t9 >> 1) & 0x7F7F7F7F7F7F7F7F)
+        if net_catches(hits, s.b_king, s.b_bish, s.b_cone, s.w_king, s.boxed, c.b_twin):
+            leaks |= ASK_BLACK
     return leaks
 
 
-# Can a pawn promote, or a pawn capture a pawn?
-
-# One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-# . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+# One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+# -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 # structure leaks whichever side is asked about, otherwise the sets the net reads.
 def lock_level(c, out):
     wp = c.wp
@@ -815,8 +809,12 @@ def lock_level(c, out):
         bf = b_fixed & b_wall & ((w_wall | b_fixed) << 8)
         if w_wall == w_wall_before and b_wall == b_wall_before and wf == w_fixed and bf == b_fixed:
             break
-        w = fill_king(w_king, (wf | (((t12 := bf >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t12 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL)
-        b = fill_king(b_king, (bf | (((t13 := (wf << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t13 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL)
+        w = w_king
+        b = b_king
+        w_open = (wf | (((t12 := bf >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t12 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL
+        b_open = (bf | (((t13 := (wf << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t13 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL
+        w = fill_king(w, w_open)
+        b = fill_king(b, b_open)
         bt = (t14 := b_take | b) | (fill_south(t14 & ~b_wall, b_wall ^ ALL) >> 8)
         wt = ((t15 := w_take | w) | (fill_north(t15 & ~w_wall, w_wall ^ ALL) << 8)) & ALL
         changed = wf != w_fixed or bf != b_fixed or w != w_king or b != b_king or bt != b_take or wt != w_take
@@ -833,8 +831,9 @@ def lock_level(c, out):
     if ((w_cone & RANK_8) | (b_cone & RANK_1) | (((((w_cone << 1) & 0xFEFEFEFEFEFEFEFE) | ((w_cone >> 1) & 0x7F7F7F7F7F7F7F7F)) << 8) & b_cone)) != 0:
         return False
     if (w_bish | b_bish) != 0:
-        w_bish = fill_bishops(w_bish, (w_fixed | b_fixed) ^ ALL)
-        b_bish = fill_bishops(b_bish, (w_fixed | b_fixed) ^ ALL)
+        open = (w_fixed | b_fixed) ^ ALL
+        w_bish = fill_bishops(w_bish, open)
+        b_bish = fill_bishops(b_bish, open)
         if ((((((t1 := ((w_bish << 8) | (w_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F)) & b_cone) | (((((t1 := ((b_bish << 8) | (b_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F)) & w_cone)) != 0:
             return False   # a bishop meets a pawn's path
     out.w_cone = w_cone
@@ -847,22 +846,29 @@ def lock_level(c, out):
     return True
 
 
-# Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-# square, no two bishops of one side on one colour.
-def lock_test(p, ask):
-    if p.en_passant != NO_SQUARE:
-        return 0
-    pieces = p.bb[WHITE | KNIGHT] | p.bb[WHITE | ROOK] | p.bb[WHITE | QUEEN] | p.bb[BLACK | KNIGHT] | p.bb[BLACK | ROOK] | p.bb[BLACK | QUEEN]
-    if pieces != 0:
-        return 0
-    c = Census()
-    take_census(p.bb, c)
+# Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+# bishops of one side on one colour.
+def lock_census(c, ask):
     if (c.w_twin | c.b_twin) != 0:
         return 0
     s = Reach()
     if not lock_level(c, s):
         return 0
     return ask & ~net_leaks_to(c, s, ask)
+
+
+# The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+def lock_board(b, ask):
+    pieces = b[WHITE | KNIGHT] | b[WHITE | ROOK] | b[WHITE | QUEEN] | b[BLACK | KNIGHT] | b[BLACK | ROOK] | b[BLACK | QUEEN]
+    if pieces != 0:
+        return 0
+    c = Census()
+    take_census(b, c)
+    return lock_census(c, ask)
+
+
+def lock_test(p, ask):
+    return 0 if p.en_passant != NO_SQUARE else lock_board(p.bb, ask)
 
 
 # Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -883,8 +889,6 @@ def static_tests(p, ask, tests):
         proven |= lock_test(p, ask & ~proven)
     return proven
 
-
-# Is the side to move in a pawn's check?
 
 # ==== 11. The searches ====
 
@@ -1154,9 +1158,6 @@ def put(p, sq, man):
     return before
 
 
-# Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
-# pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
-# side has lost men.
 def material_problem(p):
     for i in range(2):
         us = WHITE if i == 0 else BLACK
@@ -1172,11 +1173,14 @@ def material_problem(p):
     fewest = [0] * 9   # [j]: the fewest file changes for the pawns so far, from the first j starting files
     for i in range(2):
         us = WHITE if i == 0 else BLACK
+        pawns = p.bb[us | PAWN]
         pawn_file = FILE_A
+        if ((fill_north(pawns, ALL) << 8) & pawns) == 0:
+            continue   # no two on one file: each may have stayed on its own
         for j in range(9):
             fewest[j] = 0
         for file in range(8):
-            n = (p.bb[us | PAWN] & pawn_file).bit_count()
+            n = (pawns & pawn_file).bit_count()
             pawn_file = (pawn_file << 1) & ALL
             for one in range(n):
                 left = fewest[0]

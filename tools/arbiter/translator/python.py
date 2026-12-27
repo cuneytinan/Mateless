@@ -85,7 +85,7 @@ class Python(Big):
         if f.startswith('grow_'): return f'{a[0]} + [0] * ({a[2]} - {a[1]})'
         raise Exception(f)
     def call(l,f,args):
-        if f in('rook_from','bishop_from'): return f'{f[:-5].upper()}_FROM[{l.e(args[0])}][{l.ex(X("bin",U64,"&",args[1],X("index",U64,X("var",Arr(U64),l.u.scope0[f[:-5]+"_mask"]),args[0])))[0]}]'
+        if f in('rook_from','bishop_from') and not l.u.lock: return f'{f[:-5].upper()}_FROM[{l.e(args[0])}][{l.ex(X("bin",U64,"&",args[1],X("index",U64,X("var",Arr(U64),l.u.scope0[f[:-5]+"_mask"]),args[0])))[0]}]'
         return super().call(f,args)
     def s_assign(l,s):
         if s.l.op=='field' and s.l.a[1]=='place_slots': l.w(l.e(s.l)+' = {}'); return
@@ -127,7 +127,7 @@ class Python(Big):
         for n,v,_ in d['items']: l.w(f'{n} = {v}')
     SKIP={'rook_shift','bishop_shift','rook_at','bishop_at','slider_from','ROOK_MAGIC','BISHOP_MAGIC','tables_built','bits_in','rook_mask','bishop_mask','knight_from','king_from','white_pawn_from','black_pawn_from','between','line_of','rook_open','bishop_open'}
     def d_global(l,g):
-        if g.name in l.SKIP: return
+        if not l.u.lock and g.name in l.SKIP: return
         if isinstance(g.init,list): l.w(f'{g.out} = ('+', '.join(items(l,g))+')') if len(', '.join(items(l,g)))<90 else (l.w(f'{g.out} = ('),tables(l,items(l,g)),l.w(')'))
         else: l.w(f'{g.out} = {l.lit(g.init,g.ty)}')
     def zero(l,f):
@@ -149,7 +149,7 @@ class Python(Big):
             l.comments_before(f['line']); at=len(l.out); l.w(f'self.{l.field(f["name"])} = {l.zero(f)}'); l.tail(f['line'],at)
         l.level-=2; l.w(); l.w()
     def d_func(l,f):
-        if f.name in l.OV: return
+        if not l.u.lock and f.name in l.OV: return
         l.w(f'def {l.fnames[f.name]}({", ".join(l.var(p) for p in f.params)}):'); l.body(f.body); l.w(); l.w()
     def comment(l,lines): super().comment(lines)
 PY_HEAD='''"""Mateless's arbiter%s: can this side still be mated? On the standard library only; see ../README.md.
@@ -328,7 +328,7 @@ class Ruby(Big):
         if f.startswith('grow_'): return f'{a[0]} + Array.new({a[2]} - {a[1]}, 0)'
         raise Exception(f)
     def call(l,f,args):
-        if f in('rook_from','bishop_from'): return f'{f[:-5].upper()}_FROM[{l.e(args[0])}][{l.ex(X("bin",U64,"&",args[1],X("index",U64,X("var",Arr(U64),l.u.scope0[f[:-5]+"_mask"]),args[0])))[0]}]'
+        if f in('rook_from','bishop_from') and not l.u.lock: return f'{f[:-5].upper()}_FROM[{l.e(args[0])}][{l.ex(X("bin",U64,"&",args[1],X("index",U64,X("var",Arr(U64),l.u.scope0[f[:-5]+"_mask"]),args[0])))[0]}]'
         return super().call(f,args)
     def s_assign(l,s):
         x=s.l
@@ -368,7 +368,7 @@ class Ruby(Big):
     def d_enum(l,d):
         for n,v,_ in d['items']: l.w(f'{n} = {v}')
     def d_global(l,g):
-        if g.name in Python.SKIP: return
+        if not l.u.lock and g.name in Python.SKIP: return
         q=items(l,g) if isinstance(g.init,list) else None
         if q is None: l.w(f'{g.out} = {l.lit(g.init,g.ty)}')
         elif len(', '.join(q))<90: l.w(f'{g.out} = ['+', '.join(q)+'].freeze')
@@ -392,7 +392,7 @@ class Ruby(Big):
             l.comments_before(f['line']); at=len(l.out); l.w(f'@{l.field(f["name"])} = {l.zero(f)}'); l.tail(f['line'],at)
         l.level-=1; l.w('end'); l.level-=1; l.w('end'); l.w()
     def d_func(l,f):
-        if f.name in l.OV: return
+        if not l.u.lock and f.name in l.OV: return
         l.w(f'def self.{l.fnames[f.name]}({", ".join(l.var(p) for p in f.params)})'); l.body(f.body); l.w('end'); l.w()
 RB_HEAD="""# frozen_string_literal: false
 
@@ -587,7 +587,7 @@ class Php(Fixed):
         return str(v)
     def ename(l,n): return 'self::'+n
     def var(l,v):
-        if v.kind=='global': return 'self::'+(v.name if v.name.isupper() else '$'+camel(v.name))
+        if v.kind=='global': return 'self::'+(v.name if v.name.isupper() else v.name.upper() if l.u.lock else '$'+camel(v.name))
         return '$'+(v.out or l.vname(v.name))
     def getfield(l,o,n,f): return l.atom(o)+'->'+l.field(n)
     def bin64(l,op,p,q):
@@ -607,7 +607,7 @@ class Php(Fixed):
         if f.startswith('grow_'): return f'array_pad({a[0]}, {a[2]}, 0)'
         raise Exception(f)
     def call(l,f,args):
-        if f in('rook_from','bishop_from'):
+        if f in('rook_from','bishop_from') and not l.u.lock:
             k=f[:-5]
             if l.plainx(args[0]) and l.plainx(args[1]):
                 sq,occ=l.e(args[0]),l.e(args[1]); return f'(self::${k}From[{sq}][{occ} & self::${k}Mask[{sq}]] ?? self::{k}Miss({sq}, {occ}))'
@@ -633,11 +633,11 @@ class Php(Fixed):
         b=l.side(s.b,'cmp')
         l.open_(f'for ({v} = {l.e(s.a)}; {v} {s.rel} {b}; {inc})'); l.body(s.body); l.close_()
     def d_enum(l,d):
-        for n,v,_ in d['items']: l.w(f'public const {n} = {v};')
+        for n,v,_ in d['items']: l.w(f'{"private" if l.u.lock else "public"} const {n} = {v};')
     def d_global(l,g):
-        if g.name in Python.SKIP: return
+        if not l.u.lock and g.name in Python.SKIP: return
         vis='public' if g.name in('REASON_NAMES','RESULT_NAMES') else 'private'
-        if isinstance(g.init,list): l.w(f'{vis} const {g.name} = ['); tables(l,items(l,g)); l.w('];')
+        if isinstance(g.init,list): l.w(f'{vis} const {g.name.upper()} = ['); tables(l,items(l,g)); l.w('];')
         else: l.w(f'{vis} const {g.name} = {l.lit(g.init,g.ty)};')
     def d_struct(l,s): l.classes=getattr(l,'classes',[])+[s]
     def zero(l,f):
@@ -652,14 +652,14 @@ class Php(Fixed):
         l.pending=sorted(l.u.comments0); l.pi=0
         for s in l.classes:
             if s['name']=='PositionSet': continue
-            line=s['line']
+            start=min(s['line'],s['fields'][0]['line']-1) if s['fields'][0]['line']<s['line'] else s['line']
             for x in l.pending:
-                if x+len(l.u.comments0[x])==line: l.comment(l.u.comments0[x])
+                if x+len(l.u.comments0[x])==start: l.comment(l.u.comments0[x])
             l.w(f'final class {s["name"]}'); l.w('{'); l.level+=1; later=[]
             for f in s['fields']:
                 n=l.field(f['name']); t=f['ty']; z=l.zero(f)
                 for x in l.pending:
-                    if x+len(l.u.comments0[x])==f['line']: l.comment(l.u.comments0[x])
+                    if x+len(l.u.comments0[x])==f['line']!=start: l.comment(l.u.comments0[x])
                 at=len(l.out)
                 ty='PositionSet' if t==Str('PositionSet') else l.tname(t)
                 simple=z is not None and ('(' not in z)
@@ -671,7 +671,7 @@ class Php(Fixed):
         t='\n'.join(l.out); l.out=keep; l.level=lev; return t
     def param(l,p): return l.tname(p.ty)+' '+('&' if p.ref else '')+l.var(p)
     def d_func(l,f):
-        if f.name in l.OV: return
+        if not l.u.lock and f.name in l.OV: return
         l.w(f'{"private" if f.static else "public"} static function {l.fnames[f.name]}({l.params(f)}): {l.tname(f.ret)}'); l.w('{'); l.body(f.body); l.close_(); l.w()
 class Lua(Fixed):
     base=0; IND='  '; semi=''; paren_cond=False; line_comment='--'; AND='and'; OR='or'; NOT='not '; ANYWHERE=False
@@ -713,7 +713,7 @@ class Lua(Fixed):
         if f.startswith('grow_'): return a[0]
         raise Exception(f)
     def call(l,f,args):
-        if f in('rook_from','bishop_from'):
+        if f in('rook_from','bishop_from') and not l.u.lock:
             k=f[:-5]
             if l.plainx(args[0]) and l.plainx(args[1]):
                 sq,occ=l.e(args[0]),l.e(args[1]); return f'({k.upper()}_FROM[{sq}][{occ} & {k}_mask[{sq}]] or {k}_miss({sq}, {occ}))'
@@ -755,7 +755,7 @@ class Lua(Fixed):
     def s_block(l,s): l.w('do'); l.body(s.body); l.w('end')
     def d_enum(l,d): l.exports=getattr(l,'exports',[])+[(n,v) for n,v,_ in d['items']]; l.w('-- '+', '.join(f'{n} = {v}' for n,v,_ in d['items']))
     def d_global(l,g):
-        if g.name in Python.SKIP: return
+        if not l.u.lock and g.name in Python.SKIP: return
         q=items(l,g) if isinstance(g.init,list) else None
         if q is None: l.w(f'local {g.name} <const> = {l.lit(g.init,g.ty)}')
         else: q[0]='[0] = '+q[0]; l.w(f'local {g.name} = {{'); tables(l,q); l.w('}')
@@ -776,14 +776,65 @@ class Lua(Fixed):
         l.level-=1; l.w('}'); l.level-=1; l.w('end'); l.w()
     def d_proto(l,p): l.w(f'local {l.fnames[p.name]}'); l.protos=getattr(l,'protos',set())|{p.name}
     def d_func(l,f):
-        if f.name in l.OV: return
+        if not l.u.lock and f.name in l.OV: return
         pub='' if f.name in getattr(l,'protos',set()) else 'local '
         l.w(f'{pub}function {l.fnames[f.name]}({", ".join(l.var(p) for p in f.params)})'); l.body(f.body); l.w('end'); l.w()
 def split_after(text,mark):     # where the tables go: after the numbers they need
     i=text.index(mark); return text[:i],text[i:]
+def spaced(b):
+    b=re.sub(r'\n{3,}','\n\n\n',b); b=re.sub(r'(\n    [^\n]*)\n(\ndef |\nclass |\n# )',r'\1\n\n\2',b); return re.sub(r'\n{3,}','\n\n\n',b)
+def make_lock(v):
+    full=v=='lock-full'; names=['white_pawns','black_pawns','white_king','black_king','white_bishops','black_bishops']+(['white_knights','black_knights','white_rooks','black_rooks','white_queens','black_queens'] if full else ['others']); b=spaced(Python(Unit(full,True,True,False)).run()).rstrip('\n'); a=about(full,113)
+    lsb=PY_TABLES[PY_TABLES.index('def lsb'):PY_TABLES.index('def _rays')] if re.search(r'\blsb\(',b) else ''
+    write('python',v,'lock.py','\"\"\"'+'\n'.join(a)+'\n\"\"\"\n\n'+lsb+b+'''
+
+
+class _Rows(dict):
+    \"\"\"One rank of a FEN as one number: 64 bits for each kind of man, its squares in the first eight.\"\"\"
+    __slots__ = ()
+
+    def __missing__(self, row):
+        men = file = 0
+        for c in row:
+            if '1' <= c <= '8':
+                file += int(c)
+            else:
+                if file < 8:
+                    men |= 1 << 64 * _KINDS.get(c, @LAST@) + file
+                file += 1
+        if len(self) > 100000:
+            self.clear()
+        self[row] = men
+        return men
+
+
+_KINDS = {c: i for i, c in enumerate('@LETTERS@')}
+_ROWS = _Rows()
+
+
+def from_fen(fen):
+    \"\"\"The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.\"\"\"
+    board, _, fields = fen.partition(' ')
+    men, shift = 0, 56
+    for row in board.split('/'):
+        if shift >= 0:
+            men |= _ROWS[row] << shift
+            shift -= 8
+    p = Pieces()
+@TAKE@
+    start = fields[:6]
+    if start == 'b - - ':
+        return p
+    if start != 'w - - ':
+        text = fields.lstrip(' ').encode('latin-1', 'replace')
+        read_fields(p, text, len(text), 0)
+@TURN@    return p
+'''.replace('@TAKE@','\n'.join(f'    p.{n} = men'+(f' >> {64*i}' if i else '')+' & ALL' for i,n in enumerate(names))).replace('@LAST@',str(len(names)-1)).replace('@LETTERS@','PpKkBbNnRrQq' if full else 'PpKkBb').replace('@TURN@','''    else:
+        p.white_to_move = True
+''' if full else ''))
 def make(v):
     full=v=='full'; F=', full version' if full else ''
-    l=Python(Unit(full)); b=l.run()
+    l=Python(Unit(full,False,True)); b=l.run()
     b=re.sub(r'\n{3,}','\n\n\n',b); b=re.sub(r'(\n    [^\n]*)\n(\ndef |\nclass |\n# )',r'\1\n\n\2',b); b=re.sub(r'\n{3,}','\n\n\n',b)
     a,c=split_after(b,'# ==== 3. The position')
     t=PY_TABLES.replace('@BITS@','BITS_IN = bytes(i.bit_count() for i in range(512))\n' if full else '').replace('@HAS@','def set_has(s, k, at):\n    return k[at] in s\n\n\n' if full else '')

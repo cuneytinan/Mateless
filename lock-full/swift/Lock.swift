@@ -1,758 +1,1683 @@
-/// Mateless's lock detector, full version, in its simplest form.
-///
-/// Can a side never be mated? The lock detector answers yes when pawns, kings and bishops (and
-/// knights, rooks or queens boxed in by their own men) form a structure that no series of legal
-/// moves can open (FIDE 5.2.2 dead position, 6.9 flag fall). It reads bitboards and the side to
-/// move and searches nothing: only its last rule looks at moves, those of kings, pawns and bishops,
-/// two plies at most.
-///
-/// The fast version (lock/swift/Lock.swift in Mateless's repository) grows each king's reach, the
-/// pawns that can never move, and the squares where each side may take a pawn, until nothing
-/// changes; the structure leaks if a pawn can promote or capture, a bishop can reach a pawn's path,
-/// or the king asked about can reach a square the other side attacks without a sure flight. This
-/// version keeps all of it, tries each king frozen on its square too (a wall for both sides), and
-/// adds, each only where its situation is on the board:
-///   - open pawn pairs: a white and a black pawn on one file with one empty square between them;
-///     the reachable positions split into families by what the pair's pawns have done (neither
-///     moved, the white one stepped into the gap, the black one did), up to 3 pairs;
-///   - boxed knights, rooks and queens: a piece whose every step square holds one of its own men
-///     that never moves, and that no enemy king or bishop reaches, never moves nor falls; such a man
-///     is a fixed pawn, another boxed piece, a still bishop (every diagonal neighbour held so, and
-///     out of the enemy king's and bishops' reach) or the piece's own frozen king (its side with no
-///     castling right left and not standing where a castle leaves it beside its rook);
-///   - twin bishops: two bishops of one side on one colour no longer fail it; the mating net leaves
-///     out its second flight rule where they may hold both flights;
-///   - the stalemate guard: a pawn the enemy king may take stays a wall if taking it always
-///     stalemates its owner;
-///   - the check seed: a king in a pawn's check starts its reach from the squares it can step to;
-///   - the stuck mater: whatever the flagged side plays, the mater is left without a move;
-///   - the forced step: a king in a pawn's check with one legal move, a step: the lock of the
-///     position after it;
-///   - the stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-///     bishops) plays, is left without a legal move and out of check, now or after the one legal
-///     move it has.
-/// A possible en passant capture fails it at once. Sound, not complete: a structure it passes can
-/// never be opened; one it fails may still be dead.
-///
-/// Squares: a1 = 0, b1 = 1, ..., h8 = 63. A set of squares (a bitboard) is a `UInt64`.
+// Mateless's lock detector, full version: which side can never be mated, whatever legal moves are played, because the
+// pawns, kings and bishops are locked. On the standard library only; see ../README.md. A set of squares is a 64-bit
+// integer, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
+
 public enum Lock {
-    typealias Set = UInt64
+    // ==== 1. What the lock detector reads ====
 
-    private static let all = ~Set(0)  // every square
-    private static let fileA: Set = 0x0101010101010101
-    private static let fileH: Set = 0x8080808080808080
-    private static let rank1: Set = 0x00000000000000FF
-    private static let rank3: Set = 0x0000000000FF0000
-    private static let rank6: Set = 0x0000FF0000000000
-    private static let rank8: Set = 0xFF00000000000000
-    private static let dark: Set = 0xAA55AA55AA55AA55  // the dark squares; a1 is dark
-    private static let maxPairs = 3  // the most open pairs the families are split on (3^3 = 27)
-
-    private static func north(_ s: Set) -> Set { s << 8 }
-    private static func south(_ s: Set) -> Set { s >> 8 }
-    private static func sideways(_ s: Set) -> Set { ((s << 1) & ~fileA) | ((s >> 1) & ~fileH) }
-
-    /// s and every square next to it
-    private static func zone(_ s: Set) -> Set {
-        let v = s | north(s) | south(s)
-        return v | sideways(v)
-    }
-
-    /// the squares next to s
-    private static func steps(_ s: Set) -> Set { zone(s) & ~s }
-
-    /// the squares diagonally next to s
-    private static func diagonal(_ s: Set) -> Set { sideways(north(s) | south(s)) }
-
-    /// the squares a knight on s goes to
-    private static func knight(_ s: Set) -> Set {
-        let one = sideways(s)
-        let two = ((s << 2) & ~(fileA | (fileA << 1))) | ((s >> 2) & ~(fileH | (fileH >> 1)))
-        return north(north(one)) | south(south(one)) | north(two) | south(two)
-    }
-
-    private static func count(_ s: Set) -> Int { s.nonzeroBitCount }
-
-    /// Every square reachable from g by steps north through squares of p.
-    private static func fillNorth(_ from: Set, _ through: Set) -> Set {
-        var g = from, p = through
-        g |= p & (g << 8)
-        p &= p << 8
-        g |= p & (g << 16)
-        p &= p << 16
-        return g | (p & (g << 32))
-    }
-
-    /// Every square reachable from g by steps south through squares of p.
-    private static func fillSouth(_ from: Set, _ through: Set) -> Set {
-        var g = from, p = through
-        g |= p & (g >> 8)
-        p &= p >> 8
-        g |= p & (g >> 16)
-        p &= p >> 16
-        return g | (p & (g >> 32))
-    }
-
-    /// Every square a king may reach from k through squares of m.
-    private static func flood(_ from: Set, _ m: Set) -> Set {
-        var k = from
-        while true {
-            let a = k | (zone(k) & m)
-            if a == k { return k }
-            k = a
-        }
-    }
-
-    /// What the lock detector reads from a position.
+    // What the lock detector reads from a position: sets of squares, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
     public struct Pieces: Sendable {
-        public var whitePawns: UInt64 = 0, blackPawns: UInt64 = 0
-        public var whiteKing: UInt64 = 0, blackKing: UInt64 = 0
-        public var whiteBishops: UInt64 = 0, blackBishops: UInt64 = 0
-        public var whiteKnights: UInt64 = 0, blackKnights: UInt64 = 0
-        public var whiteRooks: UInt64 = 0, blackRooks: UInt64 = 0
-        public var whiteQueens: UInt64 = 0, blackQueens: UInt64 = 0
-        public var whiteToMove = true
-        public var enPassant = false  // the side to move can capture en passant
-        public var whiteCastles = false  // White has a castling right (its king and that rook in place)
+        public var whitePawns: UInt64 = 0
+        public var blackPawns: UInt64 = 0
+        public var whiteKing: UInt64 = 0
+        public var blackKing: UInt64 = 0
+        public var whiteBishops: UInt64 = 0
+        public var blackBishops: UInt64 = 0
+        public var whiteKnights: UInt64 = 0
+        public var blackKnights: UInt64 = 0
+        public var whiteRooks: UInt64 = 0
+        public var blackRooks: UInt64 = 0
+        public var whiteQueens: UInt64 = 0
+        public var blackQueens: UInt64 = 0
+        public var whiteToMove = false
+        public var enPassant = false   // the side to move can capture en passant
+        public var whiteCastles = false   // White has a castling right (its king and that rook in place)
         public var blackCastles = false
 
-        public init() {}
-
-        /// Has the board a bishop, knight, rook or queen?
-        fileprivate var hasPieces: Bool {
-            let minor = whiteBishops | blackBishops | whiteKnights | blackKnights
-            return minor | whiteRooks | blackRooks | whiteQueens | blackQueens != 0
-        }
+        public init() { }
     }
 
-    /// Where a family's kings' reaches, capture squares and bishops' reaches start.
-    private struct Start {
-        var wKing: Set = 0, bKing: Set = 0
-        var wTake: Set = 0, bTake: Set = 0
-        var wBish: Set = 0, bBish: Set = 0
+    // Can White (white = true) or Black never be mated, by the lock detector?
+    public static func cannotBeMated(_ p: Pieces, white: Bool) -> Bool {
+        return provenSides(p, white ? ASK_WHITE : ASK_BLACK, true, true) != 0
     }
 
-    /// What one level leaves for the mating net (and for the families after it).
-    private struct Sets {
-        var wCone: Set, bCone: Set
-        var wFixed: Set, bFixed: Set
-        var wGuard: Set, bGuard: Set
-        var reach: Start  // the kings' reaches, the capture squares and the bishops' reaches
+    // Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position).
+    public static func neverMated(_ p: Pieces) -> Int {
+        return provenSides(p, ASK_BOTH, true, true)
+    }
 
-        /// Has anything changed since then?
-        func differs(from s: Sets) -> Bool {
-            if wCone != s.wCone || bCone != s.bCone || wFixed != s.wFixed || bFixed != s.bFixed { return true }
-            if wGuard != s.wGuard || bGuard != s.bGuard { return true }
-            let a = reach, b = s.reach
-            if a.wKing != b.wKing || a.bKing != b.bKing || a.wTake != b.wTake { return true }
-            return a.bTake != b.bTake || a.wBish != b.wBish || a.bBish != b.bBish
-        }
+    // Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+    // stalemated flagged side.
+    public static func locked(_ p: Pieces, white: Bool) -> Bool {
+        return provenSides(p, white ? ASK_WHITE : ASK_BLACK, true, false) != 0
+    }
+
+    public static func stalematedFlagged(_ p: Pieces, white: Bool) -> Bool {
+        return provenSides(p, white ? ASK_WHITE : ASK_BLACK, false, true) != 0
     }
 
     /// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
     public static func fromFen(_ fen: String) -> Pieces {
-        let fields = fen.split(separator: " ")
-        var p = Pieces()
-        var rank = 7, file = 0
-        for c in fields[0] {
-            if c == "/" {
-                rank -= 1
-                file = 0
-                continue
-            }
-            if let empty = c.wholeNumberValue {
-                file += empty
-                continue
-            }
-            let sq: Set = 1 << Set(8 * rank + file)
-            file += 1
-            switch c {
-            case "P": p.whitePawns |= sq
-            case "p": p.blackPawns |= sq
-            case "K": p.whiteKing |= sq
-            case "k": p.blackKing |= sq
-            case "B": p.whiteBishops |= sq
-            case "b": p.blackBishops |= sq
-            case "N": p.whiteKnights |= sq
-            case "n": p.blackKnights |= sq
-            case "R": p.whiteRooks |= sq
-            case "r": p.blackRooks |= sq
-            case "Q": p.whiteQueens |= sq
-            default: p.blackQueens |= sq
-            }
-        }
-        p.whiteToMove = fields.count < 2 || fields[1] == "w"
-        if fields.count > 3, fields[3] != "-" {
-            let ep = Array(fields[3].utf8)  // a1 is the bytes 97 and 49
-            let target: Set = 1 << (Set(ep[0]) - 97 + 8 * (Set(ep[1]) - 49))
-            p.enPassant = p.whiteToMove
-                ? sideways(south(target)) & p.whitePawns != 0
-                : sideways(north(target)) & p.blackPawns != 0
-        }
-        guard fields.count > 2, fields[2] != "-" else { return p }
-        for c in fields[2].utf8 {
-            let white = c < 97, back = white ? rank1 : rank8  // capital letters are White's
-            let king = (white ? p.whiteKing : p.blackKing) & back
-            let rooks = (white ? p.whiteRooks : p.blackRooks) & back
-            if king == 0 { continue }  // a right without its king in place does not count
-            let kf = squareOf(king) % 8, files = squares(rooks).map { squareOf($0) % 8 }
-            let letter = Int(white ? c : c - 32) - 65  // A is 0; K is 10, Q is 16
-            let ok: Bool
-            switch letter {
-            case 10: ok = files.contains { $0 > kf }
-            case 16: ok = files.contains { $0 < kf }
-            default: ok = letter != kf && files.contains(letter)
-            }
-            if ok && white { p.whiteCastles = true }
-            if ok && !white { p.blackCastles = true }
-        }
+        var p = Pieces(), text = Array(fen.utf8)
+        let n = text.count
+        text.withUnsafeMutableBufferPointer { b in if let a = b.baseAddress { readPieces(&p, a, n) } }
         return p
     }
+}
 
-    /// The one-square sets of s.
-    private static func squares(_ s: Set) -> [Set] {
-        var rest = s, out: [Set] = []
-        while rest != 0 {
-            let b = rest & (0 &- rest)
-            out.append(b)
-            rest ^= b
+private typealias Pieces = Lock.Pieces
+
+/// n numbers in a row, all `value`.
+private func allocate<T>(_ n: Int, _ value: T) -> UnsafeMutablePointer<T> {
+    let a = UnsafeMutablePointer<T>.allocate(capacity: n)
+    a.initialize(repeating: value, count: n)
+    return a
+}
+
+/// These numbers in a row, for good.
+private func table<T>(_ values: [T]) -> UnsafePointer<T> {
+    let a = allocate(values.count, values[0])
+    for i in 0..<values.count { a[i] = values[i] }
+    return UnsafePointer(a)
+}
+
+// ==== 2. Pieces, colours, squares ====
+
+// A square is 0..63: a1 = 0, b1 = 1, ..., h8 = 63. A man is its colour | its kind; 0 is an empty square.
+private let BLACK = 0
+private let WHITE = 8
+private let PAWN = 1
+private let KING = 2
+private let QUEEN = 3
+private let KNIGHT = 4
+private let ROOK = 5
+private let BISHOP = 6
+private let NO_SQUARE = -1
+
+// ==== 3. Bitboards ====
+
+private let ALL: UInt64 = 0xFFFFFFFFFFFFFFFF
+private let FILE_A: UInt64 = 0x0101010101010101
+private let FILE_H: UInt64 = 0x8080808080808080
+private let FILE_AB: UInt64 = 0x0303030303030303
+private let FILE_GH: UInt64 = 0xC0C0C0C0C0C0C0C0
+private let RANK_1: UInt64 = 0xFF
+private let RANK_3: UInt64 = 0x0000000000FF0000
+private let RANK_6: UInt64 = 0x0000FF0000000000
+private let RANK_8: UInt64 = 0xFF00000000000000
+private let DARK_SQUARES: UInt64 = 0xAA55AA55AA55AA55   // a1 is dark
+@inline(__always)
+private func bit(_ sq: Int) -> UInt64 {
+    return UInt64(truncatingIfNeeded: 1) &<< UInt64(truncatingIfNeeded: sq)
+}
+
+@inline(__always)
+private func several(_ w: UInt64) -> Bool {
+    return (w & (w &- 1)) != 0
+}
+
+// The two squares beside every square of the set.
+@inline(__always)
+private func sideways(_ w: UInt64) -> UInt64 {
+    return ((w << 1) & ~FILE_A) | ((w >> 1) & ~FILE_H)
+}
+
+@inline(__always)
+private func sideways2(_ w: UInt64) -> UInt64 {
+    return ((w << 2) & ~FILE_AB) | ((w >> 2) & ~FILE_GH)
+}
+
+@inline(__always)
+private func north(_ w: UInt64) -> UInt64 {
+    return w << 8
+}
+
+@inline(__always)
+private func south(_ w: UInt64) -> UInt64 {
+    return w >> 8
+}
+
+// Every square of the set and its eight neighbours.
+@inline(__always)
+private func zone(_ w: UInt64) -> UInt64 {
+    let v = w | (w << 8) | (w >> 8)
+    return v | sideways(v)
+}
+
+// The four diagonal neighbours of every square of the set.
+@inline(__always)
+private func diagonal(_ w: UInt64) -> UInt64 {
+    return sideways((w << 8) | (w >> 8))
+}
+
+// What pawns attack: White's north, Black's south.
+@inline(__always)
+private func pawnHits(_ p: UInt64, _ white: Bool) -> UInt64 {
+    return white ? sideways(p << 8) : sideways(p >> 8)
+}
+
+// One step the way a side's pawns go.
+@inline(__always)
+private func ahead(_ p: UInt64, _ white: Bool) -> UInt64 {
+    return white ? p << 8 : p >> 8
+}
+
+// The squares a knight and a king step to.
+private let knightFrom: UnsafePointer<UInt64> = table([
+    0x0000000000020400, 0x0000000000050800, 0x00000000000A1100, 0x0000000000142200, 0x0000000000284400,
+    0x0000000000508800, 0x0000000000A01000, 0x0000000000402000, 0x0000000002040004, 0x0000000005080008,
+    0x000000000A110011, 0x0000000014220022, 0x0000000028440044, 0x0000000050880088, 0x00000000A0100010,
+    0x0000000040200020, 0x0000000204000402, 0x0000000508000805, 0x0000000A1100110A, 0x0000001422002214,
+    0x0000002844004428, 0x0000005088008850, 0x000000A0100010A0, 0x0000004020002040, 0x0000020400040200,
+    0x0000050800080500, 0x00000A1100110A00, 0x0000142200221400, 0x0000284400442800, 0x0000508800885000,
+    0x0000A0100010A000, 0x0000402000204000, 0x0002040004020000, 0x0005080008050000, 0x000A1100110A0000,
+    0x0014220022140000, 0x0028440044280000, 0x0050880088500000, 0x00A0100010A00000, 0x0040200020400000,
+    0x0204000402000000, 0x0508000805000000, 0x0A1100110A000000, 0x1422002214000000, 0x2844004428000000,
+    0x5088008850000000, 0xA0100010A0000000, 0x4020002040000000, 0x0400040200000000, 0x0800080500000000,
+    0x1100110A00000000, 0x2200221400000000, 0x4400442800000000, 0x8800885000000000, 0x100010A000000000,
+    0x2000204000000000, 0x0004020000000000, 0x0008050000000000, 0x00110A0000000000, 0x0022140000000000,
+    0x0044280000000000, 0x0088500000000000, 0x0010A00000000000, 0x0020400000000000
+])
+private let kingFrom: UnsafePointer<UInt64> = table([
+    0x0000000000000302, 0x0000000000000705, 0x0000000000000E0A, 0x0000000000001C14, 0x0000000000003828,
+    0x0000000000007050, 0x000000000000E0A0, 0x000000000000C040, 0x0000000000030203, 0x0000000000070507,
+    0x00000000000E0A0E, 0x00000000001C141C, 0x0000000000382838, 0x0000000000705070, 0x0000000000E0A0E0,
+    0x0000000000C040C0, 0x0000000003020300, 0x0000000007050700, 0x000000000E0A0E00, 0x000000001C141C00,
+    0x0000000038283800, 0x0000000070507000, 0x00000000E0A0E000, 0x00000000C040C000, 0x0000000302030000,
+    0x0000000705070000, 0x0000000E0A0E0000, 0x0000001C141C0000, 0x0000003828380000, 0x0000007050700000,
+    0x000000E0A0E00000, 0x000000C040C00000, 0x0000030203000000, 0x0000070507000000, 0x00000E0A0E000000,
+    0x00001C141C000000, 0x0000382838000000, 0x0000705070000000, 0x0000E0A0E0000000, 0x0000C040C0000000,
+    0x0003020300000000, 0x0007050700000000, 0x000E0A0E00000000, 0x001C141C00000000, 0x0038283800000000,
+    0x0070507000000000, 0x00E0A0E000000000, 0x00C040C000000000, 0x0302030000000000, 0x0705070000000000,
+    0x0E0A0E0000000000, 0x1C141C0000000000, 0x3828380000000000, 0x7050700000000000, 0xE0A0E00000000000,
+    0xC040C00000000000, 0x0203000000000000, 0x0507000000000000, 0x0A0E000000000000, 0x141C000000000000,
+    0x2838000000000000, 0x5070000000000000, 0xA0E0000000000000, 0x40C0000000000000
+])
+
+// Every square bishops (rooks) on the squares of `from` attack, with the board occupied as occ.
+private func bishopsSee(_ from: UInt64, _ occ: UInt64) -> UInt64 {
+    let open = ~occ
+    var seen: UInt64 = 0
+    var ne = from
+    var nw = from
+    var se = from
+    var sw = from
+    while (ne | nw | se | sw) != 0 {
+        ne = (ne << 9) & ~FILE_A
+        nw = (nw << 7) & ~FILE_H
+        se = (se >> 7) & ~FILE_A
+        sw = (sw >> 9) & ~FILE_H
+        seen |= ne | nw | se | sw
+        ne &= open
+        nw &= open
+        se &= open
+        sw &= open
+    }
+    return seen
+}
+
+private func rooksSee(_ from: UInt64, _ occ: UInt64) -> UInt64 {
+    let open = ~occ
+    var seen: UInt64 = 0
+    var n = from
+    var s = from
+    var e = from
+    var w = from
+    while (n | s | e | w) != 0 {
+        n = n << 8
+        s = s >> 8
+        e = (e << 1) & ~FILE_A
+        w = (w >> 1) & ~FILE_H
+        seen |= n | s | e | w
+        n &= open
+        s &= open
+        e &= open
+        w &= open
+    }
+    return seen
+}
+
+private func bishopFrom(_ sq: Int, _ occ: UInt64) -> UInt64 {
+    return bishopsSee(bit(sq), occ)
+}
+
+private func rookFrom(_ sq: Int, _ occ: UInt64) -> UInt64 {
+    return rooksSee(bit(sq), occ)
+}
+
+// Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+private func slidersOn(_ sq: Int, _ occ: UInt64, _ bishops: UInt64, _ rooks: UInt64) -> UInt64 {
+    var seen: UInt64 = 0
+    if bishops != 0 {
+        seen = bishopFrom(sq, occ) & bishops
+    }
+    if rooks != 0 {
+        seen |= rookFrom(sq, occ) & rooks
+    }
+    return seen
+}
+
+private func snipersOn(_ sq: Int, _ bishops: UInt64, _ rooks: UInt64) -> UInt64 {
+    return slidersOn(sq, 0, bishops, rooks)
+}
+
+// The squares strictly between a and b on one line, and the whole line through them.
+private func squaresBetween(_ a: Int, _ b: Int) -> UInt64 {
+    let slant = bishopFrom(a, bit(b))
+    if (slant & bit(b)) != 0 {
+        return slant & bishopFrom(b, bit(a))
+    }
+    return rookFrom(a, bit(b)) & rookFrom(b, bit(a))
+}
+
+private func lineThrough(_ a: Int, _ b: Int) -> UInt64 {
+    let slant = bishopFrom(a, 0)
+    return ((slant & bit(b)) != 0 ? slant & bishopFrom(b, 0) : rookFrom(a, 0) & rookFrom(b, 0)) | bit(a) | bit(b)
+}
+
+// ==== 4. Attacks ====
+
+// Every square colour `by` attacks, or defends, with the board occupied as occ.
+private func attacksOf(_ bb: UnsafeMutablePointer<UInt64>, _ by: Int, _ occ: UInt64) -> UInt64 {
+    var a = pawnHits(bb[by | PAWN], by == WHITE) | kingFrom[bb[by | KING].trailingZeroBitCount]
+    let n = bb[by | KNIGHT]
+    if n != 0 {
+        let one = sideways(n)
+        let two = sideways2(n)
+        a |= (one << 16) | (one >> 16) | (two << 8) | (two >> 8)
+    }
+    let r = bb[by | ROOK] | bb[by | QUEEN]
+    let b = bb[by | BISHOP] | bb[by | QUEEN]
+    if r != 0 {
+        a |= rooksSee(r, occ)
+    }
+    if b != 0 {
+        a |= bishopsSee(b, occ)
+    }
+    return a
+}
+
+// ==== 5. The static tests: the sides that can never be mated ====
+
+// The side asked about is the one that is to be proven unable to be mated (the flagged side); the
+// other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
+// these bits.
+private let ASK_WHITE = 1
+private let ASK_BLACK = 2
+private let ASK_BOTH = 3
+@inline(__always)
+private func askBit(_ colour: Int) -> Int {
+    return colour == WHITE ? ASK_WHITE : ASK_BLACK
+}
+
+// The lock detector: pawns, kings and bishops that no series of legal moves can open. It reads the
+// bitboards, the side to move and the en passant square; it plays no move.
+
+// What it reads of a position: the pawns, kings and bishops, whose move it is, and for each side the
+// squares where its king's second flight rule does not count (its twin bishops may stand there).
+private struct Census {
+    public var wp: UInt64 = 0
+    public var bp: UInt64 = 0
+    public var wk: UInt64 = 0
+    public var bk: UInt64 = 0
+    public var wb: UInt64 = 0
+    public var bb: UInt64 = 0
+    public var wTwin: UInt64 = 0
+    public var bTwin: UInt64 = 0
+    public var side = 0
+}
+
+// What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
+// and the squares that boxed men hold.
+private struct Reach {
+    public var wCone: UInt64 = 0
+    public var bCone: UInt64 = 0
+    public var wKing: UInt64 = 0
+    public var bKing: UInt64 = 0
+    public var wBish: UInt64 = 0
+    public var bBish: UInt64 = 0
+    public var boxed: UInt64 = 0
+}
+
+// Every square reachable from g by steps north (south) through squares of p, in three shifts.
+@inline(__always)
+private func fillNorth(_ g: UInt64, _ p: UInt64) -> UInt64 {
+    let a = g | (p & (g << 8))
+    let q = p & (p << 8)
+    let b = a | (q & (a << 16))
+    let r = q & (q << 16)
+    return b | (r & (b << 32))
+}
+
+@inline(__always)
+private func fillSouth(_ g: UInt64, _ p: UInt64) -> UInt64 {
+    let a = g | (p & (g >> 8))
+    let q = p & (p >> 8)
+    let b = a | (q & (a >> 16))
+    let r = q & (q >> 16)
+    return b | (r & (b >> 32))
+}
+
+// The squares a man of either side can take on: its king's reach, and on along the pawns' files.
+@inline(__always)
+private func takesSouth(_ t: UInt64, _ wall: UInt64) -> UInt64 {
+    return t | south(fillSouth(t & ~wall, ~wall))
+}
+
+@inline(__always)
+private func takesNorth(_ t: UInt64, _ wall: UInt64) -> UInt64 {
+    return t | north(fillNorth(t & ~wall, ~wall))
+}
+
+// Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
+// at most one; the king squares where it may not be used.
+@inline(__always)
+private func twinSquares(_ b: UInt64) -> UInt64 {
+    let dark = b & DARK_SQUARES
+    let light = b & ~DARK_SQUARES
+    return (several(dark) ? ~DARK_SQUARES : 0) | (several(light) ? DARK_SQUARES : 0)
+}
+
+@inline(__always)
+private func takeCensus(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ c: inout Census) {
+    c.side = side
+    c.wp = b[WHITE | PAWN]
+    c.bp = b[BLACK | PAWN]
+    c.wk = b[WHITE | KING]
+    c.bk = b[BLACK | KING]
+    c.wb = b[WHITE | BISHOP]
+    c.bb = b[BLACK | BISHOP]
+    c.wTwin = twinSquares(c.wb)
+    c.bTwin = twinSquares(c.bb)
+}
+
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+@inline(__always)
+private func netCatches(_ hits: UInt64, _ king: UInt64, _ bishops: UInt64, _ cone: UInt64, _ mater: UInt64, _ boxed: UInt64, _ twins: UInt64) -> Bool {
+    let free = ~(cone | boxed | zone(mater) | hits)
+    let spare = free & ~bishops
+    let two = (north(free) | south(free)) & sideways(free) & ~twins
+    return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0
+}
+
+// Of the sides in ask, those whose king the net can catch.
+private func netLeaksTo(_ c: inout Census, _ s: inout Reach, _ ask: Int) -> Int {
+    var leaks = 0
+    if (ask & ASK_WHITE) != 0 {
+        let hits = diagonal(s.bBish) | sideways(south(s.bCone))
+        if netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin) {
+            leaks |= ASK_WHITE
         }
-        return out
     }
-
-    /// The square of a one-square set.
-    private static func squareOf(_ b: Set) -> Int { b.trailingZeroBitCount }
-
-    /// Can White (`white` = true) or Black never be mated, by the lock detector?
-    public static func cannotBeMated(_ p: Pieces, white: Bool) -> Bool {
-        locked(p, white) || stalematedFlagged(p, white)
+    if (ask & ASK_BLACK) != 0 {
+        let hits = diagonal(s.wBish) | sideways(north(s.wCone))
+        if netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin) {
+            leaks |= ASK_BLACK
+        }
     }
+    return leaks
+}
 
-    /// The lock: no series of legal moves opens the structure for the side asked about.
-    public static func locked(_ p: Pieces, _ white: Bool) -> Bool {
-        if let after = forcedStep(p) { return locked(after, white) }
-        let wx = p.whiteKnights | p.whiteRooks | p.whiteQueens
-        let bx = p.blackKnights | p.blackRooks | p.blackQueens
-        if wx | bx != 0 { return boxedLock(p, white, wx, bx) }
-        if p.enPassant { return false }
-        let gaps = north(p.whitePawns) & south(p.blackPawns) & ~(p.whitePawns | p.blackPawns)
-        for frozen in levels(p, 0, 0) {
-            if gaps != 0 {
-                let f = families(p, gaps, frozen, white)
-                if f == .lock { return true }
-                // family A, the level with more walls, leaked: the level leaks too
-                if f == .refuted { continue }
+// Can a pawn promote, or a pawn capture a pawn?
+@inline(__always)
+private func pawnsBreak(_ wCone: UInt64, _ bCone: UInt64) -> Bool {
+    return ((wCone & RANK_8) | (bCone & RANK_1) | (north(sideways(wCone)) & bCone)) != 0
+}
+
+// The frozen king. A king whose every step is held by the pawns may be tried as a wall: `frozen` is its
+// square (0: none), and the level fails if it can move after all.
+
+// The stalemate guard. A pawn the enemy king may take leaves the wall. It need not when taking it always
+// ends the game: wherever the owner's king may stand, it defends the pawn or has no step left once the
+// enemy king stands there, and the owner has nothing else that moves. Of the owner's fixed pawns
+// `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
+// squares it can never step to; block: squares a bishop's line never crosses.
+private func diagonalMeets(_ from: Int, _ block: UInt64, _ squares: UInt64) -> Bool {
+    return (bishopFrom(from, block) & squares) != 0
+}
+
+private func stalemateGuard(_ taken0: UInt64, _ reach: UInt64, _ shut: UInt64, _ enemyKing: UInt64, _ enemyBishops: Bool, _ block: UInt64) -> UInt64 {
+    var taken = taken0
+    var guard_: UInt64 = 0
+    while taken != 0 {
+        let sq = taken.trailingZeroBitCount
+        let pawn = bit(sq)
+        let near = kingFrom[sq]
+        let from = near & enemyKing
+        var kings = reach & ~(near | pawn)
+        let closed = shut | near | pawn
+        var held = true
+        taken &= taken &- 1
+        while kings != 0 && held {
+            let k = kings.trailingZeroBitCount
+            kings &= kings &- 1
+            if (kingFrom[k] & ~closed) != 0 {
+                held = false
+            } else if enemyBishops && diagonalMeets(k, block | pawn, from) {
+                held = false
             }
-            if let s = level(p, frozen, LevelIn(p, guarded: true)), !netLeaks(p, s, white, 0) { return true }
         }
-        return materStuck(p, white)
-    }
-
-    /// The levels: both kings free (0), then each king frozen on its square (a wall for both sides)
-    /// when every square around it is held or attacked by a pawn (or holds one of its own pieces, wOwn
-    /// or bOwn, where boxed pieces are on the board).
-    private static func levels(_ p: Pieces, _ wOwn: Set, _ bOwn: Set) -> [Set] {
-        let attacked = sideways(north(p.whitePawns) | south(p.blackPawns))
-        let held = p.whitePawns | p.blackPawns | attacked
-        var out: [Set] = [0]
-        if steps(p.whiteKing) & ~(held | wOwn) == 0 { out.append(p.whiteKing) }
-        if steps(p.blackKing) & ~(held | bOwn) == 0 { out.append(p.blackKing) }
-        return out
-    }
-
-    /// May this side's king hold a boxed piece's step square (when frozen)? Not with a castling right
-    /// left (a castling rook may stand beside its king, in Chess960, and castling moves it), and not
-    /// where a castle leaves it beside its rook (g1 with a rook on f1, c1 with one on d1; g8, f8, c8,
-    /// d8): a castle leaves the halfmove clock as it is, so the lock is not asked after one.
-    private static func kingWall(_ p: Pieces, _ white: Bool) -> Bool {
-        let king = white ? p.whiteKing : p.blackKing, rooks = white ? p.whiteRooks : p.blackRooks
-        let g: Set = 1 << (white ? 6 : 62), c: Set = 1 << (white ? 2 : 58)
-        let castled = ((king & g) >> 1) | ((king & c) << 1)
-        return !(white ? p.whiteCastles : p.blackCastles) && rooks & castled == 0
-    }
-
-    /// The still bishops among b: every diagonal neighbour held for good (held: fixed pawns and boxed
-    /// pieces of their colour) or by another still bishop, and out of the enemy king's and bishops'
-    /// reach. Such a bishop never moves and is never taken (a pawn taking it fails the bishop contact
-    /// test). The largest such set.
-    private static func stillBishops(_ b: Set, _ held: Set, _ reach: Set) -> Set {
-        var s = b & ~reach
-        while true {
-            var n: Set = 0
-            for q in squares(s) where diagonal(q) & ~(held | s) == 0 { n |= q }
-            if n == s { return s }
-            s = n
+        if held {
+            guard_ |= pawn
         }
     }
+    return guard_
+}
 
-    /// The inputs of a level beyond the position: the pawns (a family has a pair's pawn moved into
-    /// its gap); v: walls for both sides (the gaps of a family's pairs that stay); start: where the
-    /// kings' reaches, capture squares and bishops' reaches start (a family's); wx, bx, ws, bs: the
-    /// boxed pieces' candidates and their step squares; guarded: the stalemate guard and the check seed
-    /// (plain levels only).
-    private struct LevelIn {
-        var wp: Set, bp: Set
-        var v: Set = 0
-        var start: Start?
-        var wx: Set = 0, bx: Set = 0
-        var ws: Set = 0, bs: Set = 0
-        var guarded: Bool
-
-        init(_ p: Pieces, guarded: Bool = false) {
-            wp = p.whitePawns
-            bp = p.blackPawns
-            self.guarded = guarded
-        }
+// The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
+// squares it can step to: those, or its own square when the rule does not apply (no step at all, a
+// pawn that can take the checking one, a bishop on the board).
+private func checkSeed(_ c: inout Census) -> UInt64 {
+    let white = c.side == WHITE
+    let king = white ? c.wk : c.bk
+    let enemy = white ? c.bk : c.wk
+    let own = white ? c.wp : c.bp
+    let pawns = white ? c.bp : c.wp
+    if (c.wb | c.bb) != 0 {
+        return king
     }
-
-    /// One level: the fixed point of the walls, the pawns that can never move, the kings' reaches, the
-    /// squares where each side may take a pawn, the pawns' cones and the bishops' reaches. Returns the
-    /// sets the mating net reads, or nil when the structure leaks whichever side is asked about.
-    private static func level(_ p: Pieces, _ frozen: Set, _ o: LevelIn) -> Sets? {
-        let wp = o.wp, bp = o.bp, wk = p.whiteKing, bk = p.blackKing, wx = o.wx, bx = o.bx
-        let v = o.v | frozen
-        let frozenWhite = frozen & wk != 0
-        let frozenBlack = !frozenWhite && frozen != 0
-        let nearFrozenBlack = frozenBlack ? zone(bk) : 0
-        let nearFrozenWhite = frozenWhite ? zone(wk) : 0
-        let (wSeed, bSeed) = o.guarded && frozen == 0 ? checkSeed(p) : (wk, bk)
-        let start = o.start ?? Start(
-            wKing: wSeed, bKing: bSeed, wTake: wSeed, bTake: bSeed, wBish: p.whiteBishops, bBish: p.blackBishops)
-        let guards = o.guarded ? all : 0  // nothing is taken yet
-        var s = Sets(wCone: wp, bCone: bp, wFixed: wp, bFixed: bp, wGuard: guards, bGuard: guards, reach: start)
-        while true {
-            let r = s.reach
-            var n = s
-            // Boxed: the pieces no enemy king or bishop reaches. Walls: pawns the other side can never
-            // take (or whose capture stalemates their owner), the frozen king, the gaps, boxed pieces.
-            let boxed = (wx & ~(r.bKing | r.bBish)) | (bx & ~(r.wKing | r.wBish))
-            let wWall = (wp & ~(r.bTake & ~s.wGuard)) | v | boxed
-            let bWall = (bp & ~(r.wTake & ~s.bGuard)) | v | boxed
-            n.wFixed = s.wFixed & wWall & south(bWall | s.wFixed)
-            n.bFixed = s.bFixed & bWall & north(wWall | s.bFixed)
-            n.wCone = fillNorth(s.wCone, ~bWall)
-            n.bCone = fillSouth(s.bCone, ~wWall)
-            // The kings: never onto a fixed pawn, a square it attacks, or next to the frozen king; with
-            // boxed pieces on the board, never onto its own boxed pieces and still bishops either.
-            let bHit = sideways(south(n.bFixed)), wHit = sideways(north(n.wFixed))
-            var wOwn: Set = 0, bOwn: Set = 0
-            if wx | bx != 0 {
-                let w = wx & boxed, b = bx & boxed
-                wOwn = w | stillBishops(p.whiteBishops, n.wFixed | w, r.bKing | r.bBish)
-                bOwn = b | stillBishops(p.blackBishops, n.bFixed | b, r.wKing | r.wBish)
-            }
-            n.reach.wKing = flood(r.wKing, ~(n.wFixed | bHit | nearFrozenBlack | wOwn))
-            n.reach.bKing = flood(r.bKing, ~(n.bFixed | wHit | nearFrozenWhite | bOwn))
-            let open = ~(n.wFixed | n.bFixed)
-            while true {
-                let a = n.reach.wBish | (diagonal(n.reach.wBish) & open)
-                let d = n.reach.bBish | (diagonal(n.reach.bBish) & open)
-                if a == n.reach.wBish && d == n.reach.bBish { break }
-                n.reach.wBish = a
-                n.reach.bBish = d
-            }
-            // A side may take a pawn where its king goes, and on any square a pawn may walk into.
-            var t = r.bTake | n.reach.bKing
-            n.reach.bTake = t | south(fillSouth(t & ~bWall, ~bWall))
-            t = r.wTake | n.reach.wKing
-            n.reach.wTake = t | north(fillNorth(t & ~wWall, ~wWall))
-            if o.guarded {
-                let block = n.wFixed | n.bFixed
-                let wHasB = p.whiteBishops != 0, bHasB = p.blackBishops != 0
-                n.wGuard = wHasB ? 0 : stalemateGuard(
-                    wp & n.reach.bTake & n.wFixed, own: wp, ownFixed: n.wFixed, reach: n.reach.wKing,
-                    shut: n.wFixed | bHit, enemyKing: n.reach.bKing, enemyBishops: bHasB, block: block)
-                n.bGuard = bHasB ? 0 : stalemateGuard(
-                    bp & n.reach.wTake & n.bFixed, own: bp, ownFixed: n.bFixed, reach: n.reach.bKing,
-                    shut: n.bFixed | wHit, enemyKing: n.reach.wKing, enemyBishops: wHasB, block: block)
-            }
-            let changed = n.differs(from: s)
-            s = n
-            if !changed { break }
-        }
-        let r = s.reach
-        if (s.wCone & rank8) | (s.bCone & rank1) != 0 { return nil }  // a pawn can promote
-        let wHits = north(sideways(s.wCone)), bHits = south(sideways(s.bCone))
-        if (wHits & (s.bCone | bx)) | (bHits & wx) != 0 { return nil }  // a pawn can capture
-        if (frozenWhite && r.wKing != wk) || (frozenBlack && r.bKing != bk) { return nil }  // the frozen king can move
-        // a bishop meets a pawn's path
-        if (diagonal(r.wBish) & s.bCone) | (diagonal(r.bBish) & s.wCone) != 0 { return nil }
-        // A piece may step: a step square not held by a fixed pawn, a boxed piece or a still bishop of
-        // its colour, or by its frozen king (where the king may be a wall).
-        if wx | bx != 0 {
-            let w = s.wFixed | (wx & ~(r.bKing | r.bBish)), b = s.bFixed | (bx & ~(r.wKing | r.wBish))
-            let wStill = stillBishops(p.whiteBishops, w, r.bKing | r.bBish)
-            let bStill = stillBishops(p.blackBishops, b, r.wKing | r.wBish)
-            let wKw = frozenWhite && kingWall(p, true) ? wk : 0
-            let bKw = frozenBlack && kingWall(p, false) ? bk : 0
-            if (o.ws & ~(w | wStill | wKw)) | (o.bs & ~(b | bStill | bKw)) != 0 { return nil }
-        }
-        if s.wGuard | s.bGuard != 0 {
-            // A king that takes a guarded pawn ends the game: for the mating net, the kings' reaches
-            // again, now stopping at the enemy's guarded pawns.
-            let bHit = sideways(south(s.bFixed)), wHit = sideways(north(s.wFixed))
-            s.reach.wKing = flood(wSeed, ~(s.wFixed | bHit | nearFrozenBlack | (bp & s.bGuard)))
-            s.reach.bKing = flood(bSeed, ~(s.bFixed | wHit | nearFrozenWhite | (wp & s.wGuard)))
-        }
-        return s
+    let checking = pawnHits(king, white) & pawns
+    if checking == 0 {
+        return king
     }
-
-    /// The mating net: can the other side's pawns and bishops catch the king asked about? occ: squares
-    /// that stand occupied for good besides (the boxed pieces').
-    private static func netLeaks(_ p: Pieces, _ s: Sets, _ white: Bool, _ occ: Set) -> Bool {
-        let r = s.reach
-        let attack: Set, reach: Set, free: Set, spare: Set, twins: Set
-        if white {
-            attack = diagonal(r.bBish) | sideways(south(s.bCone))
-            reach = r.wKing
-            free = ~(s.wCone | occ | zone(r.bKing) | attack)  // never occupied, attacked or next to the mater
-            spare = free & ~r.wBish  // ... nor reached by the king's own bishops
-            twins = p.whiteBishops
-        } else {
-            attack = diagonal(r.wBish) | sideways(north(s.wCone))
-            reach = r.bKing
-            free = ~(s.bCone | occ | zone(r.wKing) | attack)
-            spare = free & ~r.bBish
-            twins = p.blackBishops
-        }
-        // A king next to a spare square, or with free squares beside it both ways, always has a flight.
-        // The second rule counts on at most one of the king's own bishops on the colour of those two
-        // squares (the colour opposite the king's): not on the king squares where it has two or more.
-        let noPair = (count(twins & dark) > 1 ? ~dark : 0) | (count(twins & ~dark) > 1 ? dark : 0)
-        let beside = sideways(spare) | north(spare) | south(spare)
-        let flight = beside | ((north(free) | south(free)) & sideways(free) & ~noPair)
-        return attack & reach & ~flight != 0
+    let steps = kingFrom[king.trailingZeroBitCount] & ~own & ~pawnHits(pawns, !white) & ~kingFrom[enemy.trailingZeroBitCount]
+    if steps == 0 || (pawnHits(checking, !white) & own) != 0 {
+        return king
     }
+    return steps
+}
 
-    /// The check seed: the side to move is in a pawn's check, so its king must step now, to a square it
-    /// can step to (not its own pawn, not a square an enemy pawn attacks, not next to the enemy king);
-    /// its reach starts there. Not when it has no such square (that may be a mate now), when one of its
-    /// pawns can take a checking pawn, or with a bishop on the board. The kings' starting sets.
-    private static func checkSeed(_ p: Pieces) -> (Set, Set) {
-        let wp = p.whitePawns, bp = p.blackPawns, wk = p.whiteKing, bk = p.blackKing, white = p.whiteToMove
-        if p.whiteBishops | p.blackBishops != 0 { return (wk, bk) }
-        let k = white ? wk : bk, own = white ? wp : bp
-        let checkers = white ? sideways(north(k)) & bp : sideways(south(k)) & wp
-        if checkers == 0 { return (wk, bk) }
-        let attacked = white ? sideways(south(bp)) : sideways(north(wp))
-        let to = steps(k) & ~own & ~attacked & ~steps(white ? bk : wk)
-        let takers = sideways(white ? south(checkers) : north(checkers)) & own
-        if to == 0 || takers != 0 { return (wk, bk) }
-        return white ? (to, bk) : (wk, to)
-    }
-
-    /// The stalemate guard: of the owner's fixed pawns `cand` (which the enemy king may take), those
-    /// whose capture always stalemates the owner. The owner must have nothing else that moves (every
-    /// other pawn fixed; no bishop, which the caller sees to). reach: where the owner's king may stand;
-    /// shut: squares it can never step to (own fixed pawns, squares the enemy's fixed pawns attack);
-    /// enemyKing: the enemy king's reach; block: squares a bishop's line never crosses.
-    private static func stalemateGuard(
-        _ cand: Set, own: Set, ownFixed: Set, reach: Set, shut: Set, enemyKing: Set, enemyBishops: Bool, block: Set
-    ) -> Set {
-        if own & ~ownFixed != 0 { return 0 }
-        var guarded: Set = 0
-        for pawn in squares(cand) {
-            let near = steps(pawn)
-            let from = near & enemyKing  // where the enemy king takes from
-            let x = shut | near | pawn  // after the capture, the owner's king may not step there
-            // the owner's king, not defending the pawn: it has a square to step to, or the capture
-            // uncovers a check
-            let free = squares(reach & ~(near | pawn)).contains { king in
-                steps(king) & ~x != 0 || enemyBishops && rayMeets(king, block | pawn, from)
-            }
-            if !free { guarded |= pawn }
-        }
-        return guarded
-    }
-
-    /// Does a diagonal line from the square `king`, stopped by `block`, meet a square of `o`?
-    private static func rayMeets(_ king: Set, _ block: Set, _ o: Set) -> Bool {
-        let sq = squareOf(king)
-        for (df, dr) in diagonals {
-            var f = sq % 8 + df, r = sq / 8 + dr
-            while f >= 0 && f < 8 && r >= 0 && r < 8 {
-                let s: Set = 1 << Set(8 * r + f)
-                if o & s != 0 { return true }
-                if block & s != 0 { break }
-                f += df
-                r += dr
-            }
-        }
+// One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// structure leaks whichever side is asked about, otherwise the sets the net reads.
+private func lockLevel(_ c: inout Census, _ frozen: UInt64, _ out_: inout Reach) -> Bool {
+    let wp = c.wp
+    let bp = c.bp
+    let wk = c.wk
+    let bk = c.bk
+    let whiteFrozen = frozen == wk
+    let blackFrozen = frozen == bk
+    if pawnsBreak(fillNorth(wp, ~((bp & ~wk) | frozen)), fillSouth(bp, ~((wp & ~bk) | frozen))) {
         return false
     }
-
-    /// What the families say: `lock` none of them leaks to the king asked about, `refuted` family A (no
-    /// pair's pawn has moved) does, `none` otherwise.
-    private enum Family { case lock, refuted, none }
-
-    /// The families of the open pairs at one level.
-    private static func families(_ p: Pieces, _ gaps: Set, _ frozen: Set, _ white: Bool) -> Family {
-        // per pair: the gap, the white pawn below it, the black pawn above it
-        let pairs = squares(gaps).map { gap in (gap, south(gap), north(gap)) }
-        if pairs.count > maxPairs { return .none }
-        var sets: [Sets] = []
-        for f in 0..<[1, 3, 9, 27][pairs.count] {
-            // Family f: digit i (base 3) says what pair i's pawns have done: 0 neither, 1 the white one
-            // stepped into the gap, 2 the black one did. Its sets start from those of the family it is
-            // reached from (the same with pair i's pawns in place), minus the gap.
-            var o = LevelIn(p)
-            var start = Start()
-            if f == 0 {
-                start = Start(
-                    wKing: p.whiteKing, bKing: p.blackKing, wTake: p.whiteKing, bTake: p.blackKing,
-                    wBish: p.whiteBishops, bBish: p.blackBishops)
-            }
-            var stay: [(Set, Set)] = []
-            var q = f, three = 1  // three: 3^i
-            for (gap, w, b) in pairs {
-                let d = q % 3
-                if d == 0 {
-                    o.v |= gap  // the gap stays: a wall for both sides' pawns
-                    stay.append((w, b))
-                } else {
-                    if d == 1 { o.wp = (o.wp & ~w) | gap } else { o.bp = (o.bp & ~b) | gap }
-                    let r = sets[f - d * three].reach
-                    start.wKing |= r.wKing & ~gap
-                    start.bKing |= r.bKing & ~gap
-                    start.wTake |= r.wTake
-                    start.bTake |= r.bTake
-                    start.wBish |= r.wBish & ~gap
-                    start.bBish |= r.bBish & ~gap
-                }
-                q /= 3
-                three *= 3
-            }
-            o.start = start
-            guard let s = level(p, frozen, o) else { return f == 0 ? .refuted : .none }
-            // The pairs that stay: both pawns must never move.
-            for (w, b) in stay where (w & ~s.wFixed) | (b & ~s.bFixed) != 0 { return .none }
-            if netLeaks(p, s, white, 0) { return f == 0 ? .refuted : .none }
-            sets.append(s)
+    let nearWhite = whiteFrozen ? zone(wk) : 0
+    let nearBlack = blackFrozen ? zone(bk) : 0
+    let wSeed = frozen == 0 && c.side == WHITE ? checkSeed(&c) : wk
+    let bSeed = frozen == 0 && c.side == BLACK ? checkSeed(&c) : bk
+    var wFixed = wp
+    var bFixed = bp
+    var wKing = wSeed
+    var bKing = bSeed
+    var wTake = wSeed
+    var bTake = bSeed
+    var wWall = ALL
+    var bWall = ALL
+    var wGuard = ALL
+    var bGuard = ALL
+    var changed = true
+    while changed {
+        let wWallBefore = wWall
+        let bWallBefore = bWall
+        wWall = (wp & ~(bTake & ~wGuard)) | frozen
+        bWall = (bp & ~(wTake & ~bGuard)) | frozen
+        let wf = wFixed & wWall & south(bWall | wFixed)
+        let bf = bFixed & bWall & north(wWall | bFixed)
+        if wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed {
+            break
         }
-        return .lock
+        let bHits = sideways(south(bf))
+        let wHits = sideways(north(wf))
+        var w = wKing
+        var b = bKing
+        let wOpen = ~(wf | bHits | nearBlack)
+        let bOpen = ~(bf | wHits | nearWhite)
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        let wEast = wOpen & ~FILE_A
+        let wWest = wOpen & ~FILE_H
+        let bEast = bOpen & ~FILE_A
+        let bWest = bOpen & ~FILE_H
+        var wSeen: UInt64 = 0
+        var bSeen: UInt64 = 0
+        while ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+            var v = w | (w << 8) | (w >> 8)
+            var u = b | (b << 8) | (b >> 8)
+            wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+            v = wSeen | (wSeen << 8) | (wSeen >> 8)
+            u = bSeen | (bSeen << 8) | (bSeen >> 8)
+            w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+        }
+        if (whiteFrozen && w != wk) || (blackFrozen && b != bk) {
+            return false   // the frozen king can move
+        }
+        let bt = takesSouth(bTake | b, bWall)
+        let wt = takesNorth(wTake | w, wWall)
+        let block = wf | bf
+        let wTaken = wp & bt & wf
+        let bTaken = bp & wt & bf
+        var wg: UInt64 = 0
+        var bg: UInt64 = 0
+        if c.wb == 0 && wTaken != 0 && wp == wf {
+            wg = stalemateGuard(wTaken, w, wf | bHits, b, c.bb != 0, block)
+        }
+        if c.bb == 0 && bTaken != 0 && bp == bf {
+            bg = stalemateGuard(bTaken, b, bf | wHits, w, c.wb != 0, block)
+        }
+        changed = wg != wGuard || bg != bGuard || wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake
+        wFixed = wf
+        bFixed = bf
+        wKing = w
+        bKing = b
+        wTake = wt
+        bTake = bt
+        wGuard = wg
+        bGuard = bg
     }
-
-    /// With knights, rooks or queens on the board: every one of them must be boxed in by its own pawns
-    /// and pieces (bishops and the king among them: the level checks that they never move); then the
-    /// levels, with the boxed pieces as walls and no flight onto their squares.
-    private static func boxedLock(_ p: Pieces, _ white: Bool, _ wx: Set, _ bx: Set) -> Bool {
-        let wOwn = p.whitePawns | wx | p.whiteBishops | (kingWall(p, true) ? p.whiteKing : 0)
-        let bOwn = p.blackPawns | bx | p.blackBishops | (kingWall(p, false) ? p.blackKing : 0)
-        var o = LevelIn(p)
-        o.wx = wx
-        o.bx = bx
-        o.ws = boxSteps(p.whiteKnights, p.whiteRooks | p.whiteQueens, p.whiteQueens)
-        o.bs = boxSteps(p.blackKnights, p.blackRooks | p.blackQueens, p.blackQueens)
-        if (o.ws & ~wOwn) | (o.bs & ~bOwn) != 0 || p.enPassant { return false }
-        for frozen in levels(p, wx | p.whiteBishops, bx | p.blackBishops) {
-            if let s = level(p, frozen, o), !netLeaks(p, s, white, wx | bx) { return true }
+    if (wGuard | bGuard) != 0 {   // a king that takes a guarded pawn ends the game: its reach stops there
+        let wOpen = ~(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard))
+        let bOpen = ~(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard))
+        wKing = wSeed
+        bKing = bSeed
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        let wEast = wOpen & ~FILE_A
+        let wWest = wOpen & ~FILE_H
+        let bEast = bOpen & ~FILE_A
+        let bWest = bOpen & ~FILE_H
+        var wSeen: UInt64 = 0
+        var bSeen: UInt64 = 0
+        while ((wKing ^ wSeen) | (bKing ^ bSeen)) != 0 {
+            var v = wKing | (wKing << 8) | (wKing >> 8)
+            var u = bKing | (bKing << 8) | (bKing >> 8)
+            wSeen = wKing | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            bSeen = bKing | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+            v = wSeen | (wSeen << 8) | (wSeen >> 8)
+            u = bSeen | (bSeen << 8) | (bSeen >> 8)
+            wKing = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            bKing = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
         }
+    }
+    let wCone = fillNorth(wp, ~bWall)
+    let bCone = fillSouth(bp, ~wWall)
+    var wBish = c.wb
+    var bBish = c.bb
+    if pawnsBreak(wCone, bCone) {
         return false
     }
-
-    /// The step squares of one side's knights, rooks (and queens: o) and queens.
-    private static func boxSteps(_ knights: Set, _ o: Set, _ queens: Set) -> Set {
-        sideways(o) | north(o) | south(o) | diagonal(queens) | knight(knights)
+    if (wBish | bBish) != 0 {
+        let open = ~(wFixed | bFixed)
+        // and both sides' bishops
+        let openEast = open & ~FILE_A
+        let openWest = open & ~FILE_H
+        var wbSeen: UInt64 = 0
+        var bbSeen: UInt64 = 0
+        while ((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0 {
+            var v = (wBish << 8) | (wBish >> 8)
+            var u = (bBish << 8) | (bBish >> 8)
+            wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest)
+            bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest)
+            v = (wbSeen << 8) | (wbSeen >> 8)
+            u = (bbSeen << 8) | (bbSeen >> 8)
+            wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+            bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+        }
+        if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
+            return false   // a bishop meets a pawn's path
+        }
     }
+    out_.wCone = wCone
+    out_.bCone = bCone
+    out_.wKing = wKing
+    out_.bKing = bKing
+    out_.wBish = wBish
+    out_.bBish = bBish
+    out_.boxed = 0
+    return true
+}
 
-    /// The stuck mater: the flagged side is to move and, whatever it plays, the mater has no legal move
-    /// left (kings and pawns only): the game ends at the mater's turn.
-    private static func materStuck(_ p: Pieces, _ white: Bool) -> Bool {
-        if p.whiteToMove != white || p.enPassant || p.hasPieces { return false }
-        let fp = white ? p.whitePawns : p.blackPawns, mp = white ? p.blackPawns : p.whitePawns
-        let fk = white ? p.whiteKing : p.blackKing, mk = white ? p.blackKing : p.whiteKing
-        let occ = fp | mp | fk | mk
-        func fwd(_ s: Set) -> Set { white ? north(s) : south(s) }  // the flagged side's ahead
-        func back(_ s: Set) -> Set { white ? south(s) : north(s) }  // ... and behind
-        // A mater's pawn with an empty square ahead is never stuck; then only a stalemate now is left to
-        // find, which a flagged pawn's push rules out.
-        if back(mp) & ~occ != 0 && fwd(fp) & ~occ != 0 { return false }
-        let fAttack = sideways(fwd(fp)), mAttack = sideways(back(mp))
-        if fAttack & (mp | mk) != 0 { return false }  // 1. the flagged side has no capture
-        let single = fwd(fp) & ~occ
-        let double = fwd(single & (white ? rank3 : rank6)) & ~occ
-        let pushes = single | double
-        let near = steps(mk)
-        let kingTo = steps(fk) & ~fp & ~mAttack & ~near  // the flagged king's steps now
-        let inCheck = fk & mAttack != 0
-        if inCheck && kingTo == 0 { return false }  // mated now
-        let stays = pushes != 0 && !inCheck  // a pawn may move instead of the king
-        if kingTo == 0 && !stays { return true }  // no move, no check: stalemate now
-        // The squares next to every square the flagged king may stand on after its move.
-        var cover = stays ? steps(fk) : all
-        for k in squares(kingTo) { cover &= steps(k) }
-        // 2. the mater's pawns are blocked by men that stay, and attack no flagged pawn
-        let blockers = fp | mp | mk | (kingTo != 0 ? 0 : fk)
-        if (back(mp) & ~blockers) | (mAttack & fp) != 0 { return false }
-        // 3. every square next to the mater's king: its own pawn, attacked by a flagged pawn that cannot
-        //    move now, or next to the flagged king wherever it goes
-        let still = fp & back(fwd(fp) & occ)
-        if near & ~(mp | sideways(fwd(still)) | cover) != 0 { return false }
-        // 4. no push lands where a mater's pawn attacks or next to its king, nor lets it take en passant
-        return (pushes & (mAttack | near)) | (double & sideways(mp)) == 0
+// Open pawn pairs. A white pawn and a black pawn on one file with one empty square, the gap, between
+// them: the reachable positions fall into three families by what the pair has done: A, neither has
+// moved (both held, the gap a wall for the pawns); B, the white pawn stands in the gap; C, the black
+// one does. With k pairs there are 3^k families, each started from the ones a step before it.
+private let MAX_PAIRS = 3
+
+// A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
+// squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
+private struct Family {
+    public var wp: UInt64 = 0
+    public var bp: UInt64 = 0
+    public var wall: UInt64 = 0
+    public var wKing: UInt64 = 0
+    public var bKing: UInt64 = 0
+    public var wTake: UInt64 = 0
+    public var bTake: UInt64 = 0
+    public var wBish: UInt64 = 0
+    public var bBish: UInt64 = 0
+    public var wCone: UInt64 = 0
+    public var bCone: UInt64 = 0
+    public var wFixed: UInt64 = 0
+    public var bFixed: UInt64 = 0
+}
+
+// lockLevel on a family, in place.
+private func familyLevel(_ c: inout Census, _ g: inout Family, _ frozen: UInt64) -> Bool {
+    let wp = g.wp
+    let bp = g.bp
+    let wk = c.wk
+    let bk = c.bk
+    let wall = g.wall | frozen
+    let whiteFrozen = frozen == wk
+    let blackFrozen = frozen == bk
+    let nearWhite = whiteFrozen ? zone(wk) : 0
+    let nearBlack = blackFrozen ? zone(bk) : 0
+    if pawnsBreak(fillNorth(wp, ~((bp & ~g.wTake) | wall)), fillSouth(bp, ~((wp & ~g.bTake) | wall))) {
+        return false
     }
+    var wFixed = wp
+    var bFixed = bp
+    var wKing = g.wKing
+    var bKing = g.bKing
+    var wTake = g.wTake
+    var bTake = g.bTake
+    var wWall = ALL
+    var bWall = ALL
+    var changed = true
+    while changed {
+        let wWallBefore = wWall
+        let bWallBefore = bWall
+        wWall = (wp & ~bTake) | wall
+        bWall = (bp & ~wTake) | wall
+        let wf = wFixed & wWall & south(bWall | wFixed)
+        let bf = bFixed & bWall & north(wWall | bFixed)
+        if wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed {
+            break
+        }
+        var w = wKing
+        var b = bKing
+        let wOpen = ~(wf | sideways(south(bf)) | nearBlack)
+        let bOpen = ~(bf | sideways(north(wf)) | nearWhite)
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        let wEast = wOpen & ~FILE_A
+        let wWest = wOpen & ~FILE_H
+        let bEast = bOpen & ~FILE_A
+        let bWest = bOpen & ~FILE_H
+        var wSeen: UInt64 = 0
+        var bSeen: UInt64 = 0
+        while ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+            var v = w | (w << 8) | (w >> 8)
+            var u = b | (b << 8) | (b >> 8)
+            wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+            v = wSeen | (wSeen << 8) | (wSeen >> 8)
+            u = bSeen | (bSeen << 8) | (bSeen >> 8)
+            w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+        }
+        if (whiteFrozen && w != wk) || (blackFrozen && b != bk) {
+            return false
+        }
+        let bt = takesSouth(bTake | b, bWall)
+        let wt = takesNorth(wTake | w, wWall)
+        changed = wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake
+        wFixed = wf
+        bFixed = bf
+        wKing = w
+        bKing = b
+        wTake = wt
+        bTake = bt
+    }
+    let wCone = fillNorth(wp, ~bWall)
+    let bCone = fillSouth(bp, ~wWall)
+    var wBish = g.wBish
+    var bBish = g.bBish
+    if pawnsBreak(wCone, bCone) {
+        return false
+    }
+    if (wBish | bBish) != 0 {
+        let open = ~(wFixed | bFixed)
+        // and both sides' bishops
+        let openEast = open & ~FILE_A
+        let openWest = open & ~FILE_H
+        var wbSeen: UInt64 = 0
+        var bbSeen: UInt64 = 0
+        while ((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0 {
+            var v = (wBish << 8) | (wBish >> 8)
+            var u = (bBish << 8) | (bBish >> 8)
+            wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest)
+            bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest)
+            v = (wbSeen << 8) | (wbSeen >> 8)
+            u = (bbSeen << 8) | (bbSeen >> 8)
+            wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+            bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+        }
+        if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
+            return false
+        }
+    }
+    g.wKing = wKing
+    g.bKing = bKing
+    g.wTake = wTake
+    g.bTake = bTake
+    g.wBish = wBish
+    g.bBish = bBish
+    g.wCone = wCone
+    g.bCone = bCone
+    g.wFixed = wFixed
+    g.bFixed = bFixed
+    return true
+}
 
-    /// The forced step: the side to move is in a pawn's check, with kings and pawns only, and its one
-    /// legal move is a step of its king. The position after it, or nil.
-    private static func forcedStep(_ p: Pieces) -> Pieces? {
-        if p.enPassant || p.hasPieces { return nil }
-        let white = p.whiteToMove
-        let k = white ? p.whiteKing : p.blackKing, ek = white ? p.blackKing : p.whiteKing
-        let own = white ? p.whitePawns : p.blackPawns, enemy = white ? p.blackPawns : p.whitePawns
-        let checkers = sideways(white ? north(k) : south(k)) & enemy
-        if checkers == 0 { return nil }
-        let attacked = sideways(white ? south(enemy) : north(enemy))
-        let to = steps(k) & ~own & ~attacked & ~steps(ek)
-        if count(to) != 1 { return nil }
-        // a pawn may take instead
-        if sideways(white ? south(checkers) : north(checkers)) & own != 0 { return nil }
-        var q = p
-        q.whiteToMove = !white
-        if white {
-            q.whiteKing = to
-            q.blackPawns &= ~to
+// A family's level and nets: of the sides in ask, those it does not leak to. held: the pawns of the pairs
+// that have not moved; they must be fixed.
+private func familyProves(_ c: inout Census, _ g: inout Family, _ frozen: UInt64, _ held: UInt64, _ ask: Int) -> Int {
+    if !familyLevel(&c, &g, frozen) {
+        return 0
+    }
+    if (held & ~(g.wFixed | g.bFixed)) != 0 {
+        return 0
+    }
+    var s = Reach()
+    s.wCone = g.wCone
+    s.bCone = g.bCone
+    s.wKing = g.wKing
+    s.bKing = g.bKing
+    s.wBish = g.wBish
+    s.bBish = g.bBish
+    s.boxed = 0
+    return ask & ~netLeaksTo(&c, &s, ask)
+}
+
+// The other families, after A: of the sides in ask, those that none leaks to. first: family A at its end.
+private let POWER_OF_3: [UInt8] = [
+    1, 3, 9, 27
+]
+private func familiesProve(_ c: inout Census, _ first: inout Family, _ gaps0: UInt64, _ k: Int, _ frozen: UInt64, _ ask0: Int) -> Int {
+    var gaps = gaps0
+    var ask = ask0
+    // of each family at its end: the kings' reaches, the takeable squares, the bishops' reaches
+    let sets = allocate(162, UInt64(0))
+    defer { sets.deallocate() }
+    let gap = allocate(3, UInt64(0))
+    defer { gap.deallocate() }
+    for i in 0..<k {
+        gap[i] = bit(gaps.trailingZeroBitCount)
+        gaps &= gaps &- 1
+    }
+    sets[0] = first.wKing
+    sets[1] = first.bKing
+    sets[2] = first.wTake
+    sets[3] = first.bTake
+    sets[4] = first.wBish
+    sets[5] = first.bBish
+    for f in 1..<Int(POWER_OF_3[k]) {
+        if ask == 0 {
+            return 0
+        }
+        var g = Family()
+        g.wp = c.wp
+        g.bp = c.bp
+        g.wall = 0
+        g.wKing = 0
+        g.bKing = 0
+        g.wTake = 0
+        g.bTake = 0
+        g.wBish = 0
+        g.bBish = 0
+        var held: UInt64 = 0
+        var rest = f
+        for i in 0..<k {
+            let state = rest % 3
+            let pawn = state == 1 ? south(gap[i]) : north(gap[i])
+            rest /= 3
+            if state == 0 {
+                g.wall |= gap[i]
+                held |= south(gap[i]) | north(gap[i])
+                continue
+            }
+            if state == 1 {
+                g.wp = (g.wp & ~pawn) | gap[i]
+            } else {
+                g.bp = (g.bp & ~pawn) | gap[i]
+            }
+            let from = 6 * (f - state * Int(POWER_OF_3[i]))
+            g.wKing |= sets[from] & ~gap[i]
+            g.bKing |= sets[from + 1] & ~gap[i]
+            g.wTake |= sets[from + 2]
+            g.bTake |= sets[from + 3]
+            g.wBish |= sets[from + 4] & ~gap[i]
+            g.bBish |= sets[from + 5] & ~gap[i]
+        }
+        ask = familyProves(&c, &g, frozen, held, ask)
+        sets[6 * f] = g.wKing
+        sets[6 * f + 1] = g.bKing
+        sets[6 * f + 2] = g.wTake
+        sets[6 * f + 3] = g.bTake
+        sets[6 * f + 4] = g.wBish
+        sets[6 * f + 5] = g.bBish
+    }
+    return ask
+}
+
+// A level with open pairs: the families first, then the level itself for the sides family A did not leak
+// to (it has fewer walls than A, so it leaks wherever A does). Of the sides in ask, those proven.
+private func pairsLevel(_ c: inout Census, _ gaps: UInt64, _ k: Int, _ frozen: UInt64, _ ask: Int) -> Int {
+    var rest = ask
+    var proven = 0
+    var s = Reach()
+    if k <= MAX_PAIRS {
+        var g = Family()
+        g.wp = c.wp
+        g.bp = c.bp
+        g.wall = gaps
+        g.wKing = c.wk
+        g.bKing = c.bk
+        g.wTake = c.wk
+        g.bTake = c.bk
+        g.wBish = c.wb
+        g.bBish = c.bb
+        if !familyLevel(&c, &g, frozen) {
+            return 0
+        }
+        s.wCone = g.wCone
+        s.bCone = g.bCone
+        s.wKing = g.wKing
+        s.bKing = g.bKing
+        s.wBish = g.wBish
+        s.bBish = g.bBish
+        s.boxed = 0
+        if ((south(gaps) | north(gaps)) & ~(g.wFixed | g.bFixed)) == 0 {
+            rest = ask & ~netLeaksTo(&c, &s, ask)
+            if rest != 0 {
+                proven = familiesProve(&c, &g, gaps, k, frozen, rest)
+            }
+        }
+        rest &= ~proven
+    }
+    if rest != 0 && lockLevel(&c, frozen, &s) {
+        proven |= rest & ~netLeaksTo(&c, &s, rest)
+    }
+    return proven
+}
+
+// Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
+// another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
+// it only stands in the way.
+private struct Boxes {
+    public var wx: UInt64 = 0
+    public var bx: UInt64 = 0
+    public var wSteps: UInt64 = 0
+    public var bSteps: UInt64 = 0
+    public var wkHolds = false
+    public var bkHolds = false
+}
+
+// The squares these knights, rooks and queens step to, or 0 when one of them is not their own side's.
+private func boxedSteps(_ knights0: UInt64, _ rooks: UInt64, _ queens: UInt64, _ own: UInt64) -> UInt64 {
+    var knights = knights0
+    let straight = rooks | queens
+    var steps = sideways(straight) | north(straight) | south(straight) | diagonal(queens)
+    if (steps & ~own) != 0 {
+        return 0
+    }
+    while knights != 0 {
+        steps |= knightFrom[knights.trailingZeroBitCount]
+        knights &= knights &- 1
+    }
+    return (steps & ~own) != 0 ? 0 : steps
+}
+
+// Of the bishops b, those that can never move and never be taken: every diagonal neighbour held for good,
+// and out of the enemy king's and bishops' reach.
+private func stillBishops(_ b: UInt64, _ held: UInt64, _ enemyReach: UInt64) -> UInt64 {
+    var still = b & ~enemyReach
+    var last: UInt64 = 0
+    while still != last {
+        var m = still
+        last = still
+        while m != 0 {
+            let one = bit(m.trailingZeroBitCount)
+            m &= m &- 1
+            if (diagonal(one) & ~(held | last)) != 0 {
+                still &= ~one
+            }
+        }
+    }
+    return still
+}
+
+// One level with boxed men: the bishops are in the cycle, as they decide which men stay boxed.
+private func boxedLevel(_ c: inout Census, _ x: inout Boxes, _ frozen: UInt64, _ out_: inout Reach) -> Bool {
+    let wp = c.wp
+    let bp = c.bp
+    let wk = c.wk
+    let bk = c.bk
+    let wx = x.wx
+    let bx = x.bx
+    let whiteFrozen = frozen == wk
+    let blackFrozen = frozen == bk
+    let nearWhite = whiteFrozen ? zone(wk) : 0
+    let nearBlack = blackFrozen ? zone(bk) : 0
+    var wCone = wp
+    var bCone = bp
+    var wFixed = wp
+    var bFixed = bp
+    var wKing = wk
+    var bKing = bk
+    var wBish = c.wb
+    var bBish = c.bb
+    var wTake = wk
+    var bTake = bk
+    var changed = true
+    while changed {
+        let wBoxed = wx & ~(bKing | bBish)
+        let bBoxed = bx & ~(wKing | wBish)
+        let walls = frozen | wBoxed | bBoxed
+        let wWall = (wp & ~bTake) | walls
+        let bWall = (bp & ~wTake) | walls
+        let wf = wFixed & wWall & south(bWall | wFixed)
+        let bf = bFixed & bWall & north(wWall | bFixed)
+        let wc = fillNorth(wCone, ~bWall)
+        let bc = fillSouth(bCone, ~wWall)
+        let wStill = stillBishops(c.wb, wf | wBoxed, bKing | bBish)
+        let bStill = stillBishops(c.bb, bf | bBoxed, wKing | wBish)
+        var w = wKing
+        var b = bKing
+        var wb = wBish
+        var bb = bBish
+        let open = ~(wf | bf)
+        let wOpen = ~(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill)
+        let bOpen = ~(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill)
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        let wEast = wOpen & ~FILE_A
+        let wWest = wOpen & ~FILE_H
+        let bEast = bOpen & ~FILE_A
+        let bWest = bOpen & ~FILE_H
+        var wSeen: UInt64 = 0
+        var bSeen: UInt64 = 0
+        while ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+            var v = w | (w << 8) | (w >> 8)
+            var u = b | (b << 8) | (b >> 8)
+            wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+            v = wSeen | (wSeen << 8) | (wSeen >> 8)
+            u = bSeen | (bSeen << 8) | (bSeen >> 8)
+            w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+            b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+        }
+        // and both sides' bishops
+        let openEast = open & ~FILE_A
+        let openWest = open & ~FILE_H
+        var wbSeen: UInt64 = 0
+        var bbSeen: UInt64 = 0
+        while ((wb ^ wbSeen) | (bb ^ bbSeen)) != 0 {
+            var v = (wb << 8) | (wb >> 8)
+            var u = (bb << 8) | (bb >> 8)
+            wbSeen = wb | ((v << 1) & openEast) | ((v >> 1) & openWest)
+            bbSeen = bb | ((u << 1) & openEast) | ((u >> 1) & openWest)
+            v = (wbSeen << 8) | (wbSeen >> 8)
+            u = (bbSeen << 8) | (bbSeen >> 8)
+            wb = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+            bb = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+        }
+        let bt = takesSouth(bTake | b, bWall)
+        let wt = takesNorth(wTake | w, wWall)
+        changed = wc != wCone || bc != bCone || wf != wFixed || bf != bFixed || w != wKing || b != bKing || wb != wBish || bb != bBish || bt != bTake || wt != wTake
+        wCone = wc
+        bCone = bc
+        wFixed = wf
+        bFixed = bf
+        wKing = w
+        bKing = b
+        wBish = wb
+        bBish = bb
+        wTake = wt
+        bTake = bt
+    }
+    let wLast = wx & ~(bKing | bBish)
+    let bLast = bx & ~(wKing | wBish)
+    if pawnsBreak(wCone, bCone) {
+        return false
+    }
+    if ((north(sideways(wCone)) & bx) | (south(sideways(bCone)) & wx)) != 0 {
+        return false   // a pawn can take one
+    }
+    if (whiteFrozen && wKing != wk) || (blackFrozen && bKing != bk) {
+        return false
+    }
+    if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
+        return false
+    }
+    // does every step square stay held?
+    let wHeld = wFixed | wLast | stillBishops(c.wb, wFixed | wLast, bKing | bBish) | (whiteFrozen && x.wkHolds ? wk : 0)
+    let bHeld = bFixed | bLast | stillBishops(c.bb, bFixed | bLast, wKing | wBish) | (blackFrozen && x.bkHolds ? bk : 0)
+    if ((x.wSteps & ~wHeld) | (x.bSteps & ~bHeld)) != 0 {
+        return false
+    }
+    out_.wCone = wCone
+    out_.bCone = bCone
+    out_.wKing = wKing
+    out_.bKing = bKing
+    out_.wBish = wBish
+    out_.bBish = bBish
+    out_.boxed = wx | bx
+    return true
+}
+
+// A quick look first: a rook or queen with a free square beside it. In a game that settles it nearly always.
+private func rookOrQueenFree(_ b: UnsafeMutablePointer<UInt64>) -> Bool {
+    let w = b[WHITE | ROOK] | b[WHITE | QUEEN]
+    let v = b[BLACK | ROOK] | b[BLACK | QUEEN]
+    return ((sideways(w) & ~b[WHITE]) | (sideways(v) & ~b[BLACK])) != 0
+}
+
+// The lock detector with knights, rooks or queens on the board: of the sides in ask, those it proves.
+private func boxedTest(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ castling: Int, _ ask: Int) -> Int {
+    let wk = b[WHITE | KING]
+    let bk = b[BLACK | KING]
+    let none: UInt64 = 0
+    var x = Boxes()
+    x.wx = b[WHITE | KNIGHT] | b[WHITE | ROOK] | b[WHITE | QUEEN]
+    x.bx = b[BLACK | KNIGHT] | b[BLACK | ROOK] | b[BLACK | QUEEN]
+    // A frozen king may hold a step only without a castling right left, and not where a castling leaves
+    // it beside its rook (the tests are not asked after a castling).
+    x.wkHolds = (castling & 3) == 0 && (b[WHITE | ROOK] & (((wk & bit(6)) >> 1) | ((wk & bit(2)) << 1))) == 0
+    x.bkHolds = (castling & 12) == 0 && (b[BLACK | ROOK] & (((bk & bit(62)) >> 1) | ((bk & bit(58)) << 1))) == 0
+    x.wSteps = boxedSteps(b[WHITE | KNIGHT], b[WHITE | ROOK], b[WHITE | QUEEN], b[WHITE] & ~(x.wkHolds ? none : wk))
+    if x.wx != 0 && x.wSteps == 0 {
+        return 0
+    }
+    x.bSteps = boxedSteps(b[BLACK | KNIGHT], b[BLACK | ROOK], b[BLACK | QUEEN], b[BLACK] & ~(x.bkHolds ? none : bk))
+    if x.bx != 0 && x.bSteps == 0 {
+        return 0
+    }
+    var c = Census()
+    takeCensus(b, side, &c)
+    let held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
+    var open = ask
+    var s = Reach()
+    for i in 0..<3 {
+        if open == 0 {
+            break
+        }
+        let frozen = i == 0 ? 0 : i == 1 ? wk : bk
+        let own = i == 1 ? x.wx | c.wb : x.bx | c.bb
+        if frozen != 0 && (kingFrom[frozen.trailingZeroBitCount] & ~(held | own)) != 0 {
+            continue
+        }
+        if boxedLevel(&c, &x, frozen, &s) {
+            open = netLeaksTo(&c, &s, open)
+        }
+    }
+    return ask & ~open
+}
+
+// The stuck mater: with the side asked about to move, whatever it plays, the mater (kings and pawns only) has
+// no legal move at its next turn. Then the game ends there, and not with the mate of the side asked about.
+private func materStuck(_ b: UnsafeMutablePointer<UInt64>, _ flagged: Int) -> Bool {
+    let mater = flagged ^ WHITE
+    let white = flagged == WHITE
+    let pawns = b[flagged | PAWN]
+    let king = b[flagged | KING]
+    let enemyPawns = b[mater | PAWN]
+    let enemyKing = b[mater | KING]
+    let occ = pawns | king | enemyPawns | enemyKing
+    let up = ahead(pawns, white)
+    let enemyUp = ahead(enemyPawns, !white)
+    if (enemyUp & ~occ) != 0 && (up & ~occ) != 0 {
+        return false
+    }
+    let hits = pawnHits(pawns, white)
+    let enemyHits = pawnHits(enemyPawns, !white)
+    if (hits & (enemyPawns | enemyKing)) != 0 {
+        return false   // a capture is left
+    }
+    let one = up & ~occ
+    let two = ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ
+    let pushes = one | two
+    let near = kingFrom[enemyKing.trailingZeroBitCount]
+    let steps = kingFrom[king.trailingZeroBitCount] & ~pawns & ~enemyHits & ~near
+    let check = (king & enemyHits) != 0
+    if check && steps == 0 {
+        return false   // mated now
+    }
+    let stays = pushes != 0 && !check   // a pawn moves instead: the king stays
+    if steps == 0 && !stays {
+        return true   // stalemate now
+    }
+    var covered = stays ? kingFrom[king.trailingZeroBitCount] : ALL   // next to the king wherever it goes
+    var m = steps
+    while m != 0 {
+        covered &= kingFrom[m.trailingZeroBitCount]
+        m &= m &- 1
+    }
+    if (enemyUp & ~(pawns | enemyPawns | enemyKing | (steps == 0 ? king : 0))) != 0 {
+        return false   // a pawn may be freed
+    }
+    if (enemyHits & pawns) != 0 {
+        return false   // or take one
+    }
+    let blocked = pawns & ahead(up & occ, !white)   // these pawns keep their attacks
+    if (near & ~(enemyPawns | pawnHits(blocked, white) | covered)) != 0 {
+        return false
+    }
+    if (pushes & (enemyHits | near)) != 0 {
+        return false   // a push opens a capture
+    }
+    return (two & sideways(enemyPawns)) == 0   // no en passant
+}
+
+// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
+// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+private func forcedStep(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ after: UnsafeMutablePointer<UInt64>) -> Bool {
+    let them = side ^ WHITE
+    let white = side == WHITE
+    let king = b[side | KING]
+    let own = b[side | PAWN]
+    let enemies = b[them | PAWN]
+    let checking = pawnHits(king, white) & enemies
+    if checking == 0 {
+        return false
+    }
+    let step = kingFrom[king.trailingZeroBitCount] & ~own & ~pawnHits(enemies, !white) & ~kingFrom[b[them | KING].trailingZeroBitCount]
+    if step == 0 || several(step) || (pawnHits(checking, !white) & own) != 0 {
+        return false
+    }
+    for i in 0..<16 {
+        after[i] = b[i]
+    }
+    after[side | KING] = step
+    after[side] = (b[side] & ~king) | step
+    after[them | PAWN] = enemies & ~step
+    after[them] = b[them] & ~step
+    return true
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+private func simpleTest(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ ask: Int) -> Int {
+    var c = Census()
+    takeCensus(b, side, &c)
+    let held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
+    let gaps = north(c.wp) & south(c.bp) & ~(c.wp | c.bp)
+    let pairs = gaps == 0 ? 0 : gaps.nonzeroBitCount
+    var open = ask
+    var s = Reach()
+    for i in 0..<3 {
+        if open == 0 {
+            break
+        }
+        let frozen = i == 0 ? 0 : i == 1 ? c.wk : c.bk
+        if frozen != 0 && (kingFrom[frozen.trailingZeroBitCount] & ~held) != 0 {
+            continue
+        }
+        if pairs > 0 {
+            open &= ~pairsLevel(&c, gaps, pairs, frozen, open)
         } else {
-            q.blackKing = to
-            q.whitePawns &= ~to
-        }
-        return q
-    }
-
-    // MARK: The stalemated flagged side
-    // Men as an array of 12 sets: White's pawns, knights, bishops, rooks, queens and king, then Black's.
-
-    private static let diagonals = [(1, 1), (-1, 1), (1, -1), (-1, -1)]
-    private static let lines = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-
-    /// A move: from, to, kind, kind after it, a pawn taken en passant, the square a double step passes.
-    private struct Move {
-        var from: Set, to: Set
-        var kind: Int, now: Int
-        var victim: Set = 0, passed: Set = 0
-    }
-
-    /// The squares from the square s in the direction (df, dr), up to the first man (included).
-    private static func ray(_ s: Set, _ df: Int, _ dr: Int, _ occ: Set) -> Set {
-        let sq = squareOf(s)
-        var f = sq % 8 + df, r = sq / 8 + dr, out: Set = 0
-        while f >= 0 && f < 8 && r >= 0 && r < 8 {
-            let t: Set = 1 << Set(8 * r + f)
-            out |= t
-            if occ & t != 0 { break }
-            f += df
-            r += dr
-        }
-        return out
-    }
-
-    /// The squares from each square of s in each of the directions, up to the first man (included).
-    private static func rays(_ s: Set, _ directions: [(Int, Int)], _ occ: Set) -> Set {
-        var a: Set = 0
-        for b in squares(s) {
-            for (df, dr) in directions { a |= ray(b, df, dr, occ) }
-        }
-        return a
-    }
-
-    /// Every man of side (0 White, 1 Black).
-    private static func men(_ m: [Set], _ side: Int) -> Set { m[6 * side..<6 * side + 6].reduce(0, |) }
-
-    /// Every square the men of side attack, the board occupied as occ.
-    private static func attacks(_ m: [Set], _ side: Int, _ occ: Set) -> Set {
-        let b = 6 * side
-        let near = sideways(side == 0 ? north(m[b]) : south(m[b])) | knight(m[b + 1]) | steps(m[b + 5])
-        return near | rays(m[b + 2] | m[b + 4], diagonals, occ) | rays(m[b + 3] | m[b + 4], lines, occ)
-    }
-
-    /// The legal moves of side, to move, which has a king, pawns and bishops only, the kinds 0 to 5
-    /// (pawn, knight, bishop, rook, queen, king); a promotion is four moves. ep: the square behind the
-    /// other side's double step (0: none).
-    private static func legalMoves(_ m: [Set], _ side: Int, _ ep: Set) -> [Move] {
-        let b = 6 * side, o = 6 * (1 - side)
-        let own = men(m, side), occ = men(m, 0) | men(m, 1), k = m[b + 5]
-        let them = men(m, 1 - side) & ~m[o + 5]
-        let fwd = side == 0 ? north : south
-        let kingTo = steps(k) & ~own & ~attacks(m, 1 - side, occ & ~k)
-        var moves = squares(kingTo).map { Move(from: k, to: $0, kind: 5, now: 5) }
-        // checks on the king, and the men pinned to it (each may move along its line only)
-        var checkers = (sideways(fwd(k)) & m[o]) | (knight(k) & m[o + 1]), block = all
-        var pins: [Set: Set] = [:]
-        for (directions, sliders) in [(diagonals, m[o + 2] | m[o + 4]), (lines, m[o + 3] | m[o + 4])] {
-            for (df, dr) in directions {
-                let r = ray(k, df, dr, occ), first = r & occ
-                if first & sliders != 0 {
-                    checkers |= first
-                    block = r
-                } else if first & own != 0 {
-                    let beyond = ray(first, df, dr, occ)
-                    if beyond & occ & sliders != 0 { pins[first] = r | beyond }
-                }
+            if lockLevel(&c, frozen, &s) {
+                open = netLeaksTo(&c, &s, open)
             }
         }
-        if count(checkers) >= 2 { return moves }
-        let evade = checkers == 0 ? all : block != all ? block : checkers
-        for s in squares(m[b + 2]) {
-            let to = rays(s, diagonals, occ) & ~own & ~m[o + 5] & evade & (pins[s] ?? all)
-            moves += squares(to).map { Move(from: s, to: $0, kind: 2, now: 2) }
+    }
+    if (open & askBit(side)) != 0 && (c.wb | c.bb) == 0 && materStuck(b, side) {
+        open &= ~askBit(side)
+    }
+    return ask & ~open
+}
+
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+private func lockBoard(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ castling: Int, _ ask: Int) -> Int {
+    let bishops = b[WHITE | BISHOP] | b[BLACK | BISHOP]
+    let simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops
+    if (b[WHITE] | b[BLACK]) != simple {
+        return rookOrQueenFree(b) ? 0 : boxedTest(b, side, castling, ask)
+    }
+    if bishops == 0 {
+        let after = allocate(16, UInt64(0))
+        defer { after.deallocate() }
+        if forcedStep(b, side, after) {
+            return simpleTest(after, side ^ WHITE, ask)
         }
-        for s in squares(m[b]) {
-            let line = pins[s] ?? all
-            let one = fwd(s) & ~occ, hit = sideways(fwd(s))
-            let two = fwd(one & (side == 0 ? rank3 : rank6)) & ~occ
-            for t in squares((one | (hit & them)) & evade & line) {
-                for now in t & (rank1 | rank8) != 0 ? [4, 3, 2, 1] : [0] {
-                    moves.append(Move(from: s, to: t, kind: 0, now: now))
-                }
+    }
+    return simpleTest(b, side, ask)
+}
+
+// ==== 6. The stuck mater and the stalemated side, move by move ====
+
+// With the side asked about to move and a mater of a king and pawns: does every legal move of that side
+// leave the mater without a legal move? Then the game ends at the mater's turn, and the side is never
+// mated. Decided on the bitboards; no position is searched. And the other way round, the stalemated side:
+// whatever the mater plays, the side asked about (a king and pawns) is stalemated.
+
+// Has the side `mover` (a king and pawns, to move) a legal move on the bitboards b? enPassant: the square
+// behind a double step just made (64: none). An en passant capture counts even where a pin along
+// the rank forbids it, so "none" is always right.
+private func canMove(_ b: UnsafeMutablePointer<UInt64>, _ mover: Int, _ enPassant: Int) -> Bool {
+    let other = mover ^ WHITE
+    let white = mover == WHITE
+    var pawns = b[mover | PAWN]
+    let king = b[mover | KING]
+    let occ = b[WHITE] | b[BLACK]
+    let k = king.trailingZeroBitCount
+    let steps = kingFrom[k] & ~b[mover]
+    if steps != 0 && (steps & ~attacksOf(b, other, occ & ~king)) != 0 {
+        return true
+    }
+    if pawns == 0 {
+        return false
+    }
+    let bishops = b[other | BISHOP] | b[other | QUEEN]
+    let rooks = b[other | ROOK] | b[other | QUEEN]
+    let checking = (pawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | slidersOn(k, occ, bishops, rooks)
+    if several(checking) {
+        return false
+    }
+    let evade = checking == 0 ? ALL : squaresBetween(k, checking.trailingZeroBitCount) | checking
+    var pinned: UInt64 = 0
+    var snipers = snipersOn(k, bishops, rooks)
+    while snipers != 0 {
+        let onLine = squaresBetween(k, snipers.trailingZeroBitCount) & occ
+        snipers &= snipers &- 1
+        if onLine != 0 && !several(onLine) {
+            pinned |= onLine & pawns
+        }
+    }
+    let passant = enPassant < 64 ? bit(enPassant) : 0
+    while pawns != 0 {
+        let from = pawns.trailingZeroBitCount
+        let pawn = bit(from)
+        let one = ahead(pawn, white) & ~occ
+        let two = ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ
+        let hits = pawnHits(pawn, white)
+        let line = (pinned & pawn) != 0 ? lineThrough(k, from) : ALL
+        let capture = hits & passant & line
+        pawns &= pawns &- 1
+        if ((one | two | (hits & b[other])) & line & evade) != 0 {
+            return true
+        }
+        // an en passant capture answers the check of the pawn it takes too
+        if capture != 0 && (checking == 0 || ((ahead(capture, !white) & checking) | (evade & capture)) != 0) {
+            return true
+        }
+    }
+    return false
+}
+
+// After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+// a legal move? With quiet, a move that gives check counts as one that leaves it a move.
+private func leavesAMove(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ from: Int, _ to: Int, _ kind: Int, _ now: Int, _ two: Bool, _ enPassant: Bool, _ quiet: Bool) -> Bool {
+    let mater = side ^ WHITE
+    let after = allocate(16, UInt64(0))
+    defer { after.deallocate() }
+    let t = bit(to)
+    let taken = enPassant ? ahead(t, mater == WHITE) : t & b[mater]
+    for i in 0..<16 {
+        after[i] = b[i]
+    }
+    after[side | kind] ^= bit(from)
+    after[side] ^= bit(from) | t
+    after[mater | PAWN] &= ~taken
+    after[mater] &= ~taken
+    after[side | now] |= t
+    if canMove(after, mater, two ? (from + to) >> 1 : 64) {
+        return true
+    }
+    return quiet && (attacksOf(after, side, after[WHITE] | after[BLACK]) & after[mater | KING]) != 0
+}
+
+// Does every legal move of `side`, to move, leave the other side (a king and pawns only) without one? With
+// quiet every move must be a stalemate, and there must be a move unless noneIsRight. No answer
+// (false) with a castling right of side's, or where no single move can mend what is open.
+private let PIECE_KINDS: [UInt8] = [
+    UInt8(KNIGHT), UInt8(BISHOP), UInt8(ROOK), UInt8(QUEEN)
+]
+private func everyMoveSticks(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ castling: Int, _ enPassant: Int, _ quiet: Bool, _ noneIsRight: Bool) -> Bool {
+    let mater = side ^ WHITE
+    let white = side == WHITE
+    let enemyPawns = b[mater | PAWN]
+    let enemyKing = b[mater | KING]
+    let own = b[side]
+    let king = b[side | KING]
+    let occ = b[WHITE] | b[BLACK]
+    if b[mater] != (enemyPawns | enemyKing) {
+        return false
+    }
+    if (castling & (white ? 3 : 12)) != 0 {
+        return false
+    }
+    let enemyHits = pawnHits(enemyPawns, !white)
+    if !quiet && (several(ahead(enemyPawns, !white) & ~occ) || several(enemyHits & own)) {
+        return false
+    }
+    let checking = pawnHits(king, white) & enemyPawns
+    let check = checking != 0
+    let twice = several(checking)
+    var any = false
+    if twice && !quiet {
+        return false
+    }
+    let allowed = !check ? ALL : twice ? 0 : checking   // in check: the king's steps, and taking the checking pawn
+    let k = king.trailingZeroBitCount
+    var targets = kingFrom[k] & ~own & ~enemyHits & ~kingFrom[enemyKing.trailingZeroBitCount]
+    while targets != 0 {
+        any = true
+        if leavesAMove(b, side, k, targets.trailingZeroBitCount, KING, KING, false, false, quiet) {
+            return false
+        }
+        targets &= targets &- 1
+    }
+    for i in 0..<4 {
+        let kind = Int(PIECE_KINDS[i])
+        var pieces = b[side | kind]
+        while pieces != 0 {
+            let from = pieces.trailingZeroBitCount
+            pieces &= pieces &- 1
+            targets = 0
+            if kind == KNIGHT {
+                targets = knightFrom[from]
             }
-            if two & evade & line != 0 { moves.append(Move(from: s, to: two, kind: 0, now: 0, passed: one)) }
-            let e = hit & ep & line
-            if e != 0 {
-                let victim = side == 0 ? south(e) : north(e)
-                if checkers == 0 || (checkers & victim) | (e & evade) != 0 {
-                    moves.append(Move(from: s, to: e, kind: 0, now: 0, victim: victim))
+            if kind == BISHOP || kind == QUEEN {
+                targets |= bishopFrom(from, occ)
+            }
+            if kind == ROOK || kind == QUEEN {
+                targets |= rookFrom(from, occ)
+            }
+            targets &= ~own & allowed
+            while targets != 0 {
+                any = true
+                if leavesAMove(b, side, from, targets.trailingZeroBitCount, kind, kind, false, false, quiet) {
+                    return false
                 }
+                targets &= targets &- 1
             }
         }
-        return moves
     }
-
-    /// The men after side plays move.
-    private static func play(_ m: [Set], _ side: Int, _ move: Move) -> [Set] {
-        var r = m
-        let o = 6 * (1 - side)
-        for i in o..<o + 6 { r[i] &= ~(move.to | move.victim) }
-        r[6 * side + move.kind] &= ~move.from
-        r[6 * side + move.now] |= move.to
-        return r
+    var passant = enPassant == NO_SQUARE ? 0 : bit(enPassant)
+    var pawns = b[side | PAWN]
+    if check && (twice || (ahead(passant, !white) & checking) == 0) {
+        passant = 0
     }
-
-    /// Has side, to move, no legal move, its king in no check?
-    private static func stalemated(_ m: [Set], _ side: Int, _ ep: Set) -> Bool {
-        attacks(m, 1 - side, men(m, 0) | men(m, 1)) & m[6 * side + 5] == 0 && legalMoves(m, side, ep).isEmpty
-    }
-
-    /// The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-    /// bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
-    /// move: it has a legal move, and each one does that. With the flagged side to move: it has
-    /// exactly one legal move (a promotion is four), after which every move of the mater's, if it has
-    /// any, does that (with none, that one move ended the game). Not with an en passant right.
-    public static func stalematedFlagged(_ p: Pieces, _ white: Bool) -> Bool {
-        let m = [
-            p.whitePawns, p.whiteKnights, p.whiteBishops, p.whiteRooks, p.whiteQueens, p.whiteKing,
-            p.blackPawns, p.blackKnights, p.blackBishops, p.blackRooks, p.blackQueens, p.blackKing,
-        ]
-        let f = white ? 0 : 1, b = 6 * f, o = 6 * (1 - f)
-        // no game reaches a board without a king, or with the two side by side
-        if m[5] == 0 || m[11] == 0 || steps(m[5]) & m[11] != 0 { return false }
-        if p.enPassant || m[b + 1] | m[b + 2] | m[b + 3] | m[b + 4] != 0 { return false }
-        if m[o + 1] | m[o + 3] | m[o + 4] != 0 { return false }
-        if p.whiteToMove != white {
-            let moves = legalMoves(m, 1 - f, 0)
-            return !moves.isEmpty && moves.allSatisfy { stalemated(play(m, 1 - f, $0), f, $0.passed) }
+    while pawns != 0 {
+        let from = pawns.trailingZeroBitCount
+        let hits = pawnHits(bit(from), white)
+        let one = check ? 0 : ahead(bit(from), white) & ~occ
+        let two = ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ
+        pawns &= pawns &- 1
+        targets = one | two | (hits & b[mater] & allowed) | (hits & passant)
+        while targets != 0 {
+            let to = targets.trailingZeroBitCount
+            any = true
+            targets &= targets &- 1
+            if to < 8 || to > 55 {
+                for i in 0..<4 {
+                    if leavesAMove(b, side, from, to, PAWN, Int(PIECE_KINDS[i]), false, false, quiet) {
+                        return false
+                    }
+                }
+            } else if leavesAMove(b, side, from, to, PAWN, PAWN, (two & bit(to)) != 0, (hits & passant & bit(to)) != 0, quiet) {
+                return false
+            }
         }
-        let moves = legalMoves(m, f, 0)
-        if moves.count != 1 { return false }
-        let q = play(m, f, moves[0])
-        return legalMoves(q, 1 - f, moves[0].passed).allSatisfy { stalemated(play(q, 1 - f, $0), f, $0.passed) }
     }
+    return any || (quiet ? noneIsRight : !check)
+}
+
+// The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
+// has none or more than one.
+private func onlyMove(_ b: UnsafeMutablePointer<UInt64>, _ side: Int) -> Int {
+    let other = side ^ WHITE
+    var move = -1
+    let white = side == WHITE
+    var pawns = b[side | PAWN]
+    let king = b[side | KING]
+    let occ = b[WHITE] | b[BLACK]
+    let k = king.trailingZeroBitCount
+    var steps = kingFrom[k] & ~b[side]
+    if steps != 0 {
+        steps &= ~attacksOf(b, other, occ & ~king)
+    }
+    if several(steps) {
+        return -1
+    }
+    if steps != 0 {
+        move = k | (steps.trailingZeroBitCount << 6)
+    }
+    let bishops = b[other | BISHOP] | b[other | QUEEN]
+    let rooks = b[other | ROOK] | b[other | QUEEN]
+    let checking = (pawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | slidersOn(k, occ, bishops, rooks)
+    if several(checking) {
+        return move
+    }
+    let evade = checking == 0 ? ALL : squaresBetween(k, checking.trailingZeroBitCount) | checking
+    var pinned: UInt64 = 0
+    var snipers = snipersOn(k, bishops, rooks)
+    while snipers != 0 {
+        let onLine = squaresBetween(k, snipers.trailingZeroBitCount) & occ
+        snipers &= snipers &- 1
+        if onLine != 0 && !several(onLine) {
+            pinned |= onLine & pawns
+        }
+    }
+    while pawns != 0 {
+        let from = pawns.trailingZeroBitCount
+        let pawn = bit(from)
+        let one = ahead(pawn, white) & ~occ
+        let two = ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ
+        var targets = (one | two | (pawnHits(pawn, white) & b[other])) & evade
+        pawns &= pawns &- 1
+        if (pinned & pawn) != 0 {
+            targets &= lineThrough(k, from)
+        }
+        if targets == 0 {
+            continue
+        }
+        if move >= 0 || several(targets) || (targets & (RANK_1 | RANK_8)) != 0 {
+            return -1   // a promotion is four moves
+        }
+        move = from | (targets.trailingZeroBitCount << 6)
+    }
+    return move
+}
+
+// The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
+// moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+// en passant right.
+private func stalematedOn(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ castling: Int, _ flagged: Int) -> Bool {
+    let mater = flagged ^ WHITE
+    if b[flagged] != (b[flagged | PAWN] | b[flagged | KING]) {
+        return false
+    }
+    if (b[mater | KNIGHT] | b[mater | ROOK] | b[mater | QUEEN]) != 0 {
+        return false
+    }
+    if side == mater {
+        return everyMoveSticks(b, mater, castling, NO_SQUARE, true, false)
+    }
+    let move = onlyMove(b, flagged)
+    if move < 0 {
+        return false
+    }
+    let from = move & 63
+    let to = move >> 6
+    let f = bit(from)
+    let t = bit(to)
+    let after = allocate(16, UInt64(0))
+    defer { after.deallocate() }
+    for i in 0..<16 {
+        after[i] = b[i]
+    }
+    after[mater | PAWN] &= ~t
+    after[mater | BISHOP] &= ~t
+    after[mater] &= ~t
+    after[flagged | ((b[flagged | KING] & f) != 0 ? KING : PAWN)] ^= f | t
+    after[flagged] ^= f | t
+    let two = (b[flagged | PAWN] & f) != 0 && (to == from + 16 || from == to + 16)
+    return everyMoveSticks(after, mater, castling, two ? (from + to) >> 1 : NO_SQUARE, true, true)
+}
+
+// ==== 7. The answers ====
+
+// No game reaches a board without both kings, or with the two side by side.
+private func kingsStand(_ p: Pieces) -> Bool {
+    if p.whiteKing == 0 || p.blackKing == 0 || several(p.whiteKing) || several(p.blackKing) {
+        return false
+    }
+    return (zone(p.whiteKing) & p.blackKing) == 0
+}
+
+// The bitboards by colour and kind; [WHITE] and [BLACK]: all men of a side.
+private func writeBoards(_ p: Pieces, _ b: UnsafeMutablePointer<UInt64>) {
+    b[WHITE | PAWN] = p.whitePawns
+    b[BLACK | PAWN] = p.blackPawns
+    b[WHITE | KING] = p.whiteKing
+    b[BLACK | KING] = p.blackKing
+    b[WHITE | BISHOP] = p.whiteBishops
+    b[BLACK | BISHOP] = p.blackBishops
+    b[WHITE | KNIGHT] = p.whiteKnights
+    b[BLACK | KNIGHT] = p.blackKnights
+    b[WHITE | ROOK] = p.whiteRooks
+    b[BLACK | ROOK] = p.blackRooks
+    b[WHITE | QUEEN] = p.whiteQueens
+    b[BLACK | QUEEN] = p.blackQueens
+    b[WHITE] = p.whitePawns | p.whiteKing | p.whiteBishops | p.whiteKnights | p.whiteRooks | p.whiteQueens
+    b[BLACK] = p.blackPawns | p.blackKing | p.blackBishops | p.blackKnights | p.blackRooks | p.blackQueens
+}
+
+// Of the sides in ask, those that the lock proves, and with `stalemates` those that the last rule proves, the
+// stalemated flagged side.
+private func provenSides(_ p: Pieces, _ ask: Int, _ locks: Bool, _ stalemates: Bool) -> Int {
+    if p.enPassant || !kingsStand(p) {
+        return 0
+    }
+    let b = allocate(16, UInt64(0))
+    defer { b.deallocate() }
+    writeBoards(p, b)
+    let side = p.whiteToMove ? WHITE : BLACK
+    let castling = (p.whiteCastles ? 3 : 0) | (p.blackCastles ? 12 : 0)
+    var proven = locks ? lockBoard(b, side, castling, ask) : 0
+    if stalemates {
+        if (ask & ~proven & ASK_WHITE) != 0 && stalematedOn(b, side, castling, WHITE) {
+            proven |= ASK_WHITE
+        }
+        if (ask & ~proven & ASK_BLACK) != 0 && stalematedOn(b, side, castling, BLACK) {
+            proven |= ASK_BLACK
+        }
+    }
+    return proven
+}
+
+// ==== 8. A FEN's pieces ====
+
+// The first byte of the text's next field from i on: past what is left of this one, and the spaces.
+private func nextField(_ text: UnsafeMutablePointer<UInt8>, _ n: Int, _ i0: Int) -> Int {
+    var i = i0
+    while i < n && Int(text[i]) != 32 {
+        i += 1
+    }
+    while i < n && Int(text[i]) == 32 {
+        i += 1
+    }
+    return i
+}
+
+// A letter of the castling field: does it name a right whose king and rook stand in place?
+private func rightStands(_ p: Pieces, _ c: Int, _ white: Bool) -> Bool {
+    let king = white ? p.whiteKing & RANK_1 : p.blackKing & RANK_8
+    var rooks = white ? p.whiteRooks & RANK_1 : p.blackRooks & RANK_8
+    if king == 0 {
+        return false
+    }
+    let up = white ? c : c - 32
+    let kingFile = king.trailingZeroBitCount & 7
+    while rooks != 0 {
+        let file = rooks.trailingZeroBitCount & 7
+        rooks &= rooks &- 1
+        if up == 75 && file > kingFile {
+            return true
+        }
+        if up == 81 && file < kingFile {
+            return true
+        }
+        if up != 75 && up != 81 && file == up - 65 && file != kingFile {
+            return true
+        }
+    }
+    return false
+}
+
+// For every byte that a FEN's men are written with: in the low four bits the set it goes to (P p K k B b N n R r Q q, 0 to
+// 11; anything unknown is a q; 12: a number, no man), above them how many squares it passes, less one.
+private let FEN_MAN: UnsafePointer<UInt8> = table([
+    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 12, 28, 44, 60, 76, 92, 108,
+    124, 11, 11, 11, 11, 11, 11, 11, 11, 11, 4, 11, 11, 11, 11, 11, 11, 11, 11, 2, 11, 11, 6, 11, 0, 10, 8, 11, 11,
+    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 5, 11, 11, 11, 11, 11, 11, 11, 11, 3, 11, 11, 7, 11, 1, 11,
+    9, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11
+])
+
+// The men of a FEN, given as its n bytes, into p, which is empty. Where its next field begins.
+private func readBoard(_ p: inout Pieces, _ text: UnsafeMutablePointer<UInt8>, _ n: Int) -> Int {
+    let sets = allocate(13, UInt64(0))
+    defer { sets.deallocate() }
+    var i = 0
+    var sq = 56
+    var end = 64
+    for k in 0..<13 {
+        sets[k] = 0
+    }
+    while i < n && Int(text[i]) != 32 {
+        let c = Int(text[i])
+        i += 1
+        if c == 47 {
+            end -= 8
+            sq = end - 8
+            if end == 0 {
+                break
+            }
+            continue
+        }
+        let man = c < 128 ? Int(FEN_MAN[c]) : 11
+        if sq < end {
+            sets[man & 15] |= bit(sq)
+        }
+        sq += (man >> 4) + 1
+    }
+    p.whitePawns = sets[0]
+    p.blackPawns = sets[1]
+    p.whiteKing = sets[2]
+    p.blackKing = sets[3]
+    p.whiteBishops = sets[4]
+    p.blackBishops = sets[5]
+    p.whiteKnights = sets[6]
+    p.blackKnights = sets[7]
+    p.whiteRooks = sets[8]
+    p.blackRooks = sets[9]
+    p.whiteQueens = sets[10]
+    p.blackQueens = sets[11]
+    return nextField(text, n, i)
+}
+
+// The fields after them, from i on: whose move it is, the castling rights and the en passant square, which counts only if
+// a pawn can capture onto it.
+private func readFields(_ p: inout Pieces, _ text: UnsafeMutablePointer<UInt8>, _ n: Int, _ from: Int) {
+    let white = from >= n || Int(text[from]) != 98
+    var i = nextField(text, n, from)
+    p.whiteToMove = white
+    while i < n && Int(text[i]) != 32 {
+        let c = Int(text[i])
+        i += 1
+        if c >= 65 && c <= 90 && rightStands(p, c, true) {
+            p.whiteCastles = true
+        }
+        if c >= 97 && c <= 122 && rightStands(p, c, false) {
+            p.blackCastles = true
+        }
+    }
+    i = nextField(text, n, i)
+    if i + 1 >= n {
+        return
+    }
+    let targetFile = Int(text[i]) - 97
+    let targetRank = Int(text[i + 1]) - 49
+    if targetFile < 0 || targetFile > 7 || targetRank < 0 || targetRank > 7 {
+        return
+    }
+    let target = bit(8 * targetRank + targetFile)
+    p.enPassant = (white ? sideways(south(target)) & p.whitePawns : sideways(north(target)) & p.blackPawns) != 0
+}
+
+private func readPieces(_ p: inout Pieces, _ text: UnsafeMutablePointer<UInt8>, _ n: Int) {
+    let from = readBoard(&p, text, n)
+    readFields(&p, text, n, from)
 }

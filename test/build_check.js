@@ -15,7 +15,8 @@ const LOOSE = { strict: false };   // chasolver's positions include composed one
         (labelled by mateless.js and by the full version);
      7. mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip and
         mateless-arbiter-full.zip are what tools/build-lock-zip.js builds now;
-     8. arbiter/ and arbiter-full/ are what tools/arbiter/build.py writes now, in every language
+     8. arbiter/, arbiter-full/, lock/ and lock-full/ are what tools/arbiter/build.py writes now, in every
+        language, and so is the lock detector inside the engines, JavaScript and Rust
         (where Python with pycparser and the formatters it needs are installed).
    Usage: node build_check.js */
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
@@ -92,7 +93,7 @@ const problem = m => { problems++; if (problems <= 20) console.log('PROBLEM', m)
   }
   // 8. the arbiters in every language
   const c = spawnSync('python3', [path.join(root, 'tools', 'arbiter', 'build.py'), '--check'], { encoding: 'utf8' }), out = ((c.stdout || '') + (c.stderr || '')).trim();
-  if (c.error || /ModuleNotFoundError|^needs /m.test(out)) console.log('arbiter/ and arbiter-full/ not compared with tools/arbiter/: ' + (c.error ? 'no python3' : out.split('\n').pop()));
+  if (c.error || /ModuleNotFoundError|^needs /m.test(out)) console.log('arbiter/, lock/ and the engines\' lock detector not compared with tools/arbiter/: ' + (c.error ? 'no python3' : out.split('\n').pop()));
   else if (c.status !== 0) problem(out);
 
   console.log(`build up to date: ${b.status === 0}; ${ka.length} exports compared in ${others.length} forms; ${positions} positions, ${plies} plies played in 3 forms: ${problems} problems`);

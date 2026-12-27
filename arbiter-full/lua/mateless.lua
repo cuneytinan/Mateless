@@ -42,12 +42,6 @@ local function zone(w)
   return v | ((v << 1) & ~FILE_A) | ((v >> 1) & ~FILE_H)
 end
 
--- The four diagonal neighbours of every square of the set.
-
--- What pawns attack: White's north, Black's south.
-
--- One step the way a side's pawns go.
-
 -- The tables, filled once by build_tables.
 
 -- Magic numbers, found once by random search; building the tables checks every one of them.
@@ -260,7 +254,7 @@ local function attacks_of(bb, by, occ)
   return a
 end
 
--- Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+-- Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 local function en_passant_legal(p, from, to)
   local us = p.side
   local them = us ~ 8
@@ -414,7 +408,7 @@ local function targets_of(p, from, c)
   return (rook_from(from, p.bb[8] | p.bb[0]) | bishop_from(from, p.bb[8] | p.bb[0])) & allowed
 end
 
--- The flags of the move from . to of a man of this kind.
+-- The flags of the move from -> to of a man of this kind.
 local function flags_of(p, kind, from, to)
   if kind == 1 then
     if to == p.en_passant then
@@ -785,17 +779,17 @@ end
 
 -- The bishops' reach from b through the squares of m.
 local function fill_bishops(b, m)
+  local not_a = m & ~FILE_A
+  local not_h = m & ~FILE_H
   local last = 0
   local w = b
   while w ~= last do
+    local v = (w << 8) | (w >> 8)
     last = w
-    local t4 = (w << 8) | (w >> 8)
-    w = w | ((((t4 << 1) & ~FILE_A) | ((t4 >> 1) & ~FILE_H)) & m)
+    w = w | ((v << 1) & not_a) | ((v >> 1) & not_h)
   end
   return w
 end
-
--- The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 
 -- Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
 -- at most one; the king squares where it may not be used.
@@ -817,41 +811,40 @@ local function take_census(b, side, c)
   c.b_twin = twin_squares(c.bb)
 end
 
--- The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-local function net_leaks(c, s, flagged)
-  local white = flagged == 8
-  local t5 = (s.b_bish << 8) | (s.b_bish >> 8)
-  local t6 = (s.w_bish << 8) | (s.w_bish >> 8)
-  local hits = white and (((t5 << 1) & ~FILE_A) | ((t5 >> 1) & ~FILE_H) | sideways(s.b_cone >> 8)) or (((t6 << 1) & ~FILE_A) | ((t6 >> 1) & ~FILE_H) | sideways(s.w_cone << 8))
-  local king = white and s.w_king or s.b_king
-  local free = ~((white and s.w_cone or s.b_cone) | s.boxed | zone(white and s.b_king or s.w_king) | hits)
-  local spare = free & ~(white and s.w_bish or s.b_bish)
-  local two = ((free << 8) | (free >> 8)) & (((free << 1) & ~FILE_A) | ((free >> 1) & ~FILE_H)) & ~(white and c.w_twin or c.b_twin)
+-- The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+-- ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+-- where the mater's king can; twins: where the second flight rule does not count.
+local function net_catches(hits, king, bishops, cone, mater, boxed, twins)
+  local free = ~(cone | boxed | zone(mater) | hits)
+  local spare = free & ~bishops
+  local two = ((free << 8) | (free >> 8)) & (((free << 1) & ~FILE_A) | ((free >> 1) & ~FILE_H)) & ~twins
   return (hits & king & ~(((spare << 1) & ~FILE_A) | ((spare >> 1) & ~FILE_H) | (spare << 8) | (spare >> 8) | two)) ~= 0
 end
 
 -- Of the sides in ask, those whose king the net can catch.
 local function net_leaks_to(c, s, ask)
   local leaks = 0
-  if (ask & 1) ~= 0 and net_leaks(c, s, 8) then
-    leaks = leaks | 1
+  if (ask & 1) ~= 0 then
+    local t4 = (s.b_bish << 8) | (s.b_bish >> 8)
+    local t5 = s.b_cone >> 8
+    local hits = ((t4 << 1) & ~FILE_A) | ((t4 >> 1) & ~FILE_H) | ((t5 << 1) & ~FILE_A) | ((t5 >> 1) & ~FILE_H)
+    if net_catches(hits, s.w_king, s.w_bish, s.w_cone, s.b_king, s.boxed, c.w_twin) then
+      leaks = leaks | 1
+    end
   end
-  if (ask & 2) ~= 0 and net_leaks(c, s, 0) then
-    leaks = leaks | 2
+  if (ask & 2) ~= 0 then
+    local t6 = (s.w_bish << 8) | (s.w_bish >> 8)
+    local t7 = s.w_cone << 8
+    local hits = ((t6 << 1) & ~FILE_A) | ((t6 >> 1) & ~FILE_H) | ((t7 << 1) & ~FILE_A) | ((t7 >> 1) & ~FILE_H)
+    if net_catches(hits, s.b_king, s.b_bish, s.b_cone, s.w_king, s.boxed, c.b_twin) then
+      leaks = leaks | 2
+    end
   end
   return leaks
 end
 
--- Can a pawn promote, or a pawn capture a pawn?
-
 -- The frozen king. A king whose every step is held by the pawns may be tried as a wall: `frozen` is its
 -- square (0: none), and the level fails if it can move after all.
-
--- The stalemate guard. A pawn the enemy king may take leaves the wall. It need not when taking it always
--- ends the game: wherever the owner's king may stand, it defends the pawn or has no step left once the
--- enemy king stands there, and the owner has nothing else that moves. Of the owner's fixed pawns
--- `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
--- squares it can never step to; block: squares a bishop's line never crosses.
 local function stalemate_guard(taken, reach, shut, enemy_king, enemy_bishops, block)
   local guard = 0
   while taken ~= 0 do
@@ -902,8 +895,8 @@ local function check_seed(c)
   return steps
 end
 
--- One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
--- . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+-- One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+-- -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 -- structure leaks whichever side is asked about, otherwise the sets the net reads.
 local function lock_level(c, frozen, out)
   local wp = c.wp
@@ -912,9 +905,9 @@ local function lock_level(c, frozen, out)
   local bk = c.bk
   local white_frozen = frozen == wk
   local black_frozen = frozen == bk
-  local t7 = fill_north(wp, ~((bp & ~wk) | frozen))
-  local t8 = fill_south(bp, ~((wp & ~bk) | frozen))
-  if ((t7 & RANK_8) | (t8 & RANK_1) | (((((t7 << 1) & ~FILE_A) | ((t7 >> 1) & ~FILE_H)) << 8) & t8)) ~= 0 then
+  local t8 = fill_north(wp, ~((bp & ~wk) | frozen))
+  local t9 = fill_south(bp, ~((wp & ~bk) | frozen))
+  if ((t8 & RANK_8) | (t9 & RANK_1) | (((((t8 << 1) & ~FILE_A) | ((t8 >> 1) & ~FILE_H)) << 8) & t9)) ~= 0 then
     return false
   end
   local near_white = white_frozen and zone(wk) or 0
@@ -942,19 +935,23 @@ local function lock_level(c, frozen, out)
     if w_wall == w_wall_before and b_wall == b_wall_before and wf == w_fixed and bf == b_fixed then
       break
     end
-    local t9 = bf >> 8
-    local b_hits = ((t9 << 1) & ~FILE_A) | ((t9 >> 1) & ~FILE_H)
-    local t10 = wf << 8
-    local w_hits = ((t10 << 1) & ~FILE_A) | ((t10 >> 1) & ~FILE_H)
-    local w = fill_king(w_king, ~(wf | b_hits | near_black))
-    local b = fill_king(b_king, ~(bf | w_hits | near_white))
+    local t10 = bf >> 8
+    local b_hits = ((t10 << 1) & ~FILE_A) | ((t10 >> 1) & ~FILE_H)
+    local t11 = wf << 8
+    local w_hits = ((t11 << 1) & ~FILE_A) | ((t11 >> 1) & ~FILE_H)
+    local w = w_king
+    local b = b_king
+    local w_open = ~(wf | b_hits | near_black)
+    local b_open = ~(bf | w_hits | near_white)
+    w = fill_king(w, w_open)
+    b = fill_king(b, b_open)
     if (white_frozen and w ~= wk) or (black_frozen and b ~= bk) then
       return false   -- the frozen king can move
     end
-    local t11 = b_take | b
-    local bt = t11 | (fill_south(t11 & ~b_wall, ~b_wall) >> 8)
-    local t12 = w_take | w
-    local wt = t12 | (fill_north(t12 & ~w_wall, ~w_wall) << 8)
+    local t12 = b_take | b
+    local bt = t12 | (fill_south(t12 & ~b_wall, ~b_wall) >> 8)
+    local t13 = w_take | w
+    local wt = t13 | (fill_north(t13 & ~w_wall, ~w_wall) << 8)
     local block = wf | bf
     local w_taken = wp & bt & wf
     local b_taken = bp & wt & bf
@@ -977,10 +974,14 @@ local function lock_level(c, frozen, out)
     b_guard = bg
   end
   if (w_guard | b_guard) ~= 0 then   -- a king that takes a guarded pawn ends the game: its reach stops there
-    local t13 = b_fixed >> 8
-    w_king = fill_king(w_seed, ~(w_fixed | ((t13 << 1) & ~FILE_A) | ((t13 >> 1) & ~FILE_H) | near_black | (bp & b_guard)))
-    local t14 = w_fixed << 8
-    b_king = fill_king(b_seed, ~(b_fixed | ((t14 << 1) & ~FILE_A) | ((t14 >> 1) & ~FILE_H) | near_white | (wp & w_guard)))
+    local t14 = b_fixed >> 8
+    local w_open = ~(w_fixed | ((t14 << 1) & ~FILE_A) | ((t14 >> 1) & ~FILE_H) | near_black | (bp & b_guard))
+    local t15 = w_fixed << 8
+    local b_open = ~(b_fixed | ((t15 << 1) & ~FILE_A) | ((t15 >> 1) & ~FILE_H) | near_white | (wp & w_guard))
+    w_king = w_seed
+    b_king = b_seed
+    w_king = fill_king(w_king, w_open)
+    b_king = fill_king(b_king, b_open)
   end
   local w_cone = fill_north(wp, ~b_wall)
   local b_cone = fill_south(bp, ~w_wall)
@@ -990,11 +991,12 @@ local function lock_level(c, frozen, out)
     return false
   end
   if (w_bish | b_bish) ~= 0 then
-    w_bish = fill_bishops(w_bish, ~(w_fixed | b_fixed))
-    b_bish = fill_bishops(b_bish, ~(w_fixed | b_fixed))
-    local t15 = (w_bish << 8) | (w_bish >> 8)   -- a bishop meets a pawn's path
-    local t16 = (b_bish << 8) | (b_bish >> 8)
-    if (((((t15 << 1) & ~FILE_A) | ((t15 >> 1) & ~FILE_H)) & b_cone) | ((((t16 << 1) & ~FILE_A) | ((t16 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
+    local open = ~(w_fixed | b_fixed)
+    w_bish = fill_bishops(w_bish, open)
+    b_bish = fill_bishops(b_bish, open)
+    local t16 = (w_bish << 8) | (w_bish >> 8)   -- a bishop meets a pawn's path
+    local t17 = (b_bish << 8) | (b_bish >> 8)
+    if (((((t16 << 1) & ~FILE_A) | ((t16 >> 1) & ~FILE_H)) & b_cone) | ((((t17 << 1) & ~FILE_A) | ((t17 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
       return false
     end
   end
@@ -1028,9 +1030,9 @@ local function family_level(c, g, frozen)
   local black_frozen = frozen == bk
   local near_white = white_frozen and zone(wk) or 0
   local near_black = black_frozen and zone(bk) or 0
-  local t17 = fill_north(wp, ~((bp & ~g.w_take) | wall))
-  local t18 = fill_south(bp, ~((wp & ~g.b_take) | wall))
-  if ((t17 & RANK_8) | (t18 & RANK_1) | (((((t17 << 1) & ~FILE_A) | ((t17 >> 1) & ~FILE_H)) << 8) & t18)) ~= 0 then
+  local t18 = fill_north(wp, ~((bp & ~g.w_take) | wall))
+  local t19 = fill_south(bp, ~((wp & ~g.b_take) | wall))
+  if ((t18 & RANK_8) | (t19 & RANK_1) | (((((t18 << 1) & ~FILE_A) | ((t18 >> 1) & ~FILE_H)) << 8) & t19)) ~= 0 then
     return false
   end
   local w_fixed = wp
@@ -1052,17 +1054,21 @@ local function family_level(c, g, frozen)
     if w_wall == w_wall_before and b_wall == b_wall_before and wf == w_fixed and bf == b_fixed then
       break
     end
-    local t19 = bf >> 8
-    local w = fill_king(w_king, ~(wf | ((t19 << 1) & ~FILE_A) | ((t19 >> 1) & ~FILE_H) | near_black))
-    local t20 = wf << 8
-    local b = fill_king(b_king, ~(bf | ((t20 << 1) & ~FILE_A) | ((t20 >> 1) & ~FILE_H) | near_white))
+    local w = w_king
+    local b = b_king
+    local t20 = bf >> 8
+    local w_open = ~(wf | ((t20 << 1) & ~FILE_A) | ((t20 >> 1) & ~FILE_H) | near_black)
+    local t21 = wf << 8
+    local b_open = ~(bf | ((t21 << 1) & ~FILE_A) | ((t21 >> 1) & ~FILE_H) | near_white)
+    w = fill_king(w, w_open)
+    b = fill_king(b, b_open)
     if (white_frozen and w ~= wk) or (black_frozen and b ~= bk) then
       return false
     end
-    local t21 = b_take | b
-    local bt = t21 | (fill_south(t21 & ~b_wall, ~b_wall) >> 8)
-    local t22 = w_take | w
-    local wt = t22 | (fill_north(t22 & ~w_wall, ~w_wall) << 8)
+    local t22 = b_take | b
+    local bt = t22 | (fill_south(t22 & ~b_wall, ~b_wall) >> 8)
+    local t23 = w_take | w
+    local wt = t23 | (fill_north(t23 & ~w_wall, ~w_wall) << 8)
     changed = wf ~= w_fixed or bf ~= b_fixed or w ~= w_king or b ~= b_king or bt ~= b_take or wt ~= w_take
     w_fixed = wf
     b_fixed = bf
@@ -1079,11 +1085,12 @@ local function family_level(c, g, frozen)
     return false
   end
   if (w_bish | b_bish) ~= 0 then
-    w_bish = fill_bishops(w_bish, ~(w_fixed | b_fixed))
-    b_bish = fill_bishops(b_bish, ~(w_fixed | b_fixed))
-    local t23 = (w_bish << 8) | (w_bish >> 8)
-    local t24 = (b_bish << 8) | (b_bish >> 8)
-    if (((((t23 << 1) & ~FILE_A) | ((t23 >> 1) & ~FILE_H)) & b_cone) | ((((t24 << 1) & ~FILE_A) | ((t24 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
+    local open = ~(w_fixed | b_fixed)
+    w_bish = fill_bishops(w_bish, open)
+    b_bish = fill_bishops(b_bish, open)
+    local t24 = (w_bish << 8) | (w_bish >> 8)
+    local t25 = (b_bish << 8) | (b_bish >> 8)
+    if (((((t24 << 1) & ~FILE_A) | ((t24 >> 1) & ~FILE_H)) & b_cone) | ((((t25 << 1) & ~FILE_A) | ((t25 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
       return false
     end
   end
@@ -1235,8 +1242,8 @@ end
 -- The squares these knights, rooks and queens step to, or 0 when one of them is not their own side's.
 local function boxed_steps(knights, rooks, queens, own)
   local straight = rooks | queens
-  local t25 = (queens << 8) | (queens >> 8)
-  local steps = ((straight << 1) & ~FILE_A) | ((straight >> 1) & ~FILE_H) | (straight << 8) | (straight >> 8) | ((t25 << 1) & ~FILE_A) | ((t25 >> 1) & ~FILE_H)
+  local t26 = (queens << 8) | (queens >> 8)
+  local steps = ((straight << 1) & ~FILE_A) | ((straight >> 1) & ~FILE_H) | (straight << 8) | (straight >> 8) | ((t26 << 1) & ~FILE_A) | ((t26 >> 1) & ~FILE_H)
   if (steps & ~own) ~= 0 then
     return 0
   end
@@ -1258,8 +1265,8 @@ local function still_bishops(b, held, enemy_reach)
     while m ~= 0 do
       local one = 1 << LSB_OF[((m & -m) * 0x022FDD63CC95386D) >> 58]
       m = m & (m - 1)
-      local t26 = (one << 8) | (one >> 8)
-      if ((((t26 << 1) & ~FILE_A) | ((t26 >> 1) & ~FILE_H)) & ~(held | last)) ~= 0 then
+      local t27 = (one << 8) | (one >> 8)
+      if ((((t27 << 1) & ~FILE_A) | ((t27 >> 1) & ~FILE_H)) & ~(held | last)) ~= 0 then
         still = still & ~one
       end
     end
@@ -1302,16 +1309,23 @@ local function boxed_level(c, x, frozen, out)
     local bc = fill_south(b_cone, ~w_wall)
     local w_still = still_bishops(c.wb, wf | w_boxed, b_king | b_bish)
     local b_still = still_bishops(c.bb, bf | b_boxed, w_king | w_bish)
-    local t27 = bf >> 8
-    local w = fill_king(w_king, ~(wf | ((t27 << 1) & ~FILE_A) | ((t27 >> 1) & ~FILE_H) | near_black | w_boxed | w_still))
-    local t28 = wf << 8
-    local b = fill_king(b_king, ~(bf | ((t28 << 1) & ~FILE_A) | ((t28 >> 1) & ~FILE_H) | near_white | b_boxed | b_still))
-    local wb = fill_bishops(w_bish, ~(wf | bf))
-    local bb = fill_bishops(b_bish, ~(wf | bf))
-    local t29 = b_take | b
-    local bt = t29 | (fill_south(t29 & ~b_wall, ~b_wall) >> 8)
-    local t30 = w_take | w
-    local wt = t30 | (fill_north(t30 & ~w_wall, ~w_wall) << 8)
+    local w = w_king
+    local b = b_king
+    local wb = w_bish
+    local bb = b_bish
+    local open = ~(wf | bf)
+    local t28 = bf >> 8
+    local w_open = ~(wf | ((t28 << 1) & ~FILE_A) | ((t28 >> 1) & ~FILE_H) | near_black | w_boxed | w_still)
+    local t29 = wf << 8
+    local b_open = ~(bf | ((t29 << 1) & ~FILE_A) | ((t29 >> 1) & ~FILE_H) | near_white | b_boxed | b_still)
+    w = fill_king(w, w_open)
+    b = fill_king(b, b_open)
+    wb = fill_bishops(wb, open)
+    bb = fill_bishops(bb, open)
+    local t30 = b_take | b
+    local bt = t30 | (fill_south(t30 & ~b_wall, ~b_wall) >> 8)
+    local t31 = w_take | w
+    local wt = t31 | (fill_north(t31 & ~w_wall, ~w_wall) << 8)
     changed = wc ~= w_cone or bc ~= b_cone or wf ~= w_fixed or bf ~= b_fixed or w ~= w_king or b ~= b_king or wb ~= w_bish or bb ~= b_bish or bt ~= b_take or wt ~= w_take
     w_cone = wc
     b_cone = bc
@@ -1335,9 +1349,9 @@ local function boxed_level(c, x, frozen, out)
   if (white_frozen and w_king ~= wk) or (black_frozen and b_king ~= bk) then
     return false
   end
-  local t31 = (w_bish << 8) | (w_bish >> 8)
-  local t32 = (b_bish << 8) | (b_bish >> 8)
-  if (((((t31 << 1) & ~FILE_A) | ((t31 >> 1) & ~FILE_H)) & b_cone) | ((((t32 << 1) & ~FILE_A) | ((t32 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
+  local t32 = (w_bish << 8) | (w_bish >> 8)
+  local t33 = (b_bish << 8) | (b_bish >> 8)
+  if (((((t32 << 1) & ~FILE_A) | ((t32 >> 1) & ~FILE_H)) & b_cone) | ((((t33 << 1) & ~FILE_A) | ((t33 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
     return false
   end
   -- does every step square stay held?
@@ -1385,8 +1399,8 @@ local function boxed_test(b, side, castling, ask)
   end
   local c = {}
   take_census(b, side, c)
-  local t33 = (c.wp << 8) | (c.bp >> 8)
-  local held = c.wp | c.bp | ((t33 << 1) & ~FILE_A) | ((t33 >> 1) & ~FILE_H)
+  local t34 = (c.wp << 8) | (c.bp >> 8)
+  local held = c.wp | c.bp | ((t34 << 1) & ~FILE_A) | ((t34 >> 1) & ~FILE_H)
   local open = ask
   local s = {}
   for i = 0, 2 do
@@ -1488,23 +1502,12 @@ local function forced_step(b, side, after)
   return true
 end
 
--- The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-local function lock_board(b, side, castling, ask)
-  local bishops = b[8 | 6] | b[0 | 6]
-  local simple = b[8 | 1] | b[0 | 1] | b[8 | 2] | b[0 | 2] | bishops
-  if (b[8] | b[0]) ~= simple then
-    return rook_or_queen_free(b) and 0 or boxed_test(b, side, castling, ask)
-  end
-  if bishops == 0 then
-    local after = zeros(16)
-    if forced_step(b, side, after) then
-      return lock_board(after, side ~ 8, 0, ask)
-    end
-  end
+-- The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+local function simple_test(b, side, ask)
   local c = {}
   take_census(b, side, c)
-  local t34 = (c.wp << 8) | (c.bp >> 8)
-  local held = c.wp | c.bp | ((t34 << 1) & ~FILE_A) | ((t34 >> 1) & ~FILE_H)
+  local t35 = (c.wp << 8) | (c.bp >> 8)
+  local held = c.wp | c.bp | ((t35 << 1) & ~FILE_A) | ((t35 >> 1) & ~FILE_H)
   local gaps = (c.wp << 8) & (c.bp >> 8) & ~(c.wp | c.bp)
   local pairs = gaps == 0 and 0 or count(gaps)
   local open = ask
@@ -1526,17 +1529,30 @@ local function lock_board(b, side, castling, ask)
     end
     ::continue::
   end
-  if (open & (side == 8 and 1 or 2)) ~= 0 and bishops == 0 and mater_stuck(b, side) then
+  if (open & (side == 8 and 1 or 2)) ~= 0 and (c.wb | c.bb) == 0 and mater_stuck(b, side) then
     open = open & ~(side == 8 and 1 or 2)
   end
   return ask & ~open
 end
 
-local function lock_test(p, ask)
-  if p.en_passant ~= -1 then
-    return 0
+-- The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+local function lock_board(b, side, castling, ask)
+  local bishops = b[8 | 6] | b[0 | 6]
+  local simple = b[8 | 1] | b[0 | 1] | b[8 | 2] | b[0 | 2] | bishops
+  if (b[8] | b[0]) ~= simple then
+    return rook_or_queen_free(b) and 0 or boxed_test(b, side, castling, ask)
   end
-  return lock_board(p.bb, p.side, p.castling, ask)
+  if bishops == 0 then
+    local after = zeros(16)
+    if forced_step(b, side, after) then
+      return simple_test(after, side ~ 8, ask)
+    end
+  end
+  return simple_test(b, side, ask)
+end
+
+local function lock_test(p, ask)
+  return p.en_passant ~= -1 and 0 or lock_board(p.bb, p.side, p.castling, ask)
 end
 
 -- Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1559,8 +1575,6 @@ local function static_tests(p, ask, tests)
   end
   return proven
 end
-
--- Is the side to move in a pawn's check?
 
 -- ==== 9. The stuck mater and the stalemated side, move by move ====
 
@@ -1623,7 +1637,7 @@ local function can_move(b, mover, en_passant)
   return false
 end
 
--- After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+-- After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
 -- a legal move? With quiet, a move that gives check counts as one that leaves it a move.
 local function leaves_a_move(b, side, from, to, kind, now, two, en_passant, quiet)
   local mater = side ~ 8
@@ -1738,16 +1752,14 @@ local function every_move_sticks(b, side, castling, en_passant, quiet, none_is_r
       end
     end
   end
-  local t41
+  local t42
   if quiet then
-    t41 = none_is_right
+    t42 = none_is_right
   else
-    t41 = not check
+    t42 = not check
   end
-  return any or t41
+  return any or t42
 end
-
--- The stuck mater, for the side to move.
 
 -- The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
 -- has none or more than one.
@@ -1808,9 +1820,9 @@ local function only_move(b, side)
 end
 
 -- The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
--- moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-local function stalemated_side(p, flagged)
-  local b = p.bb
+-- moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+-- en passant right.
+local function stalemated_on(b, side, castling, flagged)
   local mater = flagged ~ 8
   if b[flagged] ~= (b[flagged | 1] | b[flagged | 2]) then
     return false
@@ -1818,11 +1830,8 @@ local function stalemated_side(p, flagged)
   if (b[mater | 4] | b[mater | 5] | b[mater | 3]) ~= 0 then
     return false
   end
-  if p.en_passant ~= -1 then
-    return false
-  end
-  if p.side == mater then
-    return every_move_sticks(b, mater, p.castling, -1, true, false)
+  if side == mater then
+    return every_move_sticks(b, mater, castling, -1, true, false)
   end
   local move = only_move(b, flagged)
   if move < 0 then
@@ -1842,7 +1851,11 @@ local function stalemated_side(p, flagged)
   after[flagged | ((b[flagged | 2] & f) ~= 0 and 2 or 1)] = after[flagged | ((b[flagged | 2] & f) ~= 0 and 2 or 1)] ~ (f | t)
   after[flagged] = after[flagged] ~ (f | t)
   local two = (b[flagged | 1] & f) ~= 0 and (to == from + 16 or from == to + 16)
-  return every_move_sticks(after, mater, p.castling, two and ((from + to) >> 1) or -1, true, true)
+  return every_move_sticks(after, mater, castling, two and ((from + to) >> 1) or -1, true, true)
+end
+
+local function stalemated_side(p, flagged)
+  return p.en_passant == -1 and stalemated_on(p.bb, p.side, p.castling, flagged)
 end
 
 -- Of the sides in ask not yet in proven, those it proves, with proven.
@@ -2145,8 +2158,6 @@ local function add_gap(c, cost, open)
   end
 end
 
--- Can `open` be left to the helpers? Not the king's own square, and one of them for each square.
-
 -- Every way of the mater's men from number j on to cover the net, after `cost` moves that cover `covered`.
 local function cover_net(c, whole, j, cost, covered)
   local fronts = c.region.fronts
@@ -2161,8 +2172,8 @@ local function cover_net(c, whole, j, cost, covered)
     end
   end
   if j == c.mater_men - 1 then
-    local t35 = whole & ~covered
-    if (t35 & 1) == 0 and bits_in[t35] <= c.helpers then
+    local t36 = whole & ~covered
+    if (t36 & 1) == 0 and bits_in[t36] <= c.helpers then
       add_gap(c, cost, whole & ~covered)
     end
     while fronts[i] >= 0 and cost + (fronts[i] >> 9) < c.limit do
@@ -2949,20 +2960,17 @@ local function put(p, sq, man)
   return before
 end
 
--- Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
--- pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
--- side has lost men.
 local function material_problem(p)
   for i = 0, 1 do
     local us = i == 0 and 8 or 0
     local pawns = count(p.bb[us | 1])
     local bishops = p.bb[us | 6]
-    local t36 = count(p.bb[us | 3])
-    local t37 = count(p.bb[us | 5])
-    local t38 = count(p.bb[us | 4])
-    local t39 = count(bishops & DARK_SQUARES)
-    local t40 = count(bishops & ~DARK_SQUARES)
-    local extra = (t36 > 1 and (t36 - 1) or 0) + (t37 > 2 and (t37 - 2) or 0) + (t38 > 2 and (t38 - 2) or 0) + (t39 > 1 and (t39 - 1) or 0) + (t40 > 1 and (t40 - 1) or 0)
+    local t37 = count(p.bb[us | 3])
+    local t38 = count(p.bb[us | 5])
+    local t39 = count(p.bb[us | 4])
+    local t40 = count(bishops & DARK_SQUARES)
+    local t41 = count(bishops & ~DARK_SQUARES)
+    local extra = (t37 > 1 and (t37 - 1) or 0) + (t38 > 2 and (t38 - 2) or 0) + (t39 > 2 and (t39 - 2) or 0) + (t40 > 1 and (t40 - 1) or 0) + (t41 > 1 and (t41 - 1) or 0)
     if pawns > 8 then
       return 5
     end
@@ -2976,12 +2984,16 @@ local function material_problem(p)
   local fewest = zeros(9)   -- [j]: the fewest file changes for the pawns so far, from the first j starting files
   for i = 0, 1 do
     local us = i == 0 and 8 or 0
+    local pawns = p.bb[us | 1]
     local pawn_file = FILE_A
+    if ((fill_north(pawns, ALL) << 8) & pawns) == 0 then
+      goto continue   -- no two on one file: each may have stayed on its own
+    end
     for j = 0, 8 do
       fewest[j] = 0
     end
     for file = 0, 7 do
-      local n = count(p.bb[us | 1] & pawn_file)
+      local n = count(pawns & pawn_file)
       pawn_file = pawn_file << 1
       for one = 0, n - 1 do
         local left = fewest[0]
@@ -2997,6 +3009,7 @@ local function material_problem(p)
     if fewest[8] > 16 - count(p.bb[us ~ 8]) then
       return 8
     end
+    ::continue::
   end
   return 0
 end
@@ -3064,13 +3077,13 @@ local function check_explained(p, en_passant, quiet)
     local rank = white and (s >> 3) or (7 - (s >> 3))
     local one = s - up
     all = all & (all - 1)
-    local t42
+    local t43
     if kind == 1 then
-      t42 = rank >= 2
+      t43 = rank >= 2
     else
-      t42 = promoted and kind ~= 2 and rank == 7
+      t43 = promoted and kind ~= 2 and rank == 7
     end
-    if not quiet and t42 then   -- a pawn's advance or capture
+    if not quiet and t43 then   -- a pawn's advance or capture
       local free = (empty & (1 << one)) ~= 0
       if free and answers_all(king, checking, s, 1 << one) and safe_with(p, one, mover | 1, s, 0, -1, 0) then
         return true

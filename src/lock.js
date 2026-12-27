@@ -12,12 +12,18 @@
    decides. Only a position that passes the lock detector's quick checks gets the full census
    below, which its fixed point reads.
 
+   The detector itself is lock-core.js: lockBoard, on bitboards, for one side or both, written by
+   tools/arbiter/build.py from the source that the arbiter in every language is written from. Here
+   are its callers, when to ask it (testsAfter), and the same detector written out set by set, which
+   gives a lock's certificate, the sets themselves (lockSets): the ladder never runs that one, the
+   tests and the page do.
+
    From the board it needs the piece sets, the en passant square and a few shifts of a set of
    squares; it generates no move and searches nothing. */
 
-import { BISHOP, BLACK, DARK_SQUARES, diagonalHi, diagonalLo, KING,
-         KNIGHT, NO_SQUARE, northHi, northLo, PAWN, popcount, QUEEN, RANK_1, RANK_8, ROOK,
+import { BISHOP, BLACK, diagonalHi, diagonalLo, KING, NO_SQUARE, northHi, northLo, PAWN, RANK_1, RANK_8,
          sideways, southHi, southLo, WHITE, zoneHi, zoneLo } from './board.js';
+import { lockBoard } from './lock-core.js';
 import { materialTest } from './material.js';
 
 /* The census of the lock detector, taken into this typed array (pairs of words, see the C_
@@ -35,13 +41,6 @@ function takeCensus(pos) {
     c[C_WHITE_KING + at] = lo[color | KING];    c[C_WHITE_KING + at + 1] = hi[color | KING];
     c[C_WHITE_BISHOPS + at] = lo[color | BISHOP]; c[C_WHITE_BISHOPS + at + 1] = hi[color | BISHOP];
   }
-}
-
-/** Does a side have two bishops on squares of one colour (only a promotion makes that)? */
-function twinBishops(lo, hi) {
-  if (!(lo | hi)) return false;
-  return popcount(lo & DARK_SQUARES) + popcount(hi & DARK_SQUARES) > 1 ||
-         popcount(lo & ~DARK_SQUARES) + popcount(hi & ~DARK_SQUARES) > 1;
 }
 
 /* ─── The lock detector ────────────────────────────────────────────────────────────────
@@ -70,7 +69,7 @@ function twinBishops(lo, hi) {
      wWall   white pawns that are walls: those Black can never take
      bWall   the same for Black
    The plain loop updates all ten sets on every pass (the Rust engine keeps it as
-   lock_leaks_reference, and rust/examples/lockcheck.rs compares the two). They do not all
+   lock_test_reference, and rust/examples/lockcheck.rs compares the two). They do not all
    depend on each other, though. The cycle is walls -> fixed pawns -> king reaches ->
    capture squares -> walls; the cones and the bishops' reaches are read only by the leak tests,
    never by the cycle. So the cycle runs alone, on six sets, flooding each king reach and capture
@@ -134,14 +133,6 @@ let netWFixedL = 0, netWFixedH = 0, netBFixedL = 0, netBFixedH = 0;
 
 /** Does the structure leak to the flagged king? */
 function lockLeaks(flagged) { return lockLevelLeaks() || netLeaks(flagged); }
-
-/** The same for both sides: of the sides in `ask` (FLAGGED_* bits), those whose king the
-    structure leaks to. */
-function lockLeaks2(ask) {
-  if (lockLevelLeaks()) return ask;
-  return ((ask & FLAGGED_WHITE) && netLeaks(WHITE) ? FLAGGED_WHITE : 0) |
-         ((ask & FLAGGED_BLACK) && netLeaks(BLACK) ? FLAGGED_BLACK : 0);
-}
 
 /** The structure up to the mating net: true when it leaks whichever side is flagged. */
 function lockLevelLeaks() {
@@ -270,15 +261,7 @@ function netLeaks(flagged) {
 
 /** The lock detector: can `flagged` never be mated, by the structure of pawns, kings and bishops? */
 export function lockTest(pos, flagged) {
-  const lo = pos.lo, hi = pos.hi;
-  // No knight, rook or queen may stand on the board (the usual case in a game: tested first).
-  if (lo[WHITE | KNIGHT] | hi[WHITE | KNIGHT] | lo[BLACK | KNIGHT] | hi[BLACK | KNIGHT] |
-      lo[WHITE | ROOK] | hi[WHITE | ROOK] | lo[BLACK | ROOK] | hi[BLACK | ROOK] |
-      lo[WHITE | QUEEN] | hi[WHITE | QUEEN] | lo[BLACK | QUEEN] | hi[BLACK | QUEEN]) return false;
-  if (pos.ep !== NO_SQUARE) return false;
-  if (twinBishops(lo[WHITE | BISHOP], hi[WHITE | BISHOP]) || twinBishops(lo[BLACK | BISHOP], hi[BLACK | BISHOP])) return false;
-  takeCensus(pos);
-  return !lockLeaks(flagged);
+  return pos.ep === NO_SQUARE && lockBoard(pos.lo, pos.hi, flagged === WHITE ? FLAGGED_WHITE : FLAGGED_BLACK) !== 0;
 }
 
 /** The certificate itself, for tests and for showing a lock: null when the lock detector does not
@@ -306,16 +289,7 @@ export function cannotMate(pos, flagged) { return materialTest(pos, flagged) || 
 /** The lock detector for both sides at once: of the sides in `ask` (FLAGGED_* bits), those it
     proves unable to be mated, the same answers as lockTest with each side flagged. The structure
     is computed once for both, its mating net once for each. */
-export function lockTest2(pos, ask) {
-  const lo = pos.lo, hi = pos.hi;
-  if (lo[WHITE | KNIGHT] | hi[WHITE | KNIGHT] | lo[BLACK | KNIGHT] | hi[BLACK | KNIGHT] |
-      lo[WHITE | ROOK] | hi[WHITE | ROOK] | lo[BLACK | ROOK] | hi[BLACK | ROOK] |
-      lo[WHITE | QUEEN] | hi[WHITE | QUEEN] | lo[BLACK | QUEEN] | hi[BLACK | QUEEN]) return 0;
-  if (pos.ep !== NO_SQUARE) return 0;
-  if (twinBishops(lo[WHITE | BISHOP], hi[WHITE | BISHOP]) || twinBishops(lo[BLACK | BISHOP], hi[BLACK | BISHOP])) return 0;
-  takeCensus(pos);
-  return ask & ~lockLeaks2(ask);
-}
+export function lockTest2(pos, ask) { return pos.ep === NO_SQUARE ? lockBoard(pos.lo, pos.hi, ask) : 0; }
 
 /** The static tests for both sides at once: of the sides in `ask` (FLAGGED_* bits), those the
     material test or the lock detector proves unable to be mated (cannotMate with each side flagged). */

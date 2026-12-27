@@ -193,29 +193,29 @@ any.
 
 | language | legal moves, millions a second | a Lichess position, µs |
 |---|---|---|
-| Zig | 617 | 0.73 |
-| Crystal | 504 | 2.4 |
-| Nim | 475 | 1.93 |
-| Rust | 475 | 1.24 |
-| C | 396 | 1.10 |
-| C++ | 388 | 1.50 |
-| Go | 380 | 2.2 |
-| OCaml | 264 | 2.4 |
+| Zig | 602 | 0.77 |
+| Rust | 502 | 1.17 |
+| Crystal | 483 | 2.4 |
+| Nim | 467 | 1.99 |
+| C | 396 | 1.07 |
+| C++ | 388 | 1.53 |
+| Go | 376 | 2.3 |
 | Swift | 262 | 6.9 |
-| Java | 262 | 6.7 |
-| Kotlin | 257 | 6.9 |
-| Scala | 240 | 8.7 |
-| Haskell | 204 | 17.3 |
-| Dart | 186 | 3.7 |
-| Pascal | 140 | 2.6 |
-| C# | 123 | 7.7 |
-| JavaScript | 95 | 7.3 |
-| TypeScript | 83 | 7.7 |
-| Elixir | 16.8 | 44 |
-| Lua | 8.2 | 49 |
-| PHP | 3.8 | 42 |
-| Python | 2.2 | 88 |
-| Ruby | 1.36 | 106 |
+| Java | 262 | 6.1 |
+| OCaml | 248 | 2.5 |
+| Kotlin | 246 | 7.3 |
+| Scala | 226 | 8.7 |
+| Haskell | 202 | 18.5 |
+| Dart | 181 | 3.9 |
+| Pascal | 133 | 2.9 |
+| C# | 122 | 6.7 |
+| JavaScript | 97 | 4.6 |
+| TypeScript | 79 | 5.3 |
+| Elixir | 17.6 | 44 |
+| Lua | 7.7 | 51 |
+| PHP | 3.7 | 44 |
+| Python | 2.1 | 88 |
+| Ruby | 1.32 | 105 |
 
 This is the fast version of Mateless, the one proposed to Lichess. The full version's extras (the
 frozen kings and the other rules of

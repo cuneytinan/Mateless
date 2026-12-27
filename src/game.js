@@ -9,7 +9,7 @@
                    (the side to move must match). */
 
 import { BLACK, checkPromotion, doMove, fail, findLegalMove, hasLegalMove, KEY_WORDS, keysEqual,
-         legalMoves, MOVE_STRIDE, QUEEN, SHARED_CONTEXT, squareName, WHITE, writeKey } from './board.js';
+         legalMoves, QUEEN, SHARED_CONTEXT, squareName, WHITE, writeKey } from './board.js';
 import { cannotMate } from './lock.js';
 import { DOMINO_BUDGET, DOMINO_PLY } from './domino.js';
 import { Flags, isDeadPosition, proveCannotBeMated } from './ladder.js';
@@ -119,7 +119,6 @@ export class Game {
     this.position = position.clone();
     this.history = new Int32Array(KEY_WORDS * 64);
     this.length = 0;
-    this.buffer = new Int32Array(MOVE_STRIDE);
     this.record();
     /** How many times the current position has occurred. */
     this.repetitions = 1;
@@ -162,7 +161,7 @@ export class Game {
   /** Plays a legal move and returns the game status after it. */
   play(from, to, promotion = QUEEN) {
     checkPromotion(promotion);
-    const move = findLegalMove(this.position, from, to, this.buffer);
+    const move = findLegalMove(this.position, from, to);
     if (move < 0) fail('illegal move ' + squareName(from) + squareName(to));
     doMove(this.position, move, promotion);
     this.position.undoTop = 0;

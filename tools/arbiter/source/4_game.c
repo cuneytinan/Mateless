@@ -83,10 +83,11 @@ static int material_problem(const Position *p) {
     int fewest[9];   /* [j]: the fewest file changes for the pawns so far, from the first j starting files */
     for (int i = 0; i < 2; i++) {
         int us = i == 0 ? WHITE : BLACK;
-        U64 pawn_file = FILE_A;
+        U64 pawns = men(p, us | PAWN), pawn_file = FILE_A;
+        if ((north(fill_north(pawns, ALL)) & pawns) == 0) continue;   /* no two on one file: each may have stayed on its own */
         for (int j = 0; j < 9; j++) fewest[j] = 0;
         for (int file = 0; file < 8; file++) {
-            int n = count(men(p, us | PAWN) & pawn_file);
+            int n = count(pawns & pawn_file);
             pawn_file = pawn_file << 1;
             for (int one = 0; one < n; one++) {
                 int left = fewest[0];

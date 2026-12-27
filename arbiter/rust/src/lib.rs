@@ -536,7 +536,7 @@ fn attacks_of(bb: &[u64], by: i32, occ: u64) -> u64 {
     a
 }
 
-// Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+// Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 fn en_passant_legal(p: &Position, from: i32, to: i32) -> bool {
     let us: i32 = p.side;
     let them: i32 = us ^ WHITE;
@@ -746,7 +746,7 @@ fn targets_of(p: &Position, from: i32, c: &Context) -> u64 {
     (rook_from(from, occupied(p)) | bishop_from(from, occupied(p))) & allowed
 }
 
-// The flags of the move from . to of a man of this kind.
+// The flags of the move from -> to of a man of this kind.
 #[inline(always)]
 fn flags_of(p: &Position, kind: i32, from: i32, to: i32) -> i32 {
     if kind == PAWN {
@@ -1331,33 +1331,6 @@ fn fill_south(g: u64, p: u64) -> u64 {
     b | (r & (b >> 32))
 }
 
-// The king's reach from k through the squares of m.
-#[inline(always)]
-fn fill_king(k: u64, m: u64) -> u64 {
-    let not_a: u64 = m & !FILE_A;
-    let not_h: u64 = m & !FILE_H;
-    let mut last: u64 = 0;
-    let mut w: u64 = k;
-    while w != last {
-        let v: u64 = w | (w << 8) | (w >> 8);
-        last = w;
-        w |= (v & m) | ((v << 1) & not_a) | ((v >> 1) & not_h);
-    }
-    w
-}
-
-// The bishops' reach from b through the squares of m.
-#[inline(always)]
-fn fill_bishops(b: u64, m: u64) -> u64 {
-    let mut last: u64 = 0;
-    let mut w: u64 = b;
-    while w != last {
-        last = w;
-        w |= diagonal(w) & m;
-    }
-    w
-}
-
 // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 #[inline(always)]
 fn takes_south(t: u64, wall: u64) -> u64 {
@@ -1390,31 +1363,31 @@ fn take_census(b: &[u64], c: &mut Census) {
     c.b_twin = twin_squares(c.bb);
 }
 
-// The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-fn net_leaks(c: &Census, s: &Reach, flagged: i32) -> bool {
-    let white: bool = flagged == WHITE;
-    let hits: u64 = if white {
-        diagonal(s.b_bish) | sideways(south(s.b_cone))
-    } else {
-        diagonal(s.w_bish) | sideways(north(s.w_cone))
-    };
-    let king: u64 = if white { s.w_king } else { s.b_king };
-    let free: u64 =
-        !((if white { s.w_cone } else { s.b_cone }) | s.boxed | zone(if white { s.b_king } else { s.w_king }) | hits);
-    let spare: u64 = free & !(if white { s.w_bish } else { s.b_bish });
-    let two: u64 = (north(free) | south(free)) & sideways(free) & !(if white { c.w_twin } else { c.b_twin });
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+#[inline(always)]
+fn net_catches(hits: u64, king: u64, bishops: u64, cone: u64, mater: u64, boxed: u64, twins: u64) -> bool {
+    let free: u64 = !(cone | boxed | zone(mater) | hits);
+    let spare: u64 = free & !bishops;
+    let two: u64 = (north(free) | south(free)) & sideways(free) & !twins;
     (hits & king & !(sideways(spare) | north(spare) | south(spare) | two)) != 0
 }
 
 // Of the sides in ask, those whose king the net can catch.
-#[inline(always)]
 fn net_leaks_to(c: &Census, s: &Reach, ask: i32) -> i32 {
     let mut leaks: i32 = 0;
-    if (ask & ASK_WHITE) != 0 && net_leaks(c, s, WHITE) {
-        leaks |= ASK_WHITE;
+    if (ask & ASK_WHITE) != 0 {
+        let hits: u64 = diagonal(s.b_bish) | sideways(south(s.b_cone));
+        if net_catches(hits, s.w_king, s.w_bish, s.w_cone, s.b_king, s.boxed, c.w_twin) {
+            leaks |= ASK_WHITE;
+        }
     }
-    if (ask & ASK_BLACK) != 0 && net_leaks(c, s, BLACK) {
-        leaks |= ASK_BLACK;
+    if (ask & ASK_BLACK) != 0 {
+        let hits: u64 = diagonal(s.w_bish) | sideways(north(s.w_cone));
+        if net_catches(hits, s.b_king, s.b_bish, s.b_cone, s.w_king, s.boxed, c.b_twin) {
+            leaks |= ASK_BLACK;
+        }
     }
     leaks
 }
@@ -1425,8 +1398,8 @@ fn pawns_break(w_cone: u64, b_cone: u64) -> bool {
     ((w_cone & RANK_8) | (b_cone & RANK_1) | (north(sideways(w_cone)) & b_cone)) != 0
 }
 
-// One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-// . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 // structure leaks whichever side is asked about, otherwise the sets the net reads.
 fn lock_level(c: &Census, out: &mut Reach) -> bool {
     let wp: u64 = c.wp;
@@ -1453,8 +1426,27 @@ fn lock_level(c: &Census, out: &mut Reach) -> bool {
         if w_wall == w_wall_before && b_wall == b_wall_before && wf == w_fixed && bf == b_fixed {
             break;
         }
-        let w: u64 = fill_king(w_king, !(wf | sideways(south(bf))));
-        let b: u64 = fill_king(b_king, !(bf | sideways(north(wf))));
+        let mut w: u64 = w_king;
+        let mut b: u64 = b_king;
+        let w_open: u64 = !(wf | sideways(south(bf)));
+        let b_open: u64 = !(bf | sideways(north(wf)));
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        let w_east: u64 = w_open & !FILE_A;
+        let w_west: u64 = w_open & !FILE_H;
+        let b_east: u64 = b_open & !FILE_A;
+        let b_west: u64 = b_open & !FILE_H;
+        let mut w_seen: u64 = 0;
+        let mut b_seen: u64 = 0;
+        while ((w ^ w_seen) | (b ^ b_seen)) != 0 {
+            let mut v: u64 = w | (w << 8) | (w >> 8);
+            let mut u: u64 = b | (b << 8) | (b >> 8);
+            w_seen = w | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b_seen = b | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+            v = w_seen | (w_seen << 8) | (w_seen >> 8);
+            u = b_seen | (b_seen << 8) | (b_seen >> 8);
+            w = w_seen | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b = b_seen | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+        }
         let bt: u64 = takes_south(b_take | b, b_wall);
         let wt: u64 = takes_north(w_take | w, w_wall);
         changed = wf != w_fixed || bf != b_fixed || w != w_king || b != b_king || bt != b_take || wt != w_take;
@@ -1473,8 +1465,22 @@ fn lock_level(c: &Census, out: &mut Reach) -> bool {
         return false;
     }
     if (w_bish | b_bish) != 0 {
-        w_bish = fill_bishops(w_bish, !(w_fixed | b_fixed));
-        b_bish = fill_bishops(b_bish, !(w_fixed | b_fixed));
+        let open: u64 = !(w_fixed | b_fixed);
+        // and both sides' bishops
+        let open_east: u64 = open & !FILE_A;
+        let open_west: u64 = open & !FILE_H;
+        let mut wb_seen: u64 = 0;
+        let mut bb_seen: u64 = 0;
+        while ((w_bish ^ wb_seen) | (b_bish ^ bb_seen)) != 0 {
+            let mut v: u64 = (w_bish << 8) | (w_bish >> 8);
+            let mut u: u64 = (b_bish << 8) | (b_bish >> 8);
+            wb_seen = w_bish | ((v << 1) & open_east) | ((v >> 1) & open_west);
+            bb_seen = b_bish | ((u << 1) & open_east) | ((u >> 1) & open_west);
+            v = (wb_seen << 8) | (wb_seen >> 8);
+            u = (bb_seen << 8) | (bb_seen >> 8);
+            w_bish = wb_seen | ((v << 1) & open_east) | ((v >> 1) & open_west);
+            b_bish = bb_seen | ((u << 1) & open_east) | ((u >> 1) & open_west);
+        }
         if ((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0 {
             return false; // a bishop meets a pawn's path
         }
@@ -1489,31 +1495,41 @@ fn lock_level(c: &Census, out: &mut Reach) -> bool {
     true
 }
 
-// Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-// square, no two bishops of one side on one colour.
-fn lock_test(p: &Position, ask: i32) -> i32 {
-    if p.en_passant != NO_SQUARE {
-        return 0;
-    }
-    let pieces: u64 = men(p, WHITE | KNIGHT)
-        | men(p, WHITE | ROOK)
-        | men(p, WHITE | QUEEN)
-        | men(p, BLACK | KNIGHT)
-        | men(p, BLACK | ROOK)
-        | men(p, BLACK | QUEEN);
-    if pieces != 0 {
-        return 0;
-    }
-    let mut c = Census::new();
-    take_census(&p.bb, &mut c);
+// Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+// bishops of one side on one colour.
+fn lock_census(c: &Census, ask: i32) -> i32 {
     if (c.w_twin | c.b_twin) != 0 {
         return 0;
     }
     let mut s = Reach::new();
-    if !lock_level(&c, &mut s) {
+    if !lock_level(c, &mut s) {
         return 0;
     }
-    ask & !net_leaks_to(&c, &s, ask)
+    ask & !net_leaks_to(c, &s, ask)
+}
+
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+fn lock_board(b: &[u64], ask: i32) -> i32 {
+    let pieces: u64 = b[(WHITE | KNIGHT) as usize]
+        | b[(WHITE | ROOK) as usize]
+        | b[(WHITE | QUEEN) as usize]
+        | b[(BLACK | KNIGHT) as usize]
+        | b[(BLACK | ROOK) as usize]
+        | b[(BLACK | QUEEN) as usize];
+    if pieces != 0 {
+        return 0;
+    }
+    let mut c = Census::new();
+    take_census(b, &mut c);
+    lock_census(&c, ask)
+}
+
+fn lock_test(p: &Position, ask: i32) -> i32 {
+    if p.en_passant != NO_SQUARE {
+        0
+    } else {
+        lock_board(&p.bb, ask)
+    }
 }
 
 // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1932,12 +1948,16 @@ fn material_problem(p: &Position) -> i32 {
     let mut fewest = [0i32; 9]; // [j]: the fewest file changes for the pawns so far, from the first j starting files
     for i in 0..2 {
         let us: i32 = if i == 0 { WHITE } else { BLACK };
+        let pawns: u64 = men(p, us | PAWN);
         let mut pawn_file: u64 = FILE_A;
+        if (north(fill_north(pawns, ALL)) & pawns) == 0 {
+            continue; // no two on one file: each may have stayed on its own
+        }
         for j in 0..9 {
             fewest[j as usize] = 0;
         }
         for file in 0..8 {
-            let n: i32 = count(men(p, us | PAWN) & pawn_file);
+            let n: i32 = count(pawns & pawn_file);
             pawn_file = pawn_file << 1;
             for _ in 0..n {
                 let mut left: i32 = fewest[0];

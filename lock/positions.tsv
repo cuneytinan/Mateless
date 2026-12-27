@@ -1,7 +1,7 @@
 # The positions the lock detector is tested on, in every language: written by tools/lock-positions.js,
 # labelled by mateless.js. One line per position: the FEN, then 1 if White can never be mated (the
 # lock detector proves it) or 0, then the same for Black.
-# 36291 positions: 12660 locked for both sides, 127 for White only, 117 for Black only, 23387 for neither.
+# 36299 positions: 12660 locked for both sides, 129 for White only, 119 for Black only, 23391 for neither.
 8/8/4k3/3p2p1/1p1P1pP1/1P3P2/8/3K4 b - - 0 1	1	1
 8/8/4k3/3p2p1/1p1P1pP1/1P6/5P2/3K4 w - - 0 1	0	0
 8/1p6/4k3/1P1p2p1/1p1P2P1/1P1K4/8/8 w - - 0 1	1	1
@@ -36293,3 +36293,11 @@ k7/5PP1/P1P1p3/8/3p2p1/3p3p/4PP2/5K2 b - - 0 1	0	0
 7K/Pp6/8/4k3/1P1p4/5P2/8/8 b - - 0 1	0	0
 8/P2P4/8/2K5/6P1/8/P6k/6b1 w - - 0 1	0	0
 1k6/4P3/p7/1P3p2/p7/p2PKP2/1P5p/8 w - - 0 1	0	0
+7K/8/8/8/8/7b/8/k7 w - - 0 1	0	1
+K7/8/7B/8/8/8/8/7k b - - 0 1	1	0
+k7/p1p1p1p1/P1P1P1Pp/5p2/1p1p1P1P/1P1P4/K7/8 b - - 0 1	0	0
+8/k7/1p1p4/1P1P1p1p/5P2/p1p1p1pP/P1P1P1P1/K7 w - - 0 1	0	0
+8/8/p1p3k1/2Pp2p1/Pp1P2P1/1P6/4K3/8 b - - 0 1	0	0
+8/4k3/1p6/pP1p2p1/2pP2P1/P1P3K1/8/8 w - - 0 1	0	0
+3kb3/8/2p1p1p1/1pPpP1P1/pP1P1Bp1/P5P1/6K1/8 b - - 0 1	0	1
+8/6k1/p5p1/Pp1p1bP1/1PpPp1p1/2P1P1P1/8/3KB3 w - - 0 1	1	0

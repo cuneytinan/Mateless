@@ -348,6 +348,45 @@ ML_CAN='''
 (* Can this side still be mated?%s *)
 val cannot_be_mated : search -> position -> bool -> %sproof
 '''
+def needed(head,b):  # of the helpers in head, those that b uses
+    parts=re.split(r'(?m)^(?=let[ \[]|external |type |\(\* )',head); names=[]
+    for x in parts:
+        m=re.match(r'(let|external|type)(?:\[@inline\])? (?:\( (\S+) \)|(\w+))',x); names.append(m and (m[1],m[2] or m[3]))
+    def uses(n,x):
+        if not n[1][0].isalpha(): return re.search(r'(?<=\s)'+re.escape(n[1])+r'(?=\s)',x)
+        return re.search(r': '+n[1]+r'\b' if n[0]=='type' else r'(?<![\w.])(?<!: )(?<!type )'+n[1]+r'(?!\w)',x)
+    bare=lambda x:re.sub(r'\(\* .*?\*\)','',x,flags=re.S); b=bare(b)
+    while True:
+        gone=[i for i,n in enumerate(names) if n and not uses(n,b) and not any(j!=i and uses(n,bare(x)) for j,x in enumerate(parts))]
+        if not gone: break
+        for i in reversed(gone): del parts[i],names[i]
+    keep=[x for i,x in enumerate(parts) if names[i] or i+1<len(parts) and names[i+1] or not x.startswith('(*')]
+    return re.sub(r'\n{3,}','\n\n',''.join(keep))
+def make_lock(v):
+    full=v=='lock-full'; b=trim(OCaml(Unit(full,True)).run(),''); head=ML_HEAD.replace('%%','%'); head=head[head.index('(* Sets of squares'):]
+    top='(* '+'\n   '.join(about(full,114))+' *)\n\n'; reads=re.search(r'type pieces = \{.*?\n\}\n',b,re.S)[0]
+    write('ocaml',v,'lock.ml',top+needed(head,b).strip()+'\n\n'+b.rstrip()+'''
+
+let from_fen fen =
+  let p = new_pieces () in
+  read_pieces p (Bytes.of_string fen) (String.length fen);
+  p
+''')
+    write('ocaml',v,'lock.mli',top+'(** What the lock detector reads from a position. *)\n'+reads+'''
+(** The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. *)
+val from_fen : string -> pieces
+
+(** Can White ([white] = true) or Black never be mated, by the lock detector? *)
+val cannot_be_mated : pieces -> bool -> bool
+
+(** Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position). *)
+val never_mated : pieces -> int
+'''+('''
+(** Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+    stalemated flagged side. *)
+val locked : pieces -> bool -> bool
+val stalemated_flagged : pieces -> bool -> bool
+''' if full else ''))
 def make(v):
     full=v=='full'; k=['seen','drawn','rule_seen','rule_dead'] if full else ['seen']; F=', full version' if full else ''
     l=OCaml(Unit(full)); b=trim(l.run(),ML_I)

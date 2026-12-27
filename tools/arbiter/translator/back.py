@@ -36,10 +36,10 @@ class Lang:
     def rename_comment(l,t):
         def f(m):
             w=m.group(0)
-            if w in l.fnames: return l.fnames[w]
+            if w in l.fnames and ('_' in w or m.string[m.end():m.end()+1]=='('): return l.fnames[w]
             if '_' in w and w.lower()==w: return l.vname(w)
             return w
-        t=t.replace('->','.').replace('*moves','moves')
+        t=re.sub(r'\b->\b','.',t).replace('*moves','moves')
         return re.sub(r'\b[a-z][a-z0-9_]*\b',f,t) if True else t
     # ---- output
     def w(l,t=''): l.out.append((l.IND*l.level+t) if t else '')
@@ -289,7 +289,10 @@ class Lang:
                 for y in x.a: calls(y)
             elif isinstance(x,S): [calls(y) for y in x.__dict__.values() if isinstance(y,(X,list))]
         for f in l.u.funcs: calls(f.body)
-        l.u.order=[(k,d) for k,d in l.u.order if not(k=='func' and d.name in l.small_f and d.static and d.name not in called)]
+        gone=[d for k,d in l.u.order if k=='func' and d.name in l.small_f and d.static and d.name not in called]
+        l.u.order=[(k,d) for k,d in l.u.order if d not in gone]
+        for d in gone:       # and what was said of them
+            for x in [x for x in l.pending if x+len(l.u.comments[x])==d.line and not l.u.comments[x][0].startswith('====')]: l.pending.remove(x)
     def inl_body(l,ss):
         for s in ss:
             for k in('c','l','r','e','init','a','b'):

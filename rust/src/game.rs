@@ -2,7 +2,7 @@
 //! current one has occurred, the two flags, and the platform's own rules (when the game ends by
 //! itself, when a draw may be claimed, how much of the ladder runs).
 
-use crate::board::{compute_context, do_move, generate_legal_moves, has_legal_move, write_key, Key, Position,
+use crate::board::{compute_context, do_move, find_legal_move, generate_legal_moves, has_legal_move, write_key, Key, Position,
     BLACK, FLAG_PROMO, MOVE_STRIDE, PROMOTION_ORDER, WHITE};
 use crate::domino::{Domino, DOMINO_BUDGET, DOMINO_PLY};
 use crate::ladder::{prove_cannot_be_mated, Flags};
@@ -125,9 +125,7 @@ impl Game {
     /// Plays a legal move and returns the game status after it; Err when it is not legal.
     pub fn play(&mut self, from: usize, to: usize, promotion: u8) -> Result<u8, &'static str> {
         if !PROMOTION_ORDER.contains(&promotion) { return Err("promotion must be QUEEN, ROOK, BISHOP or KNIGHT"); }
-        let n = generate_legal_moves(&self.position, &mut self.moves);
-        let wanted = (from | (to << 6)) as u32;
-        let mv = match self.moves[..n].iter().find(|&&m| m & 4095 == wanted) { Some(&m) => m, None => return Err("illegal move") };
+        let mv = find_legal_move(&self.position, from, to).ok_or("illegal move")?;
         do_move(&mut self.position, mv, promotion);
         self.position.forget_undo();
         self.ply += 1;

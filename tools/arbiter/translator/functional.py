@@ -1,9 +1,10 @@
 # For the functional languages: what each piece of code changes and what is needed after it, so that a loop becomes a
 # function of the variables it changes.
 from back import *
+VALUES=SMALL|{'Pieces'}
 class Fun(Lang):
     line_comment='--'
-    def isvalue(l,t): return isinstance(t,str) or (is_struct(t) and t[1] in SMALL)     # held in a variable, not in memory
+    def isvalue(l,t): return isinstance(t,str) or (is_struct(t) and t[1] in VALUES)     # held in a variable, not in memory
     def prepare(l):
         l.fs={f.name:f for f in l.u.funcs}
         for f in l.u.funcs:
@@ -19,7 +20,7 @@ class Fun(Lang):
                 return any(reads(y) for y in x.a)
             if isinstance(x,S):
                 for k,y in x.__dict__.items():
-                    if x.k=='assign' and k=='l' and y.op=='field' and y.a[0].op=='var' and y.a[0].a[0] is p: continue
+                    if x.k=='assign' and x.op=='=' and k=='l' and y.op=='field' and y.a[0].op=='var' and y.a[0].a[0] is p: continue
                     if isinstance(y,(list,tuple,X)) and reads(y): return True
             return False
         return not reads(ss)

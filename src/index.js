@@ -11,7 +11,8 @@
  * The source is in layers, one ES module each (src/); tools/build.js joins them into mateless.js,
  * one dependency-free file. Mateless itself, what this library adds:
  *   material.js   rung 1: the material test
- *   lock.js       rung 2: the lock detector, and the two static tests together
+ *   lock-core.js  rung 2: the lock detector itself, on bitboards
+ *   lock.js       when to ask it, its certificates, and the two static tests together
  *   domino.js     rung 3: the Domino search
  *   ladder.js     when each rung is asked, and the two flags a game keeps
  * Around it, so that it runs on its own:

@@ -168,8 +168,9 @@ function positionPool() {
   for (let i = 0; i < 3000 * SCALE; i++) add(pick(lichess));
   for (const fen of composed) { add(fen, false); add(fen, true); }
   // the lock detector's own test positions: locks and near misses, and every kind of small change to them
-  const locks = fs.readFileSync(path.join(ROOT, 'lock', 'positions.tsv'), 'utf8').split('\n').filter(l => l && l[0] !== '#').map(l => l.split('\t')[0]);
-  const withEp = fs.readFileSync(path.join(ROOT, 'lock', 'positions.tsv'), 'utf8').split('\n').map(l => l.split('\t')[0]).filter(f => / [a-h][36] /.test(f));
+  // the lock detector's own positions, the first 36,291: what is added at their end does not change these files
+  const locks = fs.readFileSync(path.join(ROOT, 'lock', 'positions.tsv'), 'utf8').split('\n').filter(l => l && l[0] !== '#').slice(0, 36291).map(l => l.split('\t')[0]);
+  const withEp = locks.filter(f => / [a-h][36] /.test(f));
   for (let i = 0; i < 500 * SCALE; i++) { const fen = pick(withEp), f = fen.split(' '); add(fen); f[3] = '-'; add(f.join(' ')); }
   for (let i = 0; i < 5000 * SCALE; i++) {
     const a = parse(pick(locks)), t = ri(5), sq = ri(64), side = pick('wb');
@@ -324,7 +325,8 @@ function positionPool() {
    men, locks and near misses, and real games with some of the men gone. [fen, strict, move rule] */
 function fullPool() {
   const pool = [], read = f => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
-  const locks = read('lock-full/positions.tsv').filter(l => l && l[0] !== '#').map(l => l.split('\t')[0]);
+  // (its first 66,903: what is added at its end does not change these files)
+  const locks = read('lock-full/positions.tsv').filter(l => l && l[0] !== '#').slice(0, 66903).map(l => l.split('\t')[0]);
   const lichess = read('test/chasolver/lichess.txt').filter(l => /^(WB|W-|-B|--) /.test(l)).map(l => l.slice(3).trim());
   const rows = zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'data', 'chasolver_unfair_games_2026-11-19.csv.gz'))).toString().split('\n').slice(1);
   for (let i = 0; i < 6000 * SCALE; i++) pool.push([pick(locks), rand() < 0.3, 0]);

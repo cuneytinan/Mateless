@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func bit(b bool) int {
+func digit(b bool) int {
 	if b {
 		return 1
 	}
@@ -44,7 +44,7 @@ func TestPositions(t *testing.T) {
 		if w != white || b != black {
 			bad++
 			if bad <= 10 {
-				fmt.Printf("wrong: %s expected %d %d got %d %d\n", fen, bit(white), bit(black), bit(w), bit(b))
+				fmt.Printf("wrong: %s expected %d %d got %d %d\n", fen, digit(white), digit(black), digit(w), digit(b))
 			}
 		}
 		n++

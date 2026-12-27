@@ -388,15 +388,115 @@ return M
 '''
 def clean_blank(b): return re.sub(r'\n{3,}','\n\n',b)
 SEC='==== 3. The position'
+LOCK_PHP='''<?php
+@ABOUT@declare(strict_types=1);
+
+namespace Mateless\\Lock@FULL@;
+
+@CLASSES@
+/** How the lock detector works; its answers are the functions at the end. */
+final class Lock
+{
+@BODY@
+}
+
+/** The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. */
+function fromFen(string $fen): Pieces
+{
+    static $ranks = [];   // the ranks met so far: the men of each kind on them, in the first eight squares
+    $i = strcspn($fen, ' ');
+    $men = [@ZEROS@];
+    $shift = 56;
+    foreach (explode('/', substr($fen, 0, $i)) as $rank) {
+        if ($shift < 0) break;
+        if (!isset($ranks[$rank])) {
+            $row = [];
+            $file = 0;
+            foreach ($rank === '' ? [] : str_split($rank) as $c) {
+                if ($c >= '1' && $c <= '8') {
+                    $file += (int) $c;
+                } else {
+                    $kind = [@KINDS@][$c] ?? @LAST@;
+                    if ($file < 8) $row[$kind] = ($row[$kind] ?? 0) | 1 << $file;
+                    $file++;
+                }
+            }
+            if (count($ranks) > 100000) $ranks = [];
+            $ranks[$rank] = $row;
+        }
+        foreach ($ranks[$rank] as $kind => $squares) $men[$kind] |= $squares << $shift;
+        $shift -= 8;
+    }
+    $p = new Pieces();
+    [@FIELDS@] = $men;
+    switch (substr($fen, $i, 7)) {
+        case ' b - - ': break;
+        case ' w - - ':@TURN@ break;
+        default: Lock::readFields($p, array_values(unpack('C*', $text = ltrim(substr($fen, $i), ' ') . ' ')), strlen($text), 0);
+    }
+    return $p;
+}
+
+@API@'''
+def make_lock(v):
+    full=v=='lock-full'; helpers=lambda t,end:t[:t.index(end)]
+    # Ruby
+    l=Ruby(Unit(full,True,True)); l.level=1; b=clean_blank(l.run()).rstrip()
+    t=helpers(RB_TABLES,'  # The squares a rook or bishop') if full else ''
+    write('ruby',v,'lock.rb','# frozen_string_literal: true\n\n'+''.join('# '+x+'\n' for x in about(full))+'module Lock\n'+t+b+'''
+
+  # The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+  def self.from_fen(fen)
+    p = Pieces.new
+    read_pieces(p, fen.bytes, fen.bytesize)
+    p
+  end
+end
+''')
+    # PHP
+    u=Unit(full,True,True,False); u.comments0=dict(u.comments); tr=dict(u.trailing); l=Php(u); l.level=1; b=clean_blank(l.run()).rstrip(); u.trailing=tr; cls=l.class_text()
+    b=re.sub(r'    // ==== 1\..*\n+(    // What the lock detector reads from.*\n+)?','',b)
+    t=''
+    if 'self::lsb(' in b:
+        q=[f'{1<<i} => {i}' for i in range(63)]; t='    private const LSB_OF = [\n'+'\n'.join('        '+', '.join(q[i:i+4])+',' for i in range(0,63,4)).rstrip(',')+'\n    ];\n\n'
+    h=PH_TABLES[PH_TABLES.index('    /** The lowest square'):PH_TABLES.index('    /** The squares a rook or bishop')].replace('self::$lsbOf','self::LSB_OF')
+    for n in('lsb','shr','count','pop'):
+        if not re.search(r'self::'+n+r'\(',b+re.sub(r'function '+n+r'\(.*?\n    }\n','',h,flags=re.S)): h=re.sub(r'(    /\*\*[^\n]*\n)?    private static function '+n+r'\(.*?\n    \}\n\n','',h,flags=re.S)
+    b=b.replace('private static function readFields','public static function readFields')
+    api=''
+    for n,ps,r,doc in(('cannotBeMated','Pieces $p, bool $white','bool','Can White ($white = true) or Black never be mated, by the lock detector?'),('neverMated','Pieces $p','int','Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position).'),
+        ('locked','Pieces $p, bool $white','bool','One half, for a program that asks the two at different times: the lock.'),('stalematedFlagged','Pieces $p, bool $white','bool','The other half, the last rule: the stalemated flagged side.'))[:4 if full else 2]:
+        api+=f'/** {doc} */\nfunction {n}({ps}): {r}\n{{\n    return Lock::{n}({", ".join(re.findall(r"[$][a-z]+",ps))});\n}}\n\n'
+    kinds=['whitePawns','blackPawns','whiteKing','blackKing','whiteBishops','blackBishops']+(['whiteKnights','blackKnights','whiteRooks','blackRooks','whiteQueens','blackQueens'] if full else ['others'])
+    fields='$p->'+', $p->'.join(kinds); k=fields.rfind(', ',0,100); fields=fields if len(fields)<100 else fields[:k+1]+'\n     '+fields[k+2:]
+    if len(fields.split('\n')[-1])>112: k=fields.rfind(', ',0,fields.index('\n')+105); fields=fields[:k+1]+'\n     '+fields[k+2:]
+    parts=dict(ZEROS=', '.join(['0']*len(kinds)),KINDS=', '.join(f"'{c}' => {i}" for i,c in enumerate('PpKkBbNnRrQq' if full else 'PpKkBb')),LAST=str(len(kinds)-1),FIELDS=fields,TURN=' $p->whiteToMove = true;' if full else '',ABOUT=''.join('// '+x+'\n' for x in about(full)),FULL='\\Full' if full else '',CLASSES=cls.rstrip()+'\n',BODY=t+h+b,API=api.rstrip('\n')+'\n')
+    write('php',v,'lock.php',re.sub(r'@(\w+)@',lambda m:parts[m[1]],LOCK_PHP))
+    # Lua
+    b=clean_blank(Lua(Unit(full,True,True)).run()).rstrip(); t=helpers(LU_TABLES,'\n-- The squares a rook or bishop')
+    if not full: t=''
+    names=['cannot_be_mated','never_mated']+(['locked','stalemated_flagged'] if full else [])
+    write('lua',v,'lock.lua',''.join('-- '+x+'\n' for x in about(full))+'-- The numbers with names stand in the code as numbers. Lua 5.4 or later.\n\n'+t+b+'''
+
+-- The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+local function from_fen(fen)
+  local p, text = new_pieces(), {}
+  for i = 1, #fen do text[i - 1] = fen:byte(i) end
+  read_pieces(p, text, #fen)
+  return p
+end
+
+return {
+  from_fen = from_fen,'''+''.join(f'\n  {n} = {n},' for n in names)+'\n}\n')
 def make(v):
     full=v=='full'; F=', full version' if full else ''
     # Ruby
-    l=Ruby(Unit(full)); l.level=1; b=clean_blank(l.run()); a,c=split_after(b,'  # '+SEC)
+    l=Ruby(Unit(full,False,True)); l.level=1; b=clean_blank(l.run()); a,c=split_after(b,'  # '+SEC)
     t=RB_TABLES.replace('@BITS@','  BITS_IN = Array.new(512) { |i| count(i) }.freeze\n' if full else '').replace('@HAS@','\n  def self.set_has(s, k, at)\n    s.key?(k[at])\n  end\n' if full else '')
     c=c.replace('  # The region of the pawns',RB_PLACE+'  # The region of the pawns',1) if full else c
     write('ruby',v,'mateless.rb',RB_HEAD%F+a.rstrip('\n')+'\n\n'+t+c.rstrip('\n')+'\n'+RB_TAIL); write('ruby',v,'test.rb',test('test.rb',full,', move_rule'))
     # PHP
-    u=Unit(full); u.comments0=dict(u.comments); tr=dict(u.trailing); l=Php(u); l.level=1; b=clean_blank(l.run()); u.trailing=tr; cls=l.class_text(); a,c=split_after(b,'    // '+SEC)
+    u=Unit(full,False,True); u.comments0=dict(u.comments); tr=dict(u.trailing); l=Php(u); l.level=1; b=clean_blank(l.run()); u.trailing=tr; cls=l.class_text(); a,c=split_after(b,'    // '+SEC)
     t=PH_TABLES.replace('@BITS@','\n    private static array $bitsIn = [];   // how many bits a number below 512 has' if full else '').replace('@BUILDBITS@','        for ($i = 0; $i < 512; $i++) self::$bitsIn[$i] = self::count($i);\n' if full else '')
     c2=c.replace('    // The region of the pawns',PH_PLACE+'    // The region of the pawns',1) if full else c
     has='''    private static function setHas(PositionSet $s, array $k, int $at): bool
@@ -407,7 +507,7 @@ def make(v):
 ''' if full else ''
     write('php',v,'mateless.php',PH_HEAD%F+cls+'\n'+PH_CLASS+a.rstrip('\n')+'\n\n'+t+PH_SETS.replace('@HAS@',has)+c2.rstrip('\n')+'\n'+PH_TAIL); write('php',v,'test.php',test('test.php',full,', $moveRule'))
     # Lua
-    l=Lua(Unit(full)); b=clean_blank(l.run()); a,c=split_after(b,'-- '+SEC)
+    l=Lua(Unit(full,False,True)); b=clean_blank(l.run()); a,c=split_after(b,'-- '+SEC)
     t=LU_TABLES.replace('@BITS@','local bits_in = {}\nfor i = 0, 511 do bits_in[i] = count(i) end\n' if full else '')
     s=LU_SETS.replace('@HAS@','local function set_has(s, k, at) return s.tags[k[at]] ~= nil end\n' if full else '')
     c2=c.replace('-- The region of the pawns',LU_PLACE+'-- The region of the pawns',1) if full else c

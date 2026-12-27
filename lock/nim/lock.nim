@@ -1,183 +1,347 @@
-## Mateless's lock detector, in its simplest form.
-##
-## Can a side never be mated? The lock detector answers yes when pawns, kings and bishops form a
-## structure that no series of legal moves can open (FIDE 5.2.2 dead position, 6.9 flag fall). It
-## reads bitboards only: it generates no move and searches nothing.
-##
-## Each king's reach (every square it may ever stand on) is grown from its square, never onto a
-## square that a pawn which can never move attacks. The pawns that can never move are those
-## blocked by a wall: a pawn the other side can never take. The squares where a side may take a
-## pawn grow from its king's reach, and so on, until nothing changes. The structure leaks if a
-## pawn can promote or capture, a bishop can reach a pawn's path, or the king of the side asked
-## about can reach a square the other side attacks where it has no sure flight.
-##
-## A knight, rook or queen on the board, two bishops of one side on squares of one colour, or a
-## possible en passant capture fails it at once. Sound, not complete: a structure it passes can
-## never be opened; one it fails may still be dead.
-##
-## Squares: a1 = 0, b1 = 1, ..., h8 = 63. A set of squares (a bitboard) is a uint64.
+# Mateless's lock detector: which side can never be mated, whatever legal moves are played, because the pawns, kings
+# and bishops are locked. On the standard library only; see ../README.md. A set of squares is a 64-bit integer, bit 0 =
+# a1, bit 1 = b1, ..., bit 63 = h8.
 
-import std/[bitops, strutils]
+{.push checks: off.}
 
-type
-  Pieces* = object
-    ## What the lock detector reads from a position.
-    whitePawns*, blackPawns*: uint64
-    whiteKing*, blackKing*: uint64
-    whiteBishops*, blackBishops*: uint64
-    others*: uint64    ## knights, rooks and queens of both sides
-    enPassant*: bool   ## the side to move can capture en passant
+# ==== 1. What the lock detector reads ====
 
-const
-  fileA = 0x0101010101010101'u64
-  fileH = 0x8080808080808080'u64
-  rank1 = 0x00000000000000FF'u64
-  rank8 = 0xFF00000000000000'u64
-  dark = 0xAA55AA55AA55AA55'u64   # the dark squares; a1 is dark
+# What the lock detector reads from a position: sets of squares, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
+type Pieces* = object
+  whitePawns*: uint64
+  blackPawns*: uint64
+  whiteKing*: uint64
+  blackKing*: uint64
+  whiteBishops*: uint64
+  blackBishops*: uint64
+  others*: uint64   # knights, rooks and queens of both sides
+  enPassant*: bool   # the side to move can capture en passant
 
-proc north(s: uint64): uint64 = s shl 8
-proc south(s: uint64): uint64 = s shr 8
-proc sideways(s: uint64): uint64 = ((s shl 1) and not fileA) or ((s shr 1) and not fileH)
-proc zone(s: uint64): uint64 =   # s and every square next to it
-  let v = s or north(s) or south(s)
-  v or sideways(v)
-proc diagonal(s: uint64): uint64 = sideways(north(s) or south(s))   # the squares diagonally next to s
-proc count(s: uint64): int = countSetBits(s)
+# ==== 2. Bitboards ====
 
-proc fillNorth(g, p: uint64): uint64 =
-  ## Every square reachable from g by steps north through squares of p.
-  var g = g
-  var p = p
-  g = g or (p and (g shl 8))
-  p = p and (p shl 8)
-  g = g or (p and (g shl 16))
-  p = p and (p shl 16)
-  g or (p and (g shl 32))
+const ALL = 0xFFFFFFFFFFFFFFFF'u64
+const FILE_A = 0x0101010101010101'u64
+const FILE_H = 0x8080808080808080'u64
+const RANK_1 = 0xFF'u64
+const RANK_8 = 0xFF00000000000000'u64
+const DARK_SQUARES = 0xAA55AA55AA55AA55'u64   # a1 is dark
+proc bit(sq: int): uint64 {.inline.} =
+  return uint64(1) shl sq
 
-proc fillSouth(g, p: uint64): uint64 =
-  ## Every square reachable from g by steps south through squares of p.
-  var g = g
-  var p = p
-  g = g or (p and (g shr 8))
-  p = p and (p shr 8)
-  g = g or (p and (g shr 16))
-  p = p and (p shr 16)
-  g or (p and (g shr 32))
+proc several(w: uint64): bool {.inline.} =
+  return (w and (w - 1'u64)) != 0'u64
+
+# The two squares beside every square of the set.
+proc sideways(w: uint64): uint64 {.inline.} =
+  return ((w shl 1) and (not FILE_A)) or ((w shr 1) and (not FILE_H))
+
+proc north(w: uint64): uint64 {.inline.} =
+  return w shl 8
+
+proc south(w: uint64): uint64 {.inline.} =
+  return w shr 8
+
+# Every square of the set and its eight neighbours.
+proc zone(w: uint64): uint64 {.inline.} =
+  let v = w or (w shl 8) or (w shr 8)
+  return v or sideways(v)
+
+# The four diagonal neighbours of every square of the set.
+proc diagonal(w: uint64): uint64 {.inline.} =
+  return sideways((w shl 8) or (w shr 8))
+
+# ==== 3. The static tests: the sides that can never be mated ====
+
+# The side asked about is the one that is to be proven unable to be mated (the flagged side); the
+# other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
+# these bits.
+const ASK_WHITE = 1
+const ASK_BLACK = 2
+const ASK_BOTH = 3
+
+# The lock detector: pawns, kings and bishops that no series of legal moves can open. It reads the
+# bitboards, the side to move and the en passant square; it plays no move.
+
+# What it reads of a position: the pawns, kings and bishops, whose move it is, and for each side the
+# squares where its king's second flight rule does not count (its twin bishops may stand there).
+type Census = object
+  wp: uint64
+  bp: uint64
+  wk: uint64
+  bk: uint64
+  wb: uint64
+  bb: uint64
+  wTwin: uint64
+  bTwin: uint64
+
+# What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
+# and the squares that boxed men hold.
+type Reach = object
+  wCone: uint64
+  bCone: uint64
+  wKing: uint64
+  bKing: uint64
+  wBish: uint64
+  bBish: uint64
+  boxed: uint64
+
+# Every square reachable from g by steps north (south) through squares of p, in three shifts.
+proc fillNorth(g: uint64, p: uint64): uint64 {.inline.} =
+  let a = g or (p and (g shl 8))
+  let q = p and (p shl 8)
+  let b = a or (q and (a shl 16))
+  let r = q and (q shl 16)
+  return b or (r and (b shl 32))
+
+proc fillSouth(g: uint64, p: uint64): uint64 {.inline.} =
+  let a = g or (p and (g shr 8))
+  let q = p and (p shr 8)
+  let b = a or (q and (a shr 16))
+  let r = q and (q shr 16)
+  return b or (r and (b shr 32))
+
+# The squares a man of either side can take on: its king's reach, and on along the pawns' files.
+proc takesSouth(t: uint64, wall: uint64): uint64 {.inline.} =
+  return t or south(fillSouth(t and (not wall), not wall))
+
+proc takesNorth(t: uint64, wall: uint64): uint64 {.inline.} =
+  return t or north(fillNorth(t and (not wall), not wall))
+
+# Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
+# at most one; the king squares where it may not be used.
+proc twinSquares(b: uint64): uint64 {.inline.} =
+  let dark = b and DARK_SQUARES
+  let light = b and (not DARK_SQUARES)
+  return (if several(dark): not DARK_SQUARES else: 0'u64) or (if several(light): DARK_SQUARES else: 0'u64)
+
+# The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+# ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+# where the mater's king can; twins: where the second flight rule does not count.
+proc netCatches(hits: uint64, king: uint64, bishops: uint64, cone: uint64, mater: uint64, boxed: uint64, twins: uint64): bool {.inline.} =
+  let free = not (cone or boxed or zone(mater) or hits)
+  let spare = free and (not bishops)
+  let two = (north(free) or south(free)) and sideways(free) and (not twins)
+  return (hits and king and (not (sideways(spare) or north(spare) or south(spare) or two))) != 0'u64
+
+# Of the sides in ask, those whose king the net can catch.
+proc netLeaksTo(c: Census, s: Reach, ask: int): int =
+  var leaks = 0
+  if (ask and ASK_WHITE) != 0:
+    let hits = diagonal(s.bBish) or sideways(south(s.bCone))
+    if netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin):
+      leaks = leaks or ASK_WHITE
+  if (ask and ASK_BLACK) != 0:
+    let hits = diagonal(s.wBish) or sideways(north(s.wCone))
+    if netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin):
+      leaks = leaks or ASK_BLACK
+  return leaks
+
+# Can a pawn promote, or a pawn capture a pawn?
+proc pawnsBreak(wCone: uint64, bCone: uint64): bool {.inline.} =
+  return ((wCone and RANK_8) or (bCone and RANK_1) or (north(sideways(wCone)) and bCone)) != 0'u64
+
+# One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+# -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+# structure leaks whichever side is asked about, otherwise the sets the net reads.
+proc lockLevel(c: Census, into: var Reach): bool =
+  let wp = c.wp
+  let bp = c.bp
+  if pawnsBreak(fillNorth(wp, not (bp and (not c.wk))), fillSouth(bp, not (wp and (not c.bk)))):
+    return false
+  var wFixed = wp
+  var bFixed = bp
+  var wKing = c.wk
+  var bKing = c.bk
+  var wTake = c.wk
+  var bTake = c.bk
+  var wWall = ALL
+  var bWall = ALL
+  var changed = true
+  while changed:
+    let wWallBefore = wWall
+    let bWallBefore = bWall
+    wWall = wp and (not bTake)
+    bWall = bp and (not wTake)
+    let wf = wFixed and wWall and south(bWall or wFixed)
+    let bf = bFixed and bWall and north(wWall or bFixed)
+    if wWall == wWallBefore and bWall == bWallBefore and wf == wFixed and bf == bFixed:
+      break
+    var w = wKing
+    var b = bKing
+    let wOpen = not (wf or sideways(south(bf)))
+    let bOpen = not (bf or sideways(north(wf)))
+    # both kings' reaches in one loop, two steps a round: a processor works on the two at once
+    let wEast = wOpen and (not FILE_A)
+    let wWest = wOpen and (not FILE_H)
+    let bEast = bOpen and (not FILE_A)
+    let bWest = bOpen and (not FILE_H)
+    var wSeen = 0'u64
+    var bSeen = 0'u64
+    while ((w xor wSeen) or (b xor bSeen)) != 0'u64:
+      var v = w or (w shl 8) or (w shr 8)
+      var u = b or (b shl 8) or (b shr 8)
+      wSeen = w or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      bSeen = b or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
+      v = wSeen or (wSeen shl 8) or (wSeen shr 8)
+      u = bSeen or (bSeen shl 8) or (bSeen shr 8)
+      w = wSeen or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      b = bSeen or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
+    let bt = takesSouth(bTake or b, bWall)
+    let wt = takesNorth(wTake or w, wWall)
+    changed = wf != wFixed or bf != bFixed or w != wKing or b != bKing or bt != bTake or wt != wTake
+    wFixed = wf
+    bFixed = bf
+    wKing = w
+    bKing = b
+    wTake = wt
+    bTake = bt
+  let wCone = fillNorth(wp, not bWall)
+  let bCone = fillSouth(bp, not wWall)
+  var wBish = c.wb
+  var bBish = c.bb
+  if pawnsBreak(wCone, bCone):
+    return false
+  if (wBish or bBish) != 0'u64:
+    let open = not (wFixed or bFixed)
+    # and both sides' bishops
+    let openEast = open and (not FILE_A)
+    let openWest = open and (not FILE_H)
+    var wbSeen = 0'u64
+    var bbSeen = 0'u64
+    while ((wBish xor wbSeen) or (bBish xor bbSeen)) != 0'u64:
+      var v = (wBish shl 8) or (wBish shr 8)
+      var u = (bBish shl 8) or (bBish shr 8)
+      wbSeen = wBish or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bbSeen = bBish or ((u shl 1) and openEast) or ((u shr 1) and openWest)
+      v = (wbSeen shl 8) or (wbSeen shr 8)
+      u = (bbSeen shl 8) or (bbSeen shr 8)
+      wBish = wbSeen or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bBish = bbSeen or ((u shl 1) and openEast) or ((u shr 1) and openWest)
+    if ((diagonal(wBish) and bCone) or (diagonal(bBish) and wCone)) != 0'u64:
+      return false   # a bishop meets a pawn's path
+  into.wCone = wCone
+  into.bCone = bCone
+  into.wKing = wKing
+  into.bKing = bKing
+  into.wBish = wBish
+  into.bBish = bBish
+  into.boxed = 0'u64
+  return true
+
+# Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+# bishops of one side on one colour.
+proc lockCensus(c: Census, ask: int): int =
+  if (c.wTwin or c.bTwin) != 0'u64:
+    return 0
+  var s: Reach
+  if not lockLevel(c, s):
+    return 0
+  return ask and (not netLeaksTo(c, s, ask))
+
+# ==== 4. The answers ====
+
+# No game reaches a board without both kings, or with the two side by side.
+proc kingsStand(p: Pieces): bool =
+  if p.whiteKing == 0'u64 or p.blackKing == 0'u64 or several(p.whiteKing) or several(p.blackKing):
+    return false
+  return (zone(p.whiteKing) and p.blackKing) == 0'u64
+
+# Of the sides in ask, those the lock proves.
+proc provenSides(p: Pieces, ask: int): int =
+  if p.others != 0'u64 or p.enPassant or not kingsStand(p):
+    return 0
+  var c: Census
+  c.wp = p.whitePawns
+  c.bp = p.blackPawns
+  c.wk = p.whiteKing
+  c.bk = p.blackKing
+  c.wb = p.whiteBishops
+  c.bb = p.blackBishops
+  c.wTwin = twinSquares(c.wb)
+  c.bTwin = twinSquares(c.bb)
+  return lockCensus(c, ask)
+
+# Can White (white = true) or Black never be mated, by the lock detector?
+proc cannotBeMated*(p: Pieces, white: bool): bool =
+  return provenSides(p, (if white: ASK_WHITE else: ASK_BLACK)) != 0
+
+# Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position).
+proc neverMated*(p: Pieces): int =
+  return provenSides(p, ASK_BOTH)
+
+# ==== 5. A FEN's pieces ====
+
+# The first byte of the text's next field from i on: past what is left of this one, and the spaces.
+proc nextField(text: openArray[uint8], n: int, i0: int): int =
+  var i = i0
+  while i < n and text[i].int != 32:
+    inc i
+  while i < n and text[i].int == 32:
+    inc i
+  return i
+
+# For every byte that a FEN's men are written with: in the low four bits the set it goes to (P p K k B b N n R r Q q, 0 to
+# 11; anything unknown is a q; 12: a number, no man), above them how many squares it passes, less one.
+const FEN_MAN: array[128, uint8] = [
+  11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8,
+  11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8,
+  11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8,
+  11'u8, 12'u8, 28'u8, 44'u8, 60'u8, 76'u8, 92'u8, 108'u8, 124'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8,
+  11'u8, 11'u8, 4'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 2'u8, 11'u8, 11'u8, 6'u8, 11'u8,
+  0'u8, 10'u8, 8'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8,
+  11'u8, 11'u8, 5'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 3'u8, 11'u8, 11'u8, 7'u8, 11'u8,
+  1'u8, 11'u8, 9'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8, 11'u8
+]
+
+# The men of a FEN, given as its n bytes, into p, which is empty. Where its next field begins.
+proc readBoard(p: var Pieces, text: openArray[uint8], n: int): int =
+  var sets: array[13, uint64]
+  var i = 0
+  var sq = 56
+  var finish = 64
+  for k in 0 ..< 13:
+    sets[k] = 0'u64
+  while i < n and text[i].int != 32:
+    let c = text[i].int
+    inc i
+    if c == 47:
+      finish -= 8
+      sq = finish - 8
+      if finish == 0:
+        break
+      continue
+    let man = (if c < 128: FEN_MAN[c].int else: 11)
+    if sq < finish:
+      sets[man and 15] = sets[man and 15] or bit(sq)
+    sq += (man shr 4) + 1
+  p.whitePawns = sets[0]
+  p.blackPawns = sets[1]
+  p.whiteKing = sets[2]
+  p.blackKing = sets[3]
+  p.whiteBishops = sets[4]
+  p.blackBishops = sets[5]
+  p.others = sets[6] or sets[7] or sets[8] or sets[9] or sets[10] or sets[11]
+  return nextField(text, n, i)
+
+# The fields after them, from i on: whose move it is, the castling rights and the en passant square, which counts only if
+# a pawn can capture onto it.
+proc readFields(p: var Pieces, text: openArray[uint8], n: int, source: int) =
+  let white = source >= n or text[source].int != 98
+  var i = nextField(text, n, source)
+  i = nextField(text, n, i)
+  if i + 1 >= n:
+    return
+  let targetFile = text[i].int - 97
+  let targetRank = text[i + 1].int - 49
+  if targetFile < 0 or targetFile > 7 or targetRank < 0 or targetRank > 7:
+    return
+  let target = bit(8 * targetRank + targetFile)
+  p.enPassant = (if white: sideways(south(target)) and p.whitePawns else: sideways(north(target)) and p.blackPawns) != 0'u64
+
+proc readPieces(p: var Pieces, text: openArray[uint8], n: int) =
+  let source = readBoard(p, text, n)
+  readFields(p, text, n, source)
 
 proc fromFen*(fen: string): Pieces =
   ## The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
-  let fields = fen.splitWhitespace()
-  var rank = 7
-  var file = 0
-  for c in fields[0]:
-    case c
-    of '/':
-      dec rank
-      file = 0
-    of '1'..'8':
-      file += ord(c) - ord('0')
-    else:
-      let sq = 1'u64 shl (8 * rank + file)
-      inc file
-      case c
-      of 'P': result.whitePawns = result.whitePawns or sq
-      of 'p': result.blackPawns = result.blackPawns or sq
-      of 'K': result.whiteKing = result.whiteKing or sq
-      of 'k': result.blackKing = result.blackKing or sq
-      of 'B': result.whiteBishops = result.whiteBishops or sq
-      of 'b': result.blackBishops = result.blackBishops or sq
-      else: result.others = result.others or sq   # N R Q n r q
-  let whiteToMove = fields.len < 2 or fields[1] != "b"
-  let ep = if fields.len > 3: fields[3] else: ""   # past the side to move and castling
-  if ep.len >= 2 and ep[0] in 'a'..'h' and ep[1] in '1'..'8':
-    let target = 1'u64 shl ((ord(ep[0]) - ord('a')) + 8 * (ord(ep[1]) - ord('1')))
-    result.enPassant =
-      if whiteToMove: (sideways(south(target)) and result.whitePawns) != 0
-      else: (sideways(north(target)) and result.blackPawns) != 0
-
-proc twinBishops(b: uint64): bool =
-  ## Two bishops on squares of one colour (only a promotion makes them).
-  count(b and dark) > 1 or count(b and not dark) > 1
-
-proc leaks(p: Pieces, white: bool): bool
-
-proc cannotBeMated*(p: Pieces, white: bool): bool =
-  ## Can White (white = true) or Black never be mated, by the lock detector?
-  if p.others != 0 or p.enPassant: return false
-  if twinBishops(p.whiteBishops) or twinBishops(p.blackBishops): return false
-  not leaks(p, white)
-
-proc leaks(p: Pieces, white: bool): bool =
-  ## Does the structure leak to the king asked about?
-  let (wp, bp, wk, bk) = (p.whitePawns, p.blackPawns, p.whiteKing, p.blackKing)
-
-  # Quick: the pawns' paths against the first walls already show a promotion or a capture.
-  var wCone = fillNorth(wp, not (bp and not wk))
-  var bCone = fillSouth(bp, not (wp and not bk))
-  if ((wCone and rank8) or (bCone and rank1) or (north(sideways(wCone)) and bCone)) != 0: return true
-
-  # The cycle: walls -> pawns that can never move -> king reaches -> capture squares -> walls.
-  var (wFixed, bFixed) = (wp, bp)                # pawns that can never move      (shrink)
-  var (wKing, bKing) = (wk, bk)                  # squares each king may reach    (grow)
-  var (wTake, bTake) = (wk, bk)                  # squares where a side may take an enemy pawn (grow)
-  var (wWall, bWall) = (not 0'u64, not 0'u64)    # pawns the other side can never take
-  while true:
-    let (lastWWall, lastBWall) = (wWall, bWall)
-    wWall = wp and not bTake
-    bWall = bp and not wTake
-    let newWFixed = wFixed and wWall and south(bWall or wFixed)
-    let newBFixed = bFixed and bWall and north(wWall or bFixed)
-    if wWall == lastWWall and bWall == lastBWall and newWFixed == wFixed and newBFixed == bFixed:
-      break
-    # Both kings' reaches, flooded: never onto a fixed pawn or a square it attacks.
-    let wMask = not (newWFixed or sideways(south(newBFixed)))
-    let bMask = not (newBFixed or sideways(north(newWFixed)))
-    var (newWKing, newBKing) = (wKing, bKing)
-    while true:
-      let a = newWKing or (zone(newWKing) and wMask)
-      let d = newBKing or (zone(newBKing) and bMask)
-      if a == newWKing and d == newBKing: break
-      newWKing = a
-      newBKing = d
-    # A side may take a pawn where its king goes, and on any square a pawn may walk into.
-    var t = bTake or newBKing
-    let newBTake = t or south(fillSouth(t and not bWall, not bWall))
-    t = wTake or newWKing
-    let newWTake = t or north(fillNorth(t and not wWall, not wWall))
-    let changed = newWFixed != wFixed or newBFixed != bFixed or newWKing != wKing or
-                  newBKing != bKing or newWTake != wTake or newBTake != bTake
-    wFixed = newWFixed; bFixed = newBFixed; wKing = newWKing; bKing = newBKing
-    wTake = newWTake; bTake = newBTake
-    if not changed: break
-
-  # The pawns' cones: every square they may still reach.
-  wCone = fillNorth(wp, not bWall)
-  bCone = fillSouth(bp, not wWall)
-  if ((wCone and rank8) or (bCone and rank1)) != 0: return true   # a pawn can promote
-  if (north(sideways(wCone)) and bCone) != 0: return true         # a pawn can capture
-  # The bishops' reaches: every square they may reach, around the fixed pawns.
-  var (wBish, bBish) = (p.whiteBishops, p.blackBishops)
-  let open = not (wFixed or bFixed)
-  while true:
-    let a = wBish or (diagonal(wBish) and open)
-    let d = bBish or (diagonal(bBish) and open)
-    if a == wBish and d == bBish: break
-    wBish = a
-    bBish = d
-  if ((diagonal(wBish) and bCone) or (diagonal(bBish) and wCone)) != 0: return true   # a bishop meets a pawn's path
-
-  # The mating net: can the other side's pawns and bishops catch the king asked about?
-  var attack, reach, free, spare: uint64
-  if white:
-    attack = diagonal(bBish) or sideways(south(bCone))
-    reach = wKing
-    free = not (wCone or zone(bKing) or attack)   # never occupied, attacked or next to the mater
-    spare = free and not wBish                    # ... nor reached by the king's own bishops
-  else:
-    attack = diagonal(wBish) or sideways(north(wCone))
-    reach = bKing
-    free = not (bCone or zone(wKing) or attack)
-    spare = free and not bBish
-  # A king next to a spare square, or with free squares beside it both ways, always has a flight.
-  let flight = sideways(spare) or north(spare) or south(spare) or ((north(free) or south(free)) and sideways(free))
-  (attack and reach and not flight) != 0
+  readPieces(result, fen.toOpenArrayByte(0, fen.high), fen.len)

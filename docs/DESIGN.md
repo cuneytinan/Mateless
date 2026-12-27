@@ -112,13 +112,17 @@ cycle is walls → fixed pawns → king reaches → capture squares → walls, a
 bishops' reaches are read only by the leak tests. So the cycle runs alone, on six sets, flooding
 each reach to its end against the walls of the pass; a pass that finds the walls and the fixed
 pawns as they were stops at once. The cones and the bishops' reaches are computed once, at the
-end. The cones and the capture squares are occluded fills (Kogge-Stone, three shifts each); both
-kings flood in one loop. On Lichess locks the cycle runs one full pass and one that stops at once
-(growing every set by one step per pass takes ~11 passes).
+end. The cones and the capture squares are occluded fills (Kogge-Stone, three shifts each). Both kings
+flood in one loop, two steps a round, and so do both sides' bishops: a processor works on the two at
+once, and has the loop's end to guess half as often. On Lichess locks the cycle runs one full pass and
+one that stops at once (growing every set by one step per pass takes ~11 passes).
 
-The Rust engine keeps the plain loop as `lock_test_reference`; on 14.1 million side-positions the
-two give the same verdict (`rust/examples/lockcheck.rs`). Per call, on a lock (Rust): ~53 ns with
-a hot cache, ~81–105 ns cold.
+The detector is written once, in `tools/arbiter/source/2_lock.c`: the arbiters, the detectors alone
+([`lock/`](../lock/)) and the engine's own (`src/lock-core.js`, `rust/src/lock_core.rs`) all come from it.
+Beside it each engine keeps the detector written out set by set: in JavaScript for a lock's certificate
+(`lockSets`), in Rust as the plain loop, `lock_test_reference`. On 14.1 million side-positions the two in
+Rust give the same verdict (`rust/examples/lockcheck.rs`). Per call, on a lock (Rust): ~53 ns with a hot
+cache, ~81–105 ns cold.
 
 ### Independent of the search
 

@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader};
 fn fen_of(line: &str) -> Option<String> {
     if line.contains(',') { return line.split(',').nth(12).map(|s| s.trim().to_string()); }
-    if line.len() > 3 && matches!(&line[..3], "WB " | "W- " | "-B " | "-- ") { return Some(line[3..].trim().to_string()); }
+    if matches!(line.get(..3), Some("WB " | "W- " | "-B " | "-- ")) { return Some(line[3..].trim().to_string()); }
     line.split('\t').next().map(|s| s.trim().to_string())
 }
 fn main() {

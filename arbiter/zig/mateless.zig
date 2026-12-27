@@ -376,7 +376,7 @@ fn attacksOf(bb: []const u64, by_2: i32, occ: u64) u64 {
     return a;
 }
 
-// Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+// Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 fn enPassantLegal(p: *const Position, from: i32, to: i32) bool {
     const us: i32 = p.side;
     const them: i32 = us ^ WHITE;
@@ -538,7 +538,7 @@ inline fn targetsOf(p: *const Position, from: i32, c: *const Context) u64 {
     return (rookFrom(from, occupied(p)) | bishopFrom(from, occupied(p))) & allowed;
 }
 
-// The flags of the move from . to of a man of this kind.
+// The flags of the move from -> to of a man of this kind.
 inline fn flagsOf(p: *const Position, kind: i32, from: i32, to: i32) i32 {
     if (kind == PAWN) {
         if (to == p.en_passant) {
@@ -1054,31 +1054,6 @@ inline fn fillSouth(g: u64, p: u64) u64 {
     return b | (r & (b >> 32));
 }
 
-// The king's reach from k through the squares of m.
-inline fn fillKing(k: u64, m: u64) u64 {
-    const not_a: u64 = m & ~FILE_A;
-    const not_h: u64 = m & ~FILE_H;
-    var last: u64 = 0;
-    var w: u64 = k;
-    while (w != last) {
-        const v: u64 = w | (w << 8) | (w >> 8);
-        last = w;
-        w |= (v & m) | ((v << 1) & not_a) | ((v >> 1) & not_h);
-    }
-    return w;
-}
-
-// The bishops' reach from b through the squares of m.
-inline fn fillBishops(b: u64, m: u64) u64 {
-    var last: u64 = 0;
-    var w: u64 = b;
-    while (w != last) {
-        last = w;
-        w |= diagonal(w) & m;
-    }
-    return w;
-}
-
 // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 inline fn takesSouth(t: u64, wall: u64) u64 {
     return t | south(fillSouth(t & ~wall, ~wall));
@@ -1107,25 +1082,30 @@ inline fn takeCensus(b: []const u64, c: *Census) void {
     c.b_twin = twinSquares(c.bb);
 }
 
-// The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-fn netLeaks(c: *const Census, s: *const Reach, flagged: i32) bool {
-    const white: bool = flagged == WHITE;
-    const hits: u64 = if (white) diagonal(s.b_bish) | sideways(south(s.b_cone)) else diagonal(s.w_bish) | sideways(north(s.w_cone));
-    const king: u64 = if (white) s.w_king else s.b_king;
-    const free: u64 = ~((if (white) s.w_cone else s.b_cone) | s.boxed | zone(if (white) s.b_king else s.w_king) | hits);
-    const spare: u64 = free & ~(if (white) s.w_bish else s.b_bish);
-    const two: u64 = (north(free) | south(free)) & sideways(free) & ~(if (white) c.w_twin else c.b_twin);
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+inline fn netCatches(hits: u64, king: u64, bishops: u64, cone: u64, mater: u64, boxed: u64, twins: u64) bool {
+    const free: u64 = ~(cone | boxed | zone(mater) | hits);
+    const spare: u64 = free & ~bishops;
+    const two: u64 = (north(free) | south(free)) & sideways(free) & ~twins;
     return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0;
 }
 
 // Of the sides in ask, those whose king the net can catch.
-inline fn netLeaksTo(c: *const Census, s: *const Reach, ask: i32) i32 {
+fn netLeaksTo(c: *const Census, s: *const Reach, ask: i32) i32 {
     var leaks: i32 = 0;
-    if ((ask & ASK_WHITE) != 0 and netLeaks(c, s, WHITE)) {
-        leaks |= ASK_WHITE;
+    if ((ask & ASK_WHITE) != 0) {
+        const hits: u64 = diagonal(s.b_bish) | sideways(south(s.b_cone));
+        if (netCatches(hits, s.w_king, s.w_bish, s.w_cone, s.b_king, s.boxed, c.w_twin)) {
+            leaks |= ASK_WHITE;
+        }
     }
-    if ((ask & ASK_BLACK) != 0 and netLeaks(c, s, BLACK)) {
-        leaks |= ASK_BLACK;
+    if ((ask & ASK_BLACK) != 0) {
+        const hits_2: u64 = diagonal(s.w_bish) | sideways(north(s.w_cone));
+        if (netCatches(hits_2, s.b_king, s.b_bish, s.b_cone, s.w_king, s.boxed, c.b_twin)) {
+            leaks |= ASK_BLACK;
+        }
     }
     return leaks;
 }
@@ -1135,8 +1115,8 @@ inline fn pawnsBreak(w_cone: u64, b_cone: u64) bool {
     return ((w_cone & RANK_8) | (b_cone & RANK_1) | (north(sideways(w_cone)) & b_cone)) != 0;
 }
 
-// One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-// . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 // structure leaks whichever side is asked about, otherwise the sets the net reads.
 fn lockLevel(c: *const Census, out: *Reach) bool {
     const wp: u64 = c.wp;
@@ -1163,8 +1143,27 @@ fn lockLevel(c: *const Census, out: *Reach) bool {
         if (w_wall == w_wall_before and b_wall == b_wall_before and wf == w_fixed and bf == b_fixed) {
             break;
         }
-        const w: u64 = fillKing(w_king, ~(wf | sideways(south(bf))));
-        const b: u64 = fillKing(b_king, ~(bf | sideways(north(wf))));
+        var w: u64 = w_king;
+        var b: u64 = b_king;
+        const w_open: u64 = ~(wf | sideways(south(bf)));
+        const b_open: u64 = ~(bf | sideways(north(wf)));
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        const w_east: u64 = w_open & ~FILE_A;
+        const w_west: u64 = w_open & ~FILE_H;
+        const b_east: u64 = b_open & ~FILE_A;
+        const b_west: u64 = b_open & ~FILE_H;
+        var w_seen: u64 = 0;
+        var b_seen: u64 = 0;
+        while (((w ^ w_seen) | (b ^ b_seen)) != 0) {
+            var v: u64 = w | (w << 8) | (w >> 8);
+            var u: u64 = b | (b << 8) | (b >> 8);
+            w_seen = w | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b_seen = b | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+            v = w_seen | (w_seen << 8) | (w_seen >> 8);
+            u = b_seen | (b_seen << 8) | (b_seen >> 8);
+            w = w_seen | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b = b_seen | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+        }
         const bt: u64 = takesSouth(b_take | b, b_wall);
         const wt: u64 = takesNorth(w_take | w, w_wall);
         changed = wf != w_fixed or bf != b_fixed or w != w_king or b != b_king or bt != b_take or wt != w_take;
@@ -1183,8 +1182,22 @@ fn lockLevel(c: *const Census, out: *Reach) bool {
         return false;
     }
     if ((w_bish | b_bish) != 0) {
-        w_bish = fillBishops(w_bish, ~(w_fixed | b_fixed));
-        b_bish = fillBishops(b_bish, ~(w_fixed | b_fixed));
+        const open: u64 = ~(w_fixed | b_fixed);
+        // and both sides' bishops
+        const open_east: u64 = open & ~FILE_A;
+        const open_west: u64 = open & ~FILE_H;
+        var wb_seen: u64 = 0;
+        var bb_seen: u64 = 0;
+        while (((w_bish ^ wb_seen) | (b_bish ^ bb_seen)) != 0) {
+            var v_2: u64 = (w_bish << 8) | (w_bish >> 8);
+            var u_2: u64 = (b_bish << 8) | (b_bish >> 8);
+            wb_seen = w_bish | ((v_2 << 1) & open_east) | ((v_2 >> 1) & open_west);
+            bb_seen = b_bish | ((u_2 << 1) & open_east) | ((u_2 >> 1) & open_west);
+            v_2 = (wb_seen << 8) | (wb_seen >> 8);
+            u_2 = (bb_seen << 8) | (bb_seen >> 8);
+            w_bish = wb_seen | ((v_2 << 1) & open_east) | ((v_2 >> 1) & open_west);
+            b_bish = bb_seen | ((u_2 << 1) & open_east) | ((u_2 >> 1) & open_west);
+        }
         if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) {
             return false; // a bishop meets a pawn's path
         }
@@ -1199,26 +1212,32 @@ fn lockLevel(c: *const Census, out: *Reach) bool {
     return true;
 }
 
-// Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-// square, no two bishops of one side on one colour.
-fn lockTest(p: *const Position, ask: i32) i32 {
-    if (p.en_passant != NO_SQUARE) {
-        return 0;
-    }
-    const pieces: u64 = men(p, WHITE | KNIGHT) | men(p, WHITE | ROOK) | men(p, WHITE | QUEEN) | men(p, BLACK | KNIGHT) | men(p, BLACK | ROOK) | men(p, BLACK | QUEEN);
-    if (pieces != 0) {
-        return 0;
-    }
-    var c: Census = undefined;
-    takeCensus(&p.bb, &c);
+// Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+// bishops of one side on one colour.
+fn lockCensus(c: *const Census, ask: i32) i32 {
     if ((c.w_twin | c.b_twin) != 0) {
         return 0;
     }
     var s: Reach = undefined;
-    if (!lockLevel(&c, &s)) {
+    if (!lockLevel(c, &s)) {
         return 0;
     }
-    return ask & ~netLeaksTo(&c, &s, ask);
+    return ask & ~netLeaksTo(c, &s, ask);
+}
+
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+fn lockBoard(b: []const u64, ask: i32) i32 {
+    const pieces: u64 = b[at(WHITE | KNIGHT)] | b[at(WHITE | ROOK)] | b[at(WHITE | QUEEN)] | b[at(BLACK | KNIGHT)] | b[at(BLACK | ROOK)] | b[at(BLACK | QUEEN)];
+    if (pieces != 0) {
+        return 0;
+    }
+    var c: Census = undefined;
+    takeCensus(b, &c);
+    return lockCensus(&c, ask);
+}
+
+fn lockTest(p: *const Position, ask: i32) i32 {
+    return if (p.en_passant != NO_SQUARE) 0 else lockBoard(&p.bb, ask);
 }
 
 // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1579,14 +1598,18 @@ fn materialProblem(p: *const Position) i32 {
     var i_2: i32 = 0;
     while (i_2 < 2) : (i_2 += 1) {
         const us_2: i32 = if (i_2 == 0) WHITE else BLACK;
+        const pawns_2: u64 = men(p, us_2 | PAWN);
         var pawn_file: u64 = FILE_A;
+        if ((north(fillNorth(pawns_2, ALL)) & pawns_2) == 0) {
+            continue; // no two on one file: each may have stayed on its own
+        }
         var j: i32 = 0;
         while (j < 9) : (j += 1) {
             fewest[at(j)] = 0;
         }
         var file: i32 = 0;
         while (file < 8) : (file += 1) {
-            const n: i32 = count(men(p, us_2 | PAWN) & pawn_file);
+            const n: i32 = count(pawns_2 & pawn_file);
             pawn_file = pawn_file << 1;
             var one: i32 = 0;
             while (one < n) : (one += 1) {

@@ -29,7 +29,7 @@ function load(clockRule) {
   const patch = (from, to) => { if (src.split(from).length !== 2) throw new Error('trigger_check: anchor not found: ' + from); src = src.replace(from, to); };
   patch("'use strict';\n\n", "'use strict';\nconst ASKED = { material: 0, lock: 0 };\n");
   patch('function materialTest(pos, flagged) {\n', 'function materialTest(pos, flagged) {\n  ASKED.material++;\n');
-  patch('function lockTest2(pos, ask) {\n', 'function lockTest2(pos, ask) {\n  ASKED.lock++;\n');
+  patch('function lockTest2(pos, ask) { ', 'function lockTest2(pos, ask) { ASKED.lock++; ');
   patch('function lockTest(pos, flagged) {\n', 'function lockTest(pos, flagged) {\n  ASKED.lock++;\n');
   if (clockRule) {
     const old = 'pos.halfmove <= 1 && pos.ep === NO_SQUARE ? TESTS_BOTH : 0';

@@ -137,6 +137,19 @@ proc rookFrom(sq: int, occ: uint64): uint64 {.inline.} =
 proc bishopFrom(sq: int, occ: uint64): uint64 {.inline.} =
   return sliderFrom[bishopAt[sq] + int(((occ and bishopMask[sq]) * BISHOP_MAGIC[sq]) shr bishopShift[sq])]
 
+# Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+proc slidersOn(sq: int, occ: uint64, bishops: uint64, rooks: uint64): uint64 {.inline.} =
+  return (bishopFrom(sq, occ) and bishops) or (rookFrom(sq, occ) and rooks)
+
+proc snipersOn(sq: int, bishops: uint64, rooks: uint64): uint64 {.inline.} =
+  return (bishopOpen[sq] and bishops) or (rookOpen[sq] and rooks)
+
+proc squaresBetween(a: int, b: int): uint64 {.inline.} =
+  return between[(a shl 6) or b]
+
+proc lineThrough(a: int, b: int): uint64 {.inline.} =
+  return lineOf[(a shl 6) or b]
+
 proc onBoard(file: int, rank: int): bool =
   return file >= 0 and file < 8 and rank >= 0 and rank < 8
 
@@ -294,7 +307,7 @@ proc attacksOf(bb: openArray[uint64], by: int, occ: uint64): uint64 =
     b = b and (b - 1'u64)
   return a
 
-# Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+# Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 proc enPassantLegal(p: Position, source: int, to: int): bool =
   let us = p.side
   let them = us xor WHITE
@@ -426,7 +439,7 @@ proc targetsOf(p: Position, source: int, c: Context): uint64 {.inline.} =
     return rookFrom(source, occupied(p)) and allowed
   return (rookFrom(source, occupied(p)) or bishopFrom(source, occupied(p))) and allowed
 
-# The flags of the move from . to of a man of this kind.
+# The flags of the move from -> to of a man of this kind.
 proc flagsOf(p: Position, kind: int, source: int, to: int): int {.inline.} =
   if kind == PAWN:
     if to == p.enPassant:
@@ -857,27 +870,6 @@ proc fillSouth(g: uint64, p: uint64): uint64 {.inline.} =
   let r = q and (q shr 16)
   return b or (r and (b shr 32))
 
-# The king's reach from k through the squares of m.
-proc fillKing(k: uint64, m: uint64): uint64 {.inline.} =
-  let notA = m and (not FILE_A)
-  let notH = m and (not FILE_H)
-  var last = 0'u64
-  var w = k
-  while w != last:
-    let v = w or (w shl 8) or (w shr 8)
-    last = w
-    w = w or (v and m) or ((v shl 1) and notA) or ((v shr 1) and notH)
-  return w
-
-# The bishops' reach from b through the squares of m.
-proc fillBishops(b: uint64, m: uint64): uint64 {.inline.} =
-  var last = 0'u64
-  var w = b
-  while w != last:
-    last = w
-    w = w or (diagonal(w) and m)
-  return w
-
 # The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 proc takesSouth(t: uint64, wall: uint64): uint64 {.inline.} =
   return t or south(fillSouth(t and (not wall), not wall))
@@ -903,23 +895,26 @@ proc takeCensus(b: openArray[uint64], side: int, c: var Census) {.inline.} =
   c.wTwin = twinSquares(c.wb)
   c.bTwin = twinSquares(c.bb)
 
-# The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-proc netLeaks(c: Census, s: Reach, flagged: int): bool =
-  let white = flagged == WHITE
-  let hits = (if white: diagonal(s.bBish) or sideways(south(s.bCone)) else: diagonal(s.wBish) or sideways(north(s.wCone)))
-  let king = (if white: s.wKing else: s.bKing)
-  let free = not ((if white: s.wCone else: s.bCone) or s.boxed or zone((if white: s.bKing else: s.wKing)) or hits)
-  let spare = free and (not (if white: s.wBish else: s.bBish))
-  let two = (north(free) or south(free)) and sideways(free) and (not (if white: c.wTwin else: c.bTwin))
+# The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+# ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+# where the mater's king can; twins: where the second flight rule does not count.
+proc netCatches(hits: uint64, king: uint64, bishops: uint64, cone: uint64, mater: uint64, boxed: uint64, twins: uint64): bool {.inline.} =
+  let free = not (cone or boxed or zone(mater) or hits)
+  let spare = free and (not bishops)
+  let two = (north(free) or south(free)) and sideways(free) and (not twins)
   return (hits and king and (not (sideways(spare) or north(spare) or south(spare) or two))) != 0'u64
 
 # Of the sides in ask, those whose king the net can catch.
-proc netLeaksTo(c: Census, s: Reach, ask: int): int {.inline.} =
+proc netLeaksTo(c: Census, s: Reach, ask: int): int =
   var leaks = 0
-  if (ask and ASK_WHITE) != 0 and netLeaks(c, s, WHITE):
-    leaks = leaks or ASK_WHITE
-  if (ask and ASK_BLACK) != 0 and netLeaks(c, s, BLACK):
-    leaks = leaks or ASK_BLACK
+  if (ask and ASK_WHITE) != 0:
+    let hits = diagonal(s.bBish) or sideways(south(s.bCone))
+    if netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin):
+      leaks = leaks or ASK_WHITE
+  if (ask and ASK_BLACK) != 0:
+    let hits = diagonal(s.wBish) or sideways(north(s.wCone))
+    if netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin):
+      leaks = leaks or ASK_BLACK
   return leaks
 
 # Can a pawn promote, or a pawn capture a pawn?
@@ -979,8 +974,8 @@ proc checkSeed(c: Census): uint64 =
     return king
   return steps
 
-# One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-# . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+# One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+# -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 # structure leaks whichever side is asked about, otherwise the sets the net reads.
 proc lockLevel(c: Census, frozen: uint64, into: var Reach): bool =
   let wp = c.wp
@@ -1017,8 +1012,26 @@ proc lockLevel(c: Census, frozen: uint64, into: var Reach): bool =
       break
     let bHits = sideways(south(bf))
     let wHits = sideways(north(wf))
-    let w = fillKing(wKing, not (wf or bHits or nearBlack))
-    let b = fillKing(bKing, not (bf or wHits or nearWhite))
+    var w = wKing
+    var b = bKing
+    let wOpen = not (wf or bHits or nearBlack)
+    let bOpen = not (bf or wHits or nearWhite)
+    # both kings' reaches in one loop, two steps a round: a processor works on the two at once
+    let wEast = wOpen and (not FILE_A)
+    let wWest = wOpen and (not FILE_H)
+    let bEast = bOpen and (not FILE_A)
+    let bWest = bOpen and (not FILE_H)
+    var wSeen = 0'u64
+    var bSeen = 0'u64
+    while ((w xor wSeen) or (b xor bSeen)) != 0'u64:
+      var v = w or (w shl 8) or (w shr 8)
+      var u = b or (b shl 8) or (b shr 8)
+      wSeen = w or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      bSeen = b or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
+      v = wSeen or (wSeen shl 8) or (wSeen shr 8)
+      u = bSeen or (bSeen shl 8) or (bSeen shr 8)
+      w = wSeen or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      b = bSeen or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
     if (whiteFrozen and w != wk) or (blackFrozen and b != bk):
       return false   # the frozen king can move
     let bt = takesSouth(bTake or b, bWall)
@@ -1042,8 +1055,26 @@ proc lockLevel(c: Census, frozen: uint64, into: var Reach): bool =
     wGuard = wg
     bGuard = bg
   if (wGuard or bGuard) != 0'u64:   # a king that takes a guarded pawn ends the game: its reach stops there
-    wKing = fillKing(wSeed, not (wFixed or sideways(south(bFixed)) or nearBlack or (bp and bGuard)))
-    bKing = fillKing(bSeed, not (bFixed or sideways(north(wFixed)) or nearWhite or (wp and wGuard)))
+    let wOpen = not (wFixed or sideways(south(bFixed)) or nearBlack or (bp and bGuard))
+    let bOpen = not (bFixed or sideways(north(wFixed)) or nearWhite or (wp and wGuard))
+    wKing = wSeed
+    bKing = bSeed
+    # both kings' reaches in one loop, two steps a round: a processor works on the two at once
+    let wEast = wOpen and (not FILE_A)
+    let wWest = wOpen and (not FILE_H)
+    let bEast = bOpen and (not FILE_A)
+    let bWest = bOpen and (not FILE_H)
+    var wSeen = 0'u64
+    var bSeen = 0'u64
+    while ((wKing xor wSeen) or (bKing xor bSeen)) != 0'u64:
+      var v = wKing or (wKing shl 8) or (wKing shr 8)
+      var u = bKing or (bKing shl 8) or (bKing shr 8)
+      wSeen = wKing or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      bSeen = bKing or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
+      v = wSeen or (wSeen shl 8) or (wSeen shr 8)
+      u = bSeen or (bSeen shl 8) or (bSeen shr 8)
+      wKing = wSeen or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      bKing = bSeen or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
   let wCone = fillNorth(wp, not bWall)
   let bCone = fillSouth(bp, not wWall)
   var wBish = c.wb
@@ -1051,8 +1082,21 @@ proc lockLevel(c: Census, frozen: uint64, into: var Reach): bool =
   if pawnsBreak(wCone, bCone):
     return false
   if (wBish or bBish) != 0'u64:
-    wBish = fillBishops(wBish, not (wFixed or bFixed))
-    bBish = fillBishops(bBish, not (wFixed or bFixed))
+    let open = not (wFixed or bFixed)
+    # and both sides' bishops
+    let openEast = open and (not FILE_A)
+    let openWest = open and (not FILE_H)
+    var wbSeen = 0'u64
+    var bbSeen = 0'u64
+    while ((wBish xor wbSeen) or (bBish xor bbSeen)) != 0'u64:
+      var v = (wBish shl 8) or (wBish shr 8)
+      var u = (bBish shl 8) or (bBish shr 8)
+      wbSeen = wBish or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bbSeen = bBish or ((u shl 1) and openEast) or ((u shr 1) and openWest)
+      v = (wbSeen shl 8) or (wbSeen shr 8)
+      u = (bbSeen shl 8) or (bbSeen shr 8)
+      wBish = wbSeen or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bBish = bbSeen or ((u shl 1) and openEast) or ((u shr 1) and openWest)
     if ((diagonal(wBish) and bCone) or (diagonal(bBish) and wCone)) != 0'u64:
       return false   # a bishop meets a pawn's path
   into.wCone = wCone
@@ -1118,8 +1162,26 @@ proc familyLevel(c: Census, g: var Family, frozen: uint64): bool =
     let bf = bFixed and bWall and north(wWall or bFixed)
     if wWall == wWallBefore and bWall == bWallBefore and wf == wFixed and bf == bFixed:
       break
-    let w = fillKing(wKing, not (wf or sideways(south(bf)) or nearBlack))
-    let b = fillKing(bKing, not (bf or sideways(north(wf)) or nearWhite))
+    var w = wKing
+    var b = bKing
+    let wOpen = not (wf or sideways(south(bf)) or nearBlack)
+    let bOpen = not (bf or sideways(north(wf)) or nearWhite)
+    # both kings' reaches in one loop, two steps a round: a processor works on the two at once
+    let wEast = wOpen and (not FILE_A)
+    let wWest = wOpen and (not FILE_H)
+    let bEast = bOpen and (not FILE_A)
+    let bWest = bOpen and (not FILE_H)
+    var wSeen = 0'u64
+    var bSeen = 0'u64
+    while ((w xor wSeen) or (b xor bSeen)) != 0'u64:
+      var v = w or (w shl 8) or (w shr 8)
+      var u = b or (b shl 8) or (b shr 8)
+      wSeen = w or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      bSeen = b or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
+      v = wSeen or (wSeen shl 8) or (wSeen shr 8)
+      u = bSeen or (bSeen shl 8) or (bSeen shr 8)
+      w = wSeen or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      b = bSeen or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
     if (whiteFrozen and w != wk) or (blackFrozen and b != bk):
       return false
     let bt = takesSouth(bTake or b, bWall)
@@ -1138,8 +1200,21 @@ proc familyLevel(c: Census, g: var Family, frozen: uint64): bool =
   if pawnsBreak(wCone, bCone):
     return false
   if (wBish or bBish) != 0'u64:
-    wBish = fillBishops(wBish, not (wFixed or bFixed))
-    bBish = fillBishops(bBish, not (wFixed or bFixed))
+    let open = not (wFixed or bFixed)
+    # and both sides' bishops
+    let openEast = open and (not FILE_A)
+    let openWest = open and (not FILE_H)
+    var wbSeen = 0'u64
+    var bbSeen = 0'u64
+    while ((wBish xor wbSeen) or (bBish xor bbSeen)) != 0'u64:
+      var v = (wBish shl 8) or (wBish shr 8)
+      var u = (bBish shl 8) or (bBish shr 8)
+      wbSeen = wBish or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bbSeen = bBish or ((u shl 1) and openEast) or ((u shr 1) and openWest)
+      v = (wbSeen shl 8) or (wbSeen shr 8)
+      u = (bbSeen shl 8) or (bbSeen shr 8)
+      wBish = wbSeen or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bBish = bbSeen or ((u shl 1) and openEast) or ((u shr 1) and openWest)
     if ((diagonal(wBish) and bCone) or (diagonal(bBish) and wCone)) != 0'u64:
       return false
   g.wKing = wKing
@@ -1340,10 +1415,43 @@ proc boxedLevel(c: Census, x: Boxes, frozen: uint64, into: var Reach): bool =
     let bc = fillSouth(bCone, not wWall)
     let wStill = stillBishops(c.wb, wf or wBoxed, bKing or bBish)
     let bStill = stillBishops(c.bb, bf or bBoxed, wKing or wBish)
-    let w = fillKing(wKing, not (wf or sideways(south(bf)) or nearBlack or wBoxed or wStill))
-    let b = fillKing(bKing, not (bf or sideways(north(wf)) or nearWhite or bBoxed or bStill))
-    let wb = fillBishops(wBish, not (wf or bf))
-    let bb = fillBishops(bBish, not (wf or bf))
+    var w = wKing
+    var b = bKing
+    var wb = wBish
+    var bb = bBish
+    let open = not (wf or bf)
+    let wOpen = not (wf or sideways(south(bf)) or nearBlack or wBoxed or wStill)
+    let bOpen = not (bf or sideways(north(wf)) or nearWhite or bBoxed or bStill)
+    # both kings' reaches in one loop, two steps a round: a processor works on the two at once
+    let wEast = wOpen and (not FILE_A)
+    let wWest = wOpen and (not FILE_H)
+    let bEast = bOpen and (not FILE_A)
+    let bWest = bOpen and (not FILE_H)
+    var wSeen = 0'u64
+    var bSeen = 0'u64
+    while ((w xor wSeen) or (b xor bSeen)) != 0'u64:
+      var v = w or (w shl 8) or (w shr 8)
+      var u = b or (b shl 8) or (b shr 8)
+      wSeen = w or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      bSeen = b or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
+      v = wSeen or (wSeen shl 8) or (wSeen shr 8)
+      u = bSeen or (bSeen shl 8) or (bSeen shr 8)
+      w = wSeen or (v and wOpen) or ((v shl 1) and wEast) or ((v shr 1) and wWest)
+      b = bSeen or (u and bOpen) or ((u shl 1) and bEast) or ((u shr 1) and bWest)
+    # and both sides' bishops
+    let openEast = open and (not FILE_A)
+    let openWest = open and (not FILE_H)
+    var wbSeen = 0'u64
+    var bbSeen = 0'u64
+    while ((wb xor wbSeen) or (bb xor bbSeen)) != 0'u64:
+      var v = (wb shl 8) or (wb shr 8)
+      var u = (bb shl 8) or (bb shr 8)
+      wbSeen = wb or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bbSeen = bb or ((u shl 1) and openEast) or ((u shr 1) and openWest)
+      v = (wbSeen shl 8) or (wbSeen shr 8)
+      u = (bbSeen shl 8) or (bbSeen shr 8)
+      wb = wbSeen or ((v shl 1) and openEast) or ((v shr 1) and openWest)
+      bb = bbSeen or ((u shl 1) and openEast) or ((u shr 1) and openWest)
     let bt = takesSouth(bTake or b, bWall)
     let wt = takesNorth(wTake or w, wWall)
     changed = wc != wCone or bc != bCone or wf != wFixed or bf != bFixed or w != wKing or b != bKing or wb != wBish or bb != bBish or bt != bTake or wt != wTake
@@ -1488,16 +1596,8 @@ proc forcedStep(b: openArray[uint64], side: int, after: var openArray[uint64]): 
   after[them] = b[them] and (not step)
   return true
 
-# The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-proc lockBoard(b: openArray[uint64], side: int, castling: int, ask: int): int =
-  let bishops = b[WHITE or BISHOP] or b[BLACK or BISHOP]
-  let simple = b[WHITE or PAWN] or b[BLACK or PAWN] or b[WHITE or KING] or b[BLACK or KING] or bishops
-  if (b[WHITE] or b[BLACK]) != simple:
-    return (if rookOrQueenFree(b): 0 else: boxedTest(b, side, castling, ask))
-  if bishops == 0'u64:
-    var after: array[16, uint64]
-    if forcedStep(b, side, after):
-      return lockBoard(after, side xor WHITE, 0, ask)
+# The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+proc simpleTest(b: openArray[uint64], side: int, ask: int): int =
   var c: Census
   takeCensus(b, side, c)
   let held = c.wp or c.bp or sideways(north(c.wp) or south(c.bp))
@@ -1516,14 +1616,24 @@ proc lockBoard(b: openArray[uint64], side: int, castling: int, ask: int): int =
     else:
       if lockLevel(c, frozen, s):
         open = netLeaksTo(c, s, open)
-  if (open and askBit(side)) != 0 and bishops == 0'u64 and materStuck(b, side):
+  if (open and askBit(side)) != 0 and (c.wb or c.bb) == 0'u64 and materStuck(b, side):
     open = open and (not askBit(side))
   return ask and (not open)
 
+# The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+proc lockBoard(b: openArray[uint64], side: int, castling: int, ask: int): int =
+  let bishops = b[WHITE or BISHOP] or b[BLACK or BISHOP]
+  let simple = b[WHITE or PAWN] or b[BLACK or PAWN] or b[WHITE or KING] or b[BLACK or KING] or bishops
+  if (b[WHITE] or b[BLACK]) != simple:
+    return (if rookOrQueenFree(b): 0 else: boxedTest(b, side, castling, ask))
+  if bishops == 0'u64:
+    var after: array[16, uint64]
+    if forcedStep(b, side, after):
+      return simpleTest(after, side xor WHITE, ask)
+  return simpleTest(b, side, ask)
+
 proc lockTest(p: Position, ask: int): int =
-  if p.enPassant != NO_SQUARE:
-    return 0
-  return lockBoard(p.bb, p.side, p.castling, ask)
+  return (if p.enPassant != NO_SQUARE: 0 else: lockBoard(p.bb, p.side, p.castling, ask))
 
 # Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
 # detector after a capture, a pawn move, a move that lets an en passant right lapse, and a step out of a pawn's check.
@@ -1571,14 +1681,14 @@ proc canMove(b: openArray[uint64], mover: int, enPassant: int): bool =
     return false
   let bishops = b[other or BISHOP] or b[other or QUEEN]
   let rooks = b[other or ROOK] or b[other or QUEEN]
-  let checking = (pawnHits(king, white) and b[other or PAWN]) or (knightFrom[k] and b[other or KNIGHT]) or (bishopFrom(k, occ) and bishops) or (rookFrom(k, occ) and rooks)
+  let checking = (pawnHits(king, white) and b[other or PAWN]) or (knightFrom[k] and b[other or KNIGHT]) or slidersOn(k, occ, bishops, rooks)
   if several(checking):
     return false
-  let evade = (if checking == 0'u64: ALL else: between[(k shl 6) or countTrailingZeroBits(checking)] or checking)
+  let evade = (if checking == 0'u64: ALL else: squaresBetween(k, countTrailingZeroBits(checking)) or checking)
   var pinned = 0'u64
-  var snipers = (bishopOpen[k] and bishops) or (rookOpen[k] and rooks)
+  var snipers = snipersOn(k, bishops, rooks)
   while snipers != 0'u64:
-    let onLine = between[(k shl 6) or countTrailingZeroBits(snipers)] and occ
+    let onLine = squaresBetween(k, countTrailingZeroBits(snipers)) and occ
     snipers = snipers and (snipers - 1'u64)
     if onLine != 0'u64 and not several(onLine):
       pinned = pinned or (onLine and pawns)
@@ -1589,7 +1699,7 @@ proc canMove(b: openArray[uint64], mover: int, enPassant: int): bool =
     let one = ahead(pawn, white) and (not occ)
     let two = ahead(one and (if white: RANK_3 else: RANK_6), white) and (not occ)
     let hits = pawnHits(pawn, white)
-    let line = (if (pinned and pawn) != 0'u64: lineOf[(k shl 6) or source] else: ALL)
+    let line = (if (pinned and pawn) != 0'u64: lineThrough(k, source) else: ALL)
     let capture = hits and passant and line
     pawns = pawns and (pawns - 1'u64)
     if ((one or two or (hits and b[other])) and line and evade) != 0'u64:
@@ -1599,7 +1709,7 @@ proc canMove(b: openArray[uint64], mover: int, enPassant: int): bool =
       return true
   return false
 
-# After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+# After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
 # a legal move? With quiet, a move that gives check counts as one that leaves it a move.
 proc leavesAMove(b: openArray[uint64], side: int, source: int, to: int, kind: int, now: int, two: bool, enPassant: bool, quiet: bool): bool =
   let mater = side xor WHITE
@@ -1717,14 +1827,14 @@ proc onlyMove(b: openArray[uint64], side: int): int =
     move = k or (countTrailingZeroBits(steps) shl 6)
   let bishops = b[other or BISHOP] or b[other or QUEEN]
   let rooks = b[other or ROOK] or b[other or QUEEN]
-  let checking = (pawnHits(king, white) and b[other or PAWN]) or (knightFrom[k] and b[other or KNIGHT]) or (bishopFrom(k, occ) and bishops) or (rookFrom(k, occ) and rooks)
+  let checking = (pawnHits(king, white) and b[other or PAWN]) or (knightFrom[k] and b[other or KNIGHT]) or slidersOn(k, occ, bishops, rooks)
   if several(checking):
     return move
-  let evade = (if checking == 0'u64: ALL else: between[(k shl 6) or countTrailingZeroBits(checking)] or checking)
+  let evade = (if checking == 0'u64: ALL else: squaresBetween(k, countTrailingZeroBits(checking)) or checking)
   var pinned = 0'u64
-  var snipers = (bishopOpen[k] and bishops) or (rookOpen[k] and rooks)
+  var snipers = snipersOn(k, bishops, rooks)
   while snipers != 0'u64:
-    let onLine = between[(k shl 6) or countTrailingZeroBits(snipers)] and occ
+    let onLine = squaresBetween(k, countTrailingZeroBits(snipers)) and occ
     snipers = snipers and (snipers - 1'u64)
     if onLine != 0'u64 and not several(onLine):
       pinned = pinned or (onLine and pawns)
@@ -1736,7 +1846,7 @@ proc onlyMove(b: openArray[uint64], side: int): int =
     var targets = (one or two or (pawnHits(pawn, white) and b[other])) and evade
     pawns = pawns and (pawns - 1'u64)
     if (pinned and pawn) != 0'u64:
-      targets = targets and lineOf[(k shl 6) or source]
+      targets = targets and lineThrough(k, source)
     if targets == 0'u64:
       continue
     if move >= 0 or several(targets) or (targets and (RANK_1 or RANK_8)) != 0'u64:
@@ -1745,18 +1855,16 @@ proc onlyMove(b: openArray[uint64], side: int): int =
   return move
 
 # The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-# moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-proc stalematedSide(p: Position, flagged: int): bool =
-  template b: untyped = p.bb
+# moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+# en passant right.
+proc stalematedOn(b: openArray[uint64], side: int, castling: int, flagged: int): bool =
   let mater = flagged xor WHITE
   if b[flagged] != (b[flagged or PAWN] or b[flagged or KING]):
     return false
   if (b[mater or KNIGHT] or b[mater or ROOK] or b[mater or QUEEN]) != 0'u64:
     return false
-  if p.enPassant != NO_SQUARE:
-    return false
-  if p.side == mater:
-    return everyMoveSticks(b, mater, p.castling, NO_SQUARE, true, false)
+  if side == mater:
+    return everyMoveSticks(b, mater, castling, NO_SQUARE, true, false)
   let move = onlyMove(b, flagged)
   if move < 0:
     return false
@@ -1773,7 +1881,10 @@ proc stalematedSide(p: Position, flagged: int): bool =
   after[flagged or (if (b[flagged or KING] and f) != 0'u64: KING else: PAWN)] = after[flagged or (if (b[flagged or KING] and f) != 0'u64: KING else: PAWN)] xor (f or t)
   after[flagged] = after[flagged] xor (f or t)
   let two = (b[flagged or PAWN] and f) != 0'u64 and (to == source + 16 or source == to + 16)
-  return everyMoveSticks(after, mater, p.castling, (if two: (source + to) shr 1 else: NO_SQUARE), true, true)
+  return everyMoveSticks(after, mater, castling, (if two: (source + to) shr 1 else: NO_SQUARE), true, true)
+
+proc stalematedSide(p: Position, flagged: int): bool =
+  return p.enPassant == NO_SQUARE and stalematedOn(p.bb, p.side, p.castling, flagged)
 
 # Of the sides in ask not yet in proven, those it proves, with proven.
 proc stalematedSides(p: Position, ask: int, proven0: int): int =
@@ -2772,11 +2883,14 @@ proc materialProblem(p: Position): int =
   var fewest: array[9, int]   # [j]: the fewest file changes for the pawns so far, from the first j starting files
   for i2 in 0 ..< 2:
     let us = (if i2 == 0: WHITE else: BLACK)
+    let pawns = men(p, us or PAWN)
     var pawnFile = FILE_A
+    if (north(fillNorth(pawns, ALL)) and pawns) == 0'u64:
+      continue   # no two on one file: each may have stayed on its own
     for j in 0 ..< 9:
       fewest[j] = 0
     for file in 0 ..< 8:
-      let n = countSetBits(men(p, us or PAWN) and pawnFile)
+      let n = countSetBits(pawns and pawnFile)
       pawnFile = pawnFile shl 1
       for one in 0 ..< n:
         var left = fewest[0]

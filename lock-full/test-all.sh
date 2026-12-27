@@ -11,7 +11,7 @@ ln -s "$here/positions.tsv" "$tmp/positions.tsv"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 CRYSTAL_CACHE_DIR="$tmp/.crystal" CARGO_TARGET_DIR="$tmp/target"
 
 has() { command -v "$1" >/dev/null 2>&1; }
-lua=$(for l in lua5.4 lua5.3 lua; do has $l && { echo $l; break; }; done)
+lua=$(for l in lua5.4 lua; do has $l && { echo $l; break; }; done)
 passed=0 failed=0 skipped=""
 
 # run <folder> <tool that must be installed> <commands, run inside the copied folder>
@@ -39,8 +39,8 @@ run javascript node     'node test.mjs'
 run kotlin     kotlinc  'kotlinc Lock.kt Test.kt -include-runtime -d lock.jar && java -jar lock.jar'
 run lua        "$lua"   '$lua test.lua'
 run nim        nim      'nim c -d:release --hints:off --nimcache:nimcache -o:test test.nim && ./test'
-run ocaml      ocamlopt 'ocamlopt -o test lock.mli lock.ml test.ml && ./test'
-run pascal     fpc      'fpc -O2 test.pas && ./test'
+run ocaml      ocamlopt 'ocamlopt -O3 -unsafe -inline 200 -o test lock.mli lock.ml test.ml && ./test'
+run pascal     fpc      'fpc -O3 test.pas && ./test'
 run php        php      'php test.php'
 run python     python3  'python3 test.py'
 run ruby       ruby     'ruby test.rb'

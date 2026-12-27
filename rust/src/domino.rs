@@ -111,13 +111,13 @@ impl Domino {
         self.flagged = flagged;
         self.budget = budget;
         self.failure = Failure::None;
-        let proven = self.node(0, max_ply, if root_static { TESTS_BOTH } else { 0 });
+        let proven = self.node(max_ply, if root_static { TESTS_BOTH } else { 0 });
         debug_assert!(proven || self.failure != Failure::None);
         SearchResult { proven, failure: if proven { Failure::None } else { self.failure }, budget_left: self.budget.max(0) }
     }
 
     /// `tests`: the static tests whose answer can have changed since the parent (tests_after).
-    fn node(&mut self, ply: u32, depth: u32, tests: u8) -> bool {
+    fn node(&mut self, depth: u32, tests: u8) -> bool {
         if !self.seen.add(write_key(&self.pos)) { return true; }      // met before: covered there
         if tests != 0 && static_tests(&self.pos, self.flagged, tests) { return true; }
         if depth == 0 {
@@ -148,7 +148,7 @@ impl Domino {
                     self.budget = b - 1;
                     if b <= 0 { self.failure = Failure::Budget; return false; }
                     let u = make(&mut self.pos, mv, PROMOTION_ORDER[k & 3]);
-                    let ok = self.node(ply + 1, depth - 1, if self.pos.ep == NO_SQUARE { tests } else { 0 });
+                    let ok = self.node(depth - 1, if self.pos.ep == NO_SQUARE { tests } else { 0 });
                     unmake(&mut self.pos, &u);
                     if !ok { return false; }
                     k += 1;
@@ -197,7 +197,7 @@ impl Domino {
         self.budgets = [budget; 2];
         self.failures = [Failure::None; 2];
         self.dead = 0;
-        if ask != 0 { self.node2(0, max_ply, ask, if root_static { TESTS_BOTH } else { 0 }); }
+        if ask != 0 { self.node2(max_ply, ask, if root_static { TESTS_BOTH } else { 0 }); }
         let result = |i: usize| {
             let proven = ask & (1 << i) != 0 && self.dead & (1 << i) == 0;
             SearchResult { proven, failure: if proven { Failure::None } else { self.failures[i] }, budget_left: self.budgets[i].max(0) }
@@ -205,7 +205,7 @@ impl Domino {
         [result(0), result(1)]
     }
 
-    fn node2(&mut self, ply: u32, depth: u32, live: u8, tests: u8) {
+    fn node2(&mut self, depth: u32, live: u8, tests: u8) {
         let mut live = self.seen.add2(write_key(&self.pos), live);   // a side that met it before: covered there
         if live == 0 { return; }
         if tests != 0 { live &= !static_tests2(&self.pos, live, tests); if live == 0 { return; } }
@@ -238,7 +238,7 @@ impl Domino {
                     if spent != 0 { self.fail(spent, Failure::Budget); live &= !spent; if live == 0 { return; } }
                     let u = make(&mut self.pos, mv, PROMOTION_ORDER[k & 3]);
                     let t = if self.pos.ep == NO_SQUARE { tests } else { 0 };
-                    self.node2(ply + 1, depth - 1, live, t);
+                    self.node2(depth - 1, live, t);
                     unmake(&mut self.pos, &u);
                     live &= !self.dead;                    // a side that failed in there searches no more
                     if live == 0 { return; }

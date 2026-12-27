@@ -1,1008 +1,2357 @@
-{ Mateless's lock detector, full version, in its simplest form.
-
-  Can a side never be mated? The lock detector answers yes when pawns, kings and bishops (and
-  knights, rooks or queens boxed in by their own men) form a structure that no series of legal
-  moves can open (FIDE 5.2.2 dead position, 6.9 flag fall). It reads bitboards and the side to
-  move and searches nothing: only its last rule looks at moves, those of kings, pawns and bishops,
-  two plies at most.
-
-  The fast version (lock/pascal/lock.pas in Mateless's repository) grows each king's reach, the
-  pawns that can never move, and the squares where each side may take a pawn, until nothing changes;
-  the structure leaks if a pawn can promote or capture, a bishop can reach a pawn's path, or the
-  king asked about can reach a square the other side attacks without a sure flight. This version
-  keeps all of it, tries each king frozen on its square too (a wall for both sides), and adds, each
-  only where its situation is on the board:
-    - open pawn pairs: a white and a black pawn on one file with one empty square between them;
-      the reachable positions split into families by what the pair's pawns have done (neither
-      moved, the white one stepped into the gap, the black one did), up to 3 pairs;
-    - boxed knights, rooks and queens: a piece whose every step square holds one of its own men
-      that never moves, and that no enemy king or bishop reaches, never moves nor falls; such a man
-      is a fixed pawn, another boxed piece, a still bishop (every diagonal neighbour held so, and out
-      of the enemy king's and bishops' reach) or the piece's own frozen king (its side with no
-      castling right left and not standing where a castle leaves it beside its rook);
-    - twin bishops: two bishops of one side on one colour no longer fail it; the mating net leaves
-      out its second flight rule where they may hold both flights;
-    - the stalemate guard: a pawn the enemy king may take stays a wall if taking it always
-      stalemates its owner;
-    - the check seed: a king in a pawn's check starts its reach from the squares it can step to;
-    - the stuck mater: whatever the flagged side plays, the mater is left without a move;
-    - the forced step: a king in a pawn's check with one legal move, a step: the lock of the
-      position after it;
-    - the stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-      bishops) plays, is left without a legal move and out of check, now or after the one legal
-      move it has.
-  A possible en passant capture fails it at once. Sound, not complete: a structure it passes can
-  never be opened; one it fails may still be dead.
-
-  Squares: a1 = 0, b1 = 1, ..., h8 = 63. A set of squares (a bitboard) is a QWord. }
+{ Mateless's lock detector, full version: which side can never be mated, whatever legal moves are played, because the
+  pawns, kings and bishops are locked. On the standard library only; see ../README.md. A set of squares is a 64-bit
+  integer, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8. }
 unit Lock;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$R-}{$Q-}{$inline on}
+{$WARN 5036 OFF}{$WARN 5059 OFF}{$WARN 5060 OFF}{ records filled by a call }
 
 interface
 
 type
-  { What the lock detector reads from a position. }
+  { What the lock detector reads from a position: sets of squares. }
   TPieces = record
-    WhitePawns, BlackPawns: QWord;
-    WhiteKing, BlackKing: QWord;
-    WhiteBishops, BlackBishops: QWord;
-    WhiteKnights, BlackKnights: QWord;
-    WhiteRooks, BlackRooks: QWord;
-    WhiteQueens, BlackQueens: QWord;
+    WhitePawns: QWord;
+    BlackPawns: QWord;
+    WhiteKing: QWord;
+    BlackKing: QWord;
+    WhiteBishops: QWord;
+    BlackBishops: QWord;
+    WhiteKnights: QWord;
+    BlackKnights: QWord;
+    WhiteRooks: QWord;
+    BlackRooks: QWord;
+    WhiteQueens: QWord;
+    BlackQueens: QWord;
     WhiteToMove: Boolean;
-    EnPassant: Boolean;  // the side to move can capture en passant
-    WhiteCastles: Boolean;  // White has a castling right (its king and that rook in place)
+    EnPassant: Boolean;  { the side to move can capture en passant }
+    WhiteCastles: Boolean;  { White has a castling right (its king and that rook in place) }
     BlackCastles: Boolean;
   end;
 
 { The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. }
 function FromFen(const fen: string): TPieces;
 
-{ Can White (white = True) or Black never be mated, by the lock detector? }
-function CannotBeMated(const p: TPieces; white: Boolean): Boolean;
+{ Can White (white = true) or Black never be mated, by the lock detector? }
+function CannotBeMated(constref p: TPieces; white: Boolean): Boolean;
+
+{ Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position). }
+function NeverMated(constref p: TPieces): Integer;
 
 { Its two halves, for a program that asks them at different times: the lock, and the last rule, the
   stalemated flagged side. }
-function Locked(const p: TPieces; white: Boolean): Boolean;
-function StalematedFlagged(const p: TPieces; white: Boolean): Boolean;
+function Locked(constref p: TPieces; white: Boolean): Boolean;
+
+function StalematedFlagged(constref p: TPieces; white: Boolean): Boolean;
 
 implementation
 
 const
-  FileA = QWord($0101010101010101);
-  FileH = QWord($8080808080808080);
-  Rank1 = QWord($00000000000000FF);
-  Rank3 = QWord($0000000000FF0000);
-  Rank6 = QWord($0000FF0000000000);
-  Rank8 = QWord($FF00000000000000);
-  FileAB = QWord($0303030303030303);
-  FileGH = QWord($C0C0C0C0C0C0C0C0);
-  Dark  = QWord($AA55AA55AA55AA55);  // the dark squares; a1 is dark
-  MaxPairs = 3;                      // the most open pairs the families are split on (3^3 = 27)
+{ A square is 0..63: a1 = 0, b1 = 1, ..., h8 = 63. A man is its colour | its kind; 0 is an empty square. }
+  cBlack = 0;
+  cWhite = 8;
+  cPawn = 1;
+  cKing = 2;
+  cQueen = 3;
+  cKnight = 4;
+  cRook = 5;
+  cBishop = 6;
+  cNoSquare = -1;
+{ The side asked about is the one that is to be proven unable to be mated (the flagged side); the
+  other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
+  these bits. }
+  cAskWhite = 1;
+  cAskBlack = 2;
+  cAskBoth = 3;
+{ Open pawn pairs. A white pawn and a black pawn on one file with one empty square, the gap, between
+  them: the reachable positions fall into three families by what the pair has done: A, neither has
+  moved (both held, the gap a wall for the pawns); B, the white pawn stands in the gap; C, the black
+  one does. With k pairs there are 3^k families, each started from the ones a step before it. }
+  cMaxPairs = 3;
 
 type
-  { What one level leaves for the mating net (and for the families after it). }
-  TSets = record
-    WCone, BCone, WFixed, BFixed, WKing, BKing, WBish, BBish, WTake, BTake: QWord;
+
+  TCensus = record
+    Wp: QWord;
+    Bp: QWord;
+    Wk: QWord;
+    Bk: QWord;
+    Wb: QWord;
+    Bb: QWord;
+    WTwin: QWord;
+    BTwin: QWord;
+    Side: Integer;
   end;
 
-  { The inputs of a level beyond the position: see Level. }
-  TLevel = record
-    Family: Boolean;               // Wp, Bp and Start below are a family's
-    Wp, Bp, V: QWord;
-    Start: array[0..5] of QWord;
-    Wx, Bx, Ws, Bs: QWord;
-    Guard: Boolean;
+  TReach = record
+    WCone: QWord;
+    BCone: QWord;
+    WKing: QWord;
+    BKing: QWord;
+    WBish: QWord;
+    BBish: QWord;
+    Boxed: QWord;
   end;
 
-  { What the families of the open pairs say at one level. }
-  TFamily = (famLock,      // none of them leaks to the king asked about
-             famRefuted,   // family A (no pair's pawn has moved) leaks to it
-             famNone);     // another family leaks
+  { A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
+    squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns. }
+  TFamily = record
+    Wp: QWord;
+    Bp: QWord;
+    Wall: QWord;
+    WKing: QWord;
+    BKing: QWord;
+    WTake: QWord;
+    BTake: QWord;
+    WBish: QWord;
+    BBish: QWord;
+    WCone: QWord;
+    BCone: QWord;
+    WFixed: QWord;
+    BFixed: QWord;
+  end;
 
-function North(s: QWord): QWord; begin Result := s shl 8; end;
-function South(s: QWord): QWord; begin Result := s shr 8; end;
-function Sideways(s: QWord): QWord; begin Result := ((s shl 1) and not FileA) or ((s shr 1) and not FileH); end;
-function Zone(s: QWord): QWord; var v: QWord; begin v := s or North(s) or South(s); Result := v or Sideways(v); end;  // s and every square next to it
-function Steps(s: QWord): QWord; begin Result := Zone(s) and not s; end;                                            // the squares next to s
-function Diagonal(s: QWord): QWord; begin Result := Sideways(North(s) or South(s)); end;                            // the squares diagonally next to s
-function Count(s: QWord): Integer; begin Result := PopCnt(s); end;
-function Lowest(s: QWord): QWord; begin Result := s and (not s + 1); end;                                           // the lowest square of s
+  { Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
+    another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
+    it only stands in the way. }
+  TBoxes = record
+    Wx: QWord;
+    Bx: QWord;
+    WSteps: QWord;
+    BSteps: QWord;
+    WkHolds: Boolean;
+    BkHolds: Boolean;
+  end;
 
-{ The squares a knight on s goes to. }
-function Knight(s: QWord): QWord;
-var one, two: QWord;
+{ ==== 3. Bitboards ==== }
+
+const
+  cAll = QWord($FFFFFFFFFFFFFFFF);
+const
+  cFileA = QWord($0101010101010101);
+const
+  cFileH = QWord($8080808080808080);
+const
+  cFileAb = QWord($0303030303030303);
+const
+  cFileGh = QWord($C0C0C0C0C0C0C0C0);
+const
+  cRank1 = QWord($00000000000000FF);
+const
+  cRank3 = QWord($0000000000FF0000);
+const
+  cRank6 = QWord($0000FF0000000000);
+const
+  cRank8 = QWord($FF00000000000000);
+const  { a1 is dark }
+  cDarkSquares = QWord($AA55AA55AA55AA55);
+function Bit(sq: Integer): QWord; inline;
 begin
-  one := Sideways(s);
-  two := ((s shl 2) and not FileAB) or ((s shr 2) and not FileGH);
-  Result := North(North(one)) or South(South(one)) or North(two) or South(two);
+  Exit(QWord(1) shl sq);
 end;
 
-{ Every square reachable from g by steps north through squares of p. }
-function FillNorth(g, p: QWord): QWord;
+function Several(w: QWord): Boolean; inline;
 begin
-  g := g or (p and (g shl 8));
-  p := p and (p shl 8);
-  g := g or (p and (g shl 16));
-  p := p and (p shl 16);
-  Result := g or (p and (g shl 32));
+  Exit((w and (w - 1)) <> 0);
 end;
 
-{ Every square reachable from g by steps south through squares of p. }
-function FillSouth(g, p: QWord): QWord;
+function Sideways(w: QWord): QWord; inline;
 begin
-  g := g or (p and (g shr 8));
-  p := p and (p shr 8);
-  g := g or (p and (g shr 16));
-  p := p and (p shr 16);
-  Result := g or (p and (g shr 32));
+  Exit(((w shl 1) and (not cFileA)) or ((w shr 1) and (not cFileH)));
 end;
 
-{ Every square a king may reach from k through squares of m. }
-function Flood(k, m: QWord): QWord;
-var a: QWord;
+function Sideways2(w: QWord): QWord; inline;
 begin
-  repeat
-    a := k or (Zone(k) and m);
-    if a = k then Break;
-    k := a;
-  until False;
-  Result := k;
+  Exit(((w shl 2) and (not cFileAb)) or ((w shr 2) and (not cFileGh)));
+end;
+
+function North(w: QWord): QWord; inline;
+begin
+  Exit(w shl 8);
+end;
+
+function South(w: QWord): QWord; inline;
+begin
+  Exit(w shr 8);
+end;
+
+function Zone(w: QWord): QWord; inline;
+var
+  v: QWord;
+begin
+  v := w or (w shl 8) or (w shr 8);
+  Exit(v or Sideways(v));
+end;
+
+function Diagonal(w: QWord): QWord; inline;
+begin
+  Exit(Sideways((w shl 8) or (w shr 8)));
+end;
+
+function PawnHits(p: QWord; white: Boolean): QWord; inline;
+begin
+  if white then
+  begin
+    Exit(Sideways(p shl 8));
+  end;
+  Exit(Sideways(p shr 8));
+end;
+
+function Ahead(p: QWord; white: Boolean): QWord; inline;
+begin
+  if white then
+  begin
+    Exit(p shl 8);
+  end;
+  Exit(p shr 8);
+end;
+
+const
+  gKnightFrom: array[0..63] of QWord = (
+    QWord($0000000000020400), QWord($0000000000050800), QWord($00000000000A1100), QWord($0000000000142200),
+    QWord($0000000000284400), QWord($0000000000508800), QWord($0000000000A01000), QWord($0000000000402000),
+    QWord($0000000002040004), QWord($0000000005080008), QWord($000000000A110011), QWord($0000000014220022),
+    QWord($0000000028440044), QWord($0000000050880088), QWord($00000000A0100010), QWord($0000000040200020),
+    QWord($0000000204000402), QWord($0000000508000805), QWord($0000000A1100110A), QWord($0000001422002214),
+    QWord($0000002844004428), QWord($0000005088008850), QWord($000000A0100010A0), QWord($0000004020002040),
+    QWord($0000020400040200), QWord($0000050800080500), QWord($00000A1100110A00), QWord($0000142200221400),
+    QWord($0000284400442800), QWord($0000508800885000), QWord($0000A0100010A000), QWord($0000402000204000),
+    QWord($0002040004020000), QWord($0005080008050000), QWord($000A1100110A0000), QWord($0014220022140000),
+    QWord($0028440044280000), QWord($0050880088500000), QWord($00A0100010A00000), QWord($0040200020400000),
+    QWord($0204000402000000), QWord($0508000805000000), QWord($0A1100110A000000), QWord($1422002214000000),
+    QWord($2844004428000000), QWord($5088008850000000), QWord($A0100010A0000000), QWord($4020002040000000),
+    QWord($0400040200000000), QWord($0800080500000000), QWord($1100110A00000000), QWord($2200221400000000),
+    QWord($4400442800000000), QWord($8800885000000000), QWord($100010A000000000), QWord($2000204000000000),
+    QWord($0004020000000000), QWord($0008050000000000), QWord($00110A0000000000), QWord($0022140000000000),
+    QWord($0044280000000000), QWord($0088500000000000), QWord($0010A00000000000), QWord($0020400000000000)
+  );
+const
+  gKingFrom: array[0..63] of QWord = (
+    QWord($0000000000000302), QWord($0000000000000705), QWord($0000000000000E0A), QWord($0000000000001C14),
+    QWord($0000000000003828), QWord($0000000000007050), QWord($000000000000E0A0), QWord($000000000000C040),
+    QWord($0000000000030203), QWord($0000000000070507), QWord($00000000000E0A0E), QWord($00000000001C141C),
+    QWord($0000000000382838), QWord($0000000000705070), QWord($0000000000E0A0E0), QWord($0000000000C040C0),
+    QWord($0000000003020300), QWord($0000000007050700), QWord($000000000E0A0E00), QWord($000000001C141C00),
+    QWord($0000000038283800), QWord($0000000070507000), QWord($00000000E0A0E000), QWord($00000000C040C000),
+    QWord($0000000302030000), QWord($0000000705070000), QWord($0000000E0A0E0000), QWord($0000001C141C0000),
+    QWord($0000003828380000), QWord($0000007050700000), QWord($000000E0A0E00000), QWord($000000C040C00000),
+    QWord($0000030203000000), QWord($0000070507000000), QWord($00000E0A0E000000), QWord($00001C141C000000),
+    QWord($0000382838000000), QWord($0000705070000000), QWord($0000E0A0E0000000), QWord($0000C040C0000000),
+    QWord($0003020300000000), QWord($0007050700000000), QWord($000E0A0E00000000), QWord($001C141C00000000),
+    QWord($0038283800000000), QWord($0070507000000000), QWord($00E0A0E000000000), QWord($00C040C000000000),
+    QWord($0302030000000000), QWord($0705070000000000), QWord($0E0A0E0000000000), QWord($1C141C0000000000),
+    QWord($3828380000000000), QWord($7050700000000000), QWord($E0A0E00000000000), QWord($C040C00000000000),
+    QWord($0203000000000000), QWord($0507000000000000), QWord($0A0E000000000000), QWord($141C000000000000),
+    QWord($2838000000000000), QWord($5070000000000000), QWord($A0E0000000000000), QWord($40C0000000000000)
+  );
+function BishopsSee(source: QWord; occ: QWord): QWord;
+var
+  open, seen, ne, nw, se, sw: QWord;
+begin
+  open := not occ;
+  seen := 0;
+  ne := source;
+  nw := source;
+  se := source;
+  sw := source;
+  while (ne or nw or se or sw) <> 0 do
+  begin
+    ne := (ne shl 9) and (not cFileA);
+    nw := (nw shl 7) and (not cFileH);
+    se := (se shr 7) and (not cFileA);
+    sw := (sw shr 9) and (not cFileH);
+    seen := seen or ne or nw or se or sw;
+    ne := ne and open;
+    nw := nw and open;
+    se := se and open;
+    sw := sw and open;
+  end;
+  Exit(seen);
+end;
+
+function RooksSee(source: QWord; occ: QWord): QWord;
+var
+  open, seen, n, s, e, w: QWord;
+begin
+  open := not occ;
+  seen := 0;
+  n := source;
+  s := source;
+  e := source;
+  w := source;
+  while (n or s or e or w) <> 0 do
+  begin
+    n := n shl 8;
+    s := s shr 8;
+    e := (e shl 1) and (not cFileA);
+    w := (w shr 1) and (not cFileH);
+    seen := seen or n or s or e or w;
+    n := n and open;
+    s := s and open;
+    e := e and open;
+    w := w and open;
+  end;
+  Exit(seen);
+end;
+
+function BishopFrom(sq: Integer; occ: QWord): QWord;
+begin
+  Exit(BishopsSee(Bit(sq), occ));
+end;
+
+function RookFrom(sq: Integer; occ: QWord): QWord;
+begin
+  Exit(RooksSee(Bit(sq), occ));
+end;
+
+function SlidersOn(sq: Integer; occ: QWord; bishops: QWord; rooks: QWord): QWord;
+var
+  seen: QWord;
+begin
+  seen := 0;
+  if bishops <> 0 then
+  begin
+    seen := BishopFrom(sq, occ) and bishops;
+  end;
+  if rooks <> 0 then
+  begin
+    seen := seen or (RookFrom(sq, occ) and rooks);
+  end;
+  Exit(seen);
+end;
+
+function SnipersOn(sq: Integer; bishops: QWord; rooks: QWord): QWord;
+begin
+  Exit(SlidersOn(sq, 0, bishops, rooks));
+end;
+
+function SquaresBetween(a: Integer; b: Integer): QWord;
+var
+  slant: QWord;
+begin
+  slant := BishopFrom(a, Bit(b));
+  if (slant and Bit(b)) <> 0 then
+  begin
+    Exit(slant and BishopFrom(b, Bit(a)));
+  end;
+  Exit(RookFrom(a, Bit(b)) and RookFrom(b, Bit(a)));
+end;
+
+function LineThrough(a: Integer; b: Integer): QWord;
+var
+  slant, t1: QWord;
+begin
+  slant := BishopFrom(a, 0);
+  if (slant and Bit(b)) <> 0 then
+  begin
+    t1 := slant and BishopFrom(b, 0);
+  end
+  else
+  begin
+    t1 := RookFrom(a, 0) and RookFrom(b, 0);
+  end;
+  Exit(t1 or Bit(a) or Bit(b));
+end;
+
+{ ==== 4. Attacks ==== }
+
+function AttacksOf(bb: PQWord; by: Integer; occ: QWord): QWord;
+var
+  a, n, one, two, r, b: QWord;
+begin
+  a := PawnHits(bb[by or cPawn], by = cWhite) or gKingFrom[Integer(BsfQWord(bb[by or cKing]))];
+  n := bb[by or cKnight];
+  if n <> 0 then
+  begin
+    one := Sideways(n);
+    two := Sideways2(n);
+    a := a or (one shl 16) or (one shr 16) or (two shl 8) or (two shr 8);
+  end;
+  r := bb[by or cRook] or bb[by or cQueen];
+  b := bb[by or cBishop] or bb[by or cQueen];
+  if r <> 0 then
+  begin
+    a := a or RooksSee(r, occ);
+  end;
+  if b <> 0 then
+  begin
+    a := a or BishopsSee(b, occ);
+  end;
+  Exit(a);
+end;
+
+{ ==== 5. The static tests: the sides that can never be mated ==== }
+
+function AskBit(colour: Integer): Integer; inline;
+begin
+  if colour = cWhite then
+  begin
+    Exit(cAskWhite);
+  end;
+  Exit(cAskBlack);
+end;
+
+function FillNorth(g: QWord; p: QWord): QWord; inline;
+var
+  a, q, b, r: QWord;
+begin
+  a := g or (p and (g shl 8));
+  q := p and (p shl 8);
+  b := a or (q and (a shl 16));
+  r := q and (q shl 16);
+  Exit(b or (r and (b shl 32)));
+end;
+
+function FillSouth(g: QWord; p: QWord): QWord; inline;
+var
+  a, q, b, r: QWord;
+begin
+  a := g or (p and (g shr 8));
+  q := p and (p shr 8);
+  b := a or (q and (a shr 16));
+  r := q and (q shr 16);
+  Exit(b or (r and (b shr 32)));
+end;
+
+function FillKing(k: QWord; m: QWord): QWord; inline;
+var
+  notA, notH, last, w, v: QWord;
+begin
+  notA := m and (not cFileA);
+  notH := m and (not cFileH);
+  last := 0;
+  w := k;
+  while w <> last do
+  begin
+    v := w or (w shl 8) or (w shr 8);
+    last := w;
+    w := w or (v and m) or ((v shl 1) and notA) or ((v shr 1) and notH);
+  end;
+  Exit(w);
+end;
+
+function FillBishops(b: QWord; m: QWord): QWord; inline;
+var
+  notA, notH, last, w, v: QWord;
+begin
+  notA := m and (not cFileA);
+  notH := m and (not cFileH);
+  last := 0;
+  w := b;
+  while w <> last do
+  begin
+    v := (w shl 8) or (w shr 8);
+    last := w;
+    w := w or ((v shl 1) and notA) or ((v shr 1) and notH);
+  end;
+  Exit(w);
+end;
+
+function TakesSouth(t: QWord; wall: QWord): QWord; inline;
+begin
+  Exit(t or South(FillSouth(t and (not wall), not wall)));
+end;
+
+function TakesNorth(t: QWord; wall: QWord): QWord; inline;
+begin
+  Exit(t or North(FillNorth(t and (not wall), not wall)));
+end;
+
+function TwinSquares(b: QWord): QWord; inline;
+var
+  dark, light, t2, t3: QWord;
+begin
+  dark := b and cDarkSquares;
+  light := b and (not cDarkSquares);
+  if Several(dark) then
+  begin
+    t2 := not cDarkSquares;
+  end
+  else
+  begin
+    t2 := 0;
+  end;
+  if Several(light) then
+  begin
+    t3 := cDarkSquares;
+  end
+  else
+  begin
+    t3 := 0;
+  end;
+  Exit(t2 or t3);
+end;
+
+procedure TakeCensus(b: PQWord; side: Integer; var c: TCensus); inline;
+begin
+  c.Side := side;
+  c.Wp := b[cWhite or cPawn];
+  c.Bp := b[cBlack or cPawn];
+  c.Wk := b[cWhite or cKing];
+  c.Bk := b[cBlack or cKing];
+  c.Wb := b[cWhite or cBishop];
+  c.Bb := b[cBlack or cBishop];
+  c.WTwin := TwinSquares(c.Wb);
+  c.BTwin := TwinSquares(c.Bb);
+end;
+
+function NetCatches(hits: QWord; king: QWord; bishops: QWord; cone: QWord; mater: QWord; boxed: QWord; twins: QWord): Boolean; inline;
+var
+  free, spare, two: QWord;
+begin
+  free := not (cone or boxed or Zone(mater) or hits);
+  spare := free and (not bishops);
+  two := (North(free) or South(free)) and Sideways(free) and (not twins);
+  Exit((hits and king and (not (Sideways(spare) or North(spare) or South(spare) or two))) <> 0);
+end;
+
+function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer;
+var
+  leaks: Integer;
+  hits: QWord;
+begin
+  leaks := 0;
+  if (ask and cAskWhite) <> 0 then
+  begin
+    hits := Diagonal(s.BBish) or Sideways(South(s.BCone));
+    if NetCatches(hits, s.WKing, s.WBish, s.WCone, s.BKing, s.Boxed, c.WTwin) then
+    begin
+      leaks := leaks or cAskWhite;
+    end;
+  end;
+  if (ask and cAskBlack) <> 0 then
+  begin
+    hits := Diagonal(s.WBish) or Sideways(North(s.WCone));
+    if NetCatches(hits, s.BKing, s.BBish, s.BCone, s.WKing, s.Boxed, c.BTwin) then
+    begin
+      leaks := leaks or cAskBlack;
+    end;
+  end;
+  Exit(leaks);
+end;
+
+function PawnsBreak(wCone: QWord; bCone: QWord): Boolean; inline;
+begin
+  Exit(((wCone and cRank8) or (bCone and cRank1) or (North(Sideways(wCone)) and bCone)) <> 0);
+end;
+
+function DiagonalMeets(source: Integer; block: QWord; squares: QWord): Boolean;
+begin
+  Exit((BishopFrom(source, block) and squares) <> 0);
+end;
+
+function StalemateGuard(taken: QWord; reach: QWord; shut: QWord; enemyKing: QWord; enemyBishops: Boolean; block: QWord): QWord;
+var
+  guard, pawn, near2, source, kings, closed: QWord;
+  sq, k: Integer;
+  held: Boolean;
+begin
+  guard := 0;
+  while taken <> 0 do
+  begin
+    sq := Integer(BsfQWord(taken));
+    pawn := Bit(sq);
+    near2 := gKingFrom[sq];
+    source := near2 and enemyKing;
+    kings := reach and (not (near2 or pawn));
+    closed := shut or near2 or pawn;
+    held := True;
+    taken := taken and (taken - 1);
+    while (kings <> 0) and held do
+    begin
+      k := Integer(BsfQWord(kings));
+      kings := kings and (kings - 1);
+      if (gKingFrom[k] and (not closed)) <> 0 then
+      begin
+        held := False;
+      end
+      else if enemyBishops and DiagonalMeets(k, block or pawn, source) then
+      begin
+        held := False;
+      end;
+    end;
+    if held then
+    begin
+      guard := guard or pawn;
+    end;
+  end;
+  Exit(guard);
+end;
+
+function CheckSeed(constref c: TCensus): QWord;
+var
+  white: Boolean;
+  king, enemy, own, pawns, checking, steps: QWord;
+begin
+  white := c.Side = cWhite;
+  if white then
+  begin
+    king := c.Wk;
+  end
+  else
+  begin
+    king := c.Bk;
+  end;
+  if white then
+  begin
+    enemy := c.Bk;
+  end
+  else
+  begin
+    enemy := c.Wk;
+  end;
+  if white then
+  begin
+    own := c.Wp;
+  end
+  else
+  begin
+    own := c.Bp;
+  end;
+  if white then
+  begin
+    pawns := c.Bp;
+  end
+  else
+  begin
+    pawns := c.Wp;
+  end;
+  if (c.Wb or c.Bb) <> 0 then
+  begin
+    Exit(king);
+  end;
+  checking := PawnHits(king, white) and pawns;
+  if checking = 0 then
+  begin
+    Exit(king);
+  end;
+  steps := gKingFrom[Integer(BsfQWord(king))] and (not own) and (not PawnHits(pawns, not white)) and (not gKingFrom[Integer(BsfQWord(enemy))]);
+  if (steps = 0) or ((PawnHits(checking, not white) and own) <> 0) then
+  begin
+    Exit(king);
+  end;
+  Exit(steps);
+end;
+
+function LockLevel(constref c: TCensus; frozen: QWord; var into: TReach): Boolean;
+var
+  wp, bp, wk, bk, nearWhite, nearBlack, wSeed, bSeed, wFixed, bFixed, wKing, bKing, wTake, bTake, wWall, bWall, wGuard,
+    bGuard, wWallBefore, bWallBefore, wf, bf, bHits, wHits, w, b, wOpen, bOpen, bt, wt, block, wTaken, bTaken, wg, bg,
+    wCone, bCone, wBish, bBish, open: QWord;
+  whiteFrozen, blackFrozen, changed: Boolean;
+begin
+  wp := c.Wp;
+  bp := c.Bp;
+  wk := c.Wk;
+  bk := c.Bk;
+  whiteFrozen := frozen = wk;
+  blackFrozen := frozen = bk;
+  if PawnsBreak(FillNorth(wp, not ((bp and (not wk)) or frozen)), FillSouth(bp, not ((wp and (not bk)) or frozen))) then
+  begin
+    Exit(False);
+  end;
+  if whiteFrozen then
+  begin
+    nearWhite := Zone(wk);
+  end
+  else
+  begin
+    nearWhite := 0;
+  end;
+  if blackFrozen then
+  begin
+    nearBlack := Zone(bk);
+  end
+  else
+  begin
+    nearBlack := 0;
+  end;
+  if (frozen = 0) and (c.Side = cWhite) then
+  begin
+    wSeed := CheckSeed(c);
+  end
+  else
+  begin
+    wSeed := wk;
+  end;
+  if (frozen = 0) and (c.Side = cBlack) then
+  begin
+    bSeed := CheckSeed(c);
+  end
+  else
+  begin
+    bSeed := bk;
+  end;
+  wFixed := wp;
+  bFixed := bp;
+  wKing := wSeed;
+  bKing := bSeed;
+  wTake := wSeed;
+  bTake := bSeed;
+  wWall := cAll;
+  bWall := cAll;
+  wGuard := cAll;
+  bGuard := cAll;
+  changed := True;
+  while changed do
+  begin
+    wWallBefore := wWall;
+    bWallBefore := bWall;
+    wWall := (wp and (not (bTake and (not wGuard)))) or frozen;
+    bWall := (bp and (not (wTake and (not bGuard)))) or frozen;
+    wf := wFixed and wWall and South(bWall or wFixed);
+    bf := bFixed and bWall and North(wWall or bFixed);
+    if (wWall = wWallBefore) and (bWall = bWallBefore) and (wf = wFixed) and (bf = bFixed) then
+    begin
+      Break;
+    end;
+    bHits := Sideways(South(bf));
+    wHits := Sideways(North(wf));
+    w := wKing;
+    b := bKing;
+    wOpen := not (wf or bHits or nearBlack);
+    bOpen := not (bf or wHits or nearWhite);
+    w := FillKing(w, wOpen);
+    b := FillKing(b, bOpen);
+    if (whiteFrozen and (w <> wk)) or (blackFrozen and (b <> bk)) then
+    begin
+      Exit(False);  { the frozen king can move }
+    end;
+    bt := TakesSouth(bTake or b, bWall);
+    wt := TakesNorth(wTake or w, wWall);
+    block := wf or bf;
+    wTaken := wp and bt and wf;
+    bTaken := bp and wt and bf;
+    wg := 0;
+    bg := 0;
+    if (c.Wb = 0) and (wTaken <> 0) and (wp = wf) then
+    begin
+      wg := StalemateGuard(wTaken, w, wf or bHits, b, c.Bb <> 0, block);
+    end;
+    if (c.Bb = 0) and (bTaken <> 0) and (bp = bf) then
+    begin
+      bg := StalemateGuard(bTaken, b, bf or wHits, w, c.Wb <> 0, block);
+    end;
+    changed := (wg <> wGuard) or (bg <> bGuard) or (wf <> wFixed) or (bf <> bFixed) or (w <> wKing) or (b <> bKing) or (bt <> bTake) or (wt <> wTake);
+    wFixed := wf;
+    bFixed := bf;
+    wKing := w;
+    bKing := b;
+    wTake := wt;
+    bTake := bt;
+    wGuard := wg;
+    bGuard := bg;
+  end;
+  if (wGuard or bGuard) <> 0 then  { a king that takes a guarded pawn ends the game: its reach stops there }
+  begin
+    wOpen := not (wFixed or Sideways(South(bFixed)) or nearBlack or (bp and bGuard));
+    bOpen := not (bFixed or Sideways(North(wFixed)) or nearWhite or (wp and wGuard));
+    wKing := wSeed;
+    bKing := bSeed;
+    wKing := FillKing(wKing, wOpen);
+    bKing := FillKing(bKing, bOpen);
+  end;
+  wCone := FillNorth(wp, not bWall);
+  bCone := FillSouth(bp, not wWall);
+  wBish := c.Wb;
+  bBish := c.Bb;
+  if PawnsBreak(wCone, bCone) then
+  begin
+    Exit(False);
+  end;
+  if (wBish or bBish) <> 0 then
+  begin
+    open := not (wFixed or bFixed);
+    wBish := FillBishops(wBish, open);
+    bBish := FillBishops(bBish, open);
+    if ((Diagonal(wBish) and bCone) or (Diagonal(bBish) and wCone)) <> 0 then
+    begin
+      Exit(False);  { a bishop meets a pawn's path }
+    end;
+  end;
+  into.WCone := wCone;
+  into.BCone := bCone;
+  into.WKing := wKing;
+  into.BKing := bKing;
+  into.WBish := wBish;
+  into.BBish := bBish;
+  into.Boxed := 0;
+  Exit(True);
+end;
+
+function FamilyLevel(constref c: TCensus; var g: TFamily; frozen: QWord): Boolean;
+var
+  wp, bp, wk, bk, wall, nearWhite, nearBlack, wFixed, bFixed, wKing, bKing, wTake, bTake, wWall, bWall, wWallBefore,
+    bWallBefore, wf, bf, w, b, wOpen, bOpen, bt, wt, wCone, bCone, wBish, bBish, open: QWord;
+  whiteFrozen, blackFrozen, changed: Boolean;
+begin
+  wp := g.Wp;
+  bp := g.Bp;
+  wk := c.Wk;
+  bk := c.Bk;
+  wall := g.Wall or frozen;
+  whiteFrozen := frozen = wk;
+  blackFrozen := frozen = bk;
+  if whiteFrozen then
+  begin
+    nearWhite := Zone(wk);
+  end
+  else
+  begin
+    nearWhite := 0;
+  end;
+  if blackFrozen then
+  begin
+    nearBlack := Zone(bk);
+  end
+  else
+  begin
+    nearBlack := 0;
+  end;
+  if PawnsBreak(FillNorth(wp, not ((bp and (not g.WTake)) or wall)), FillSouth(bp, not ((wp and (not g.BTake)) or wall))) then
+  begin
+    Exit(False);
+  end;
+  wFixed := wp;
+  bFixed := bp;
+  wKing := g.WKing;
+  bKing := g.BKing;
+  wTake := g.WTake;
+  bTake := g.BTake;
+  wWall := cAll;
+  bWall := cAll;
+  changed := True;
+  while changed do
+  begin
+    wWallBefore := wWall;
+    bWallBefore := bWall;
+    wWall := (wp and (not bTake)) or wall;
+    bWall := (bp and (not wTake)) or wall;
+    wf := wFixed and wWall and South(bWall or wFixed);
+    bf := bFixed and bWall and North(wWall or bFixed);
+    if (wWall = wWallBefore) and (bWall = bWallBefore) and (wf = wFixed) and (bf = bFixed) then
+    begin
+      Break;
+    end;
+    w := wKing;
+    b := bKing;
+    wOpen := not (wf or Sideways(South(bf)) or nearBlack);
+    bOpen := not (bf or Sideways(North(wf)) or nearWhite);
+    w := FillKing(w, wOpen);
+    b := FillKing(b, bOpen);
+    if (whiteFrozen and (w <> wk)) or (blackFrozen and (b <> bk)) then
+    begin
+      Exit(False);
+    end;
+    bt := TakesSouth(bTake or b, bWall);
+    wt := TakesNorth(wTake or w, wWall);
+    changed := (wf <> wFixed) or (bf <> bFixed) or (w <> wKing) or (b <> bKing) or (bt <> bTake) or (wt <> wTake);
+    wFixed := wf;
+    bFixed := bf;
+    wKing := w;
+    bKing := b;
+    wTake := wt;
+    bTake := bt;
+  end;
+  wCone := FillNorth(wp, not bWall);
+  bCone := FillSouth(bp, not wWall);
+  wBish := g.WBish;
+  bBish := g.BBish;
+  if PawnsBreak(wCone, bCone) then
+  begin
+    Exit(False);
+  end;
+  if (wBish or bBish) <> 0 then
+  begin
+    open := not (wFixed or bFixed);
+    wBish := FillBishops(wBish, open);
+    bBish := FillBishops(bBish, open);
+    if ((Diagonal(wBish) and bCone) or (Diagonal(bBish) and wCone)) <> 0 then
+    begin
+      Exit(False);
+    end;
+  end;
+  g.WKing := wKing;
+  g.BKing := bKing;
+  g.WTake := wTake;
+  g.BTake := bTake;
+  g.WBish := wBish;
+  g.BBish := bBish;
+  g.WCone := wCone;
+  g.BCone := bCone;
+  g.WFixed := wFixed;
+  g.BFixed := bFixed;
+  Exit(True);
+end;
+
+function FamilyProves(constref c: TCensus; var g: TFamily; frozen: QWord; held: QWord; ask: Integer): Integer;
+var
+  s: TReach;
+begin
+  if not FamilyLevel(c, g, frozen) then
+  begin
+    Exit(0);
+  end;
+  if (held and (not (g.WFixed or g.BFixed))) <> 0 then
+  begin
+    Exit(0);
+  end;
+  s.WCone := g.WCone;
+  s.BCone := g.BCone;
+  s.WKing := g.WKing;
+  s.BKing := g.BKing;
+  s.WBish := g.WBish;
+  s.BBish := g.BBish;
+  s.Boxed := 0;
+  Exit(ask and (not NetLeaksTo(c, s, ask)));
+end;
+
+const
+  cPowerOf3: array[0..3] of Byte = (
+    1, 3, 9, 27
+  );
+function FamiliesProve(constref c: TCensus; constref first: TFamily; gaps: QWord; k: Integer; frozen: QWord; ask: Integer): Integer;
+var
+  sets: array[0..161] of QWord;
+  gap: array[0..2] of QWord;
+  i, f, rest, state, source: Integer;
+  g: TFamily;
+  held, pawn: QWord;
+begin
+  for i := 0 to k - 1 do
+  begin
+    gap[i] := Bit(Integer(BsfQWord(gaps)));
+    gaps := gaps and (gaps - 1);
+  end;
+  sets[0] := first.WKing;
+  sets[1] := first.BKing;
+  sets[2] := first.WTake;
+  sets[3] := first.BTake;
+  sets[4] := first.WBish;
+  sets[5] := first.BBish;
+  for f := 1 to cPowerOf3[k] - 1 do
+  begin
+    if ask = 0 then
+    begin
+      Exit(0);
+    end;
+    g.Wp := c.Wp;
+    g.Bp := c.Bp;
+    g.Wall := 0;
+    g.WKing := 0;
+    g.BKing := 0;
+    g.WTake := 0;
+    g.BTake := 0;
+    g.WBish := 0;
+    g.BBish := 0;
+    held := 0;
+    rest := f;
+    for i := 0 to k - 1 do
+    begin
+      state := rest mod 3;
+      if state = 1 then
+      begin
+        pawn := South(gap[i]);
+      end
+      else
+      begin
+        pawn := North(gap[i]);
+      end;
+      rest := rest div 3;
+      if state = 0 then
+      begin
+        g.Wall := g.Wall or gap[i];
+        held := held or South(gap[i]) or North(gap[i]);
+        Continue;
+      end;
+      if state = 1 then
+      begin
+        g.Wp := (g.Wp and (not pawn)) or gap[i];
+      end
+      else
+      begin
+        g.Bp := (g.Bp and (not pawn)) or gap[i];
+      end;
+      source := 6 * (f - state * cPowerOf3[i]);
+      g.WKing := g.WKing or (sets[source] and (not gap[i]));
+      g.BKing := g.BKing or (sets[source + 1] and (not gap[i]));
+      g.WTake := g.WTake or sets[source + 2];
+      g.BTake := g.BTake or sets[source + 3];
+      g.WBish := g.WBish or (sets[source + 4] and (not gap[i]));
+      g.BBish := g.BBish or (sets[source + 5] and (not gap[i]));
+    end;
+    ask := FamilyProves(c, g, frozen, held, ask);
+    sets[6 * f] := g.WKing;
+    sets[6 * f + 1] := g.BKing;
+    sets[6 * f + 2] := g.WTake;
+    sets[6 * f + 3] := g.BTake;
+    sets[6 * f + 4] := g.WBish;
+    sets[6 * f + 5] := g.BBish;
+  end;
+  Exit(ask);
+end;
+
+function PairsLevel(constref c: TCensus; gaps: QWord; k: Integer; frozen: QWord; ask: Integer): Integer;
+var
+  rest, proven: Integer;
+  s: TReach;
+  g: TFamily;
+begin
+  rest := ask;
+  proven := 0;
+  if k <= cMaxPairs then
+  begin
+    g.Wp := c.Wp;
+    g.Bp := c.Bp;
+    g.Wall := gaps;
+    g.WKing := c.Wk;
+    g.BKing := c.Bk;
+    g.WTake := c.Wk;
+    g.BTake := c.Bk;
+    g.WBish := c.Wb;
+    g.BBish := c.Bb;
+    if not FamilyLevel(c, g, frozen) then
+    begin
+      Exit(0);
+    end;
+    s.WCone := g.WCone;
+    s.BCone := g.BCone;
+    s.WKing := g.WKing;
+    s.BKing := g.BKing;
+    s.WBish := g.WBish;
+    s.BBish := g.BBish;
+    s.Boxed := 0;
+    if ((South(gaps) or North(gaps)) and (not (g.WFixed or g.BFixed))) = 0 then
+    begin
+      rest := ask and (not NetLeaksTo(c, s, ask));
+      if rest <> 0 then
+      begin
+        proven := FamiliesProve(c, g, gaps, k, frozen, rest);
+      end;
+    end;
+    rest := rest and (not proven);
+  end;
+  if (rest <> 0) and LockLevel(c, frozen, s) then
+  begin
+    proven := proven or (rest and (not NetLeaksTo(c, s, rest)));
+  end;
+  Exit(proven);
+end;
+
+{ The squares these knights, rooks and queens step to, or 0 when one of them is not their own side's. }
+function BoxedSteps(knights: QWord; rooks: QWord; queens: QWord; own: QWord): QWord;
+var
+  straight, steps: QWord;
+begin
+  straight := rooks or queens;
+  steps := Sideways(straight) or North(straight) or South(straight) or Diagonal(queens);
+  if (steps and (not own)) <> 0 then
+  begin
+    Exit(0);
+  end;
+  while knights <> 0 do
+  begin
+    steps := steps or gKnightFrom[Integer(BsfQWord(knights))];
+    knights := knights and (knights - 1);
+  end;
+  if (steps and (not own)) <> 0 then
+  begin
+    Exit(0);
+  end;
+  Exit(steps);
+end;
+
+{ Of the bishops b, those that can never move and never be taken: every diagonal neighbour held for good,
+  and out of the enemy king's and bishops' reach. }
+function StillBishops(b: QWord; held: QWord; enemyReach: QWord): QWord;
+var
+  still, last, m, one: QWord;
+begin
+  still := b and (not enemyReach);
+  last := 0;
+  while still <> last do
+  begin
+    m := still;
+    last := still;
+    while m <> 0 do
+    begin
+      one := Bit(Integer(BsfQWord(m)));
+      m := m and (m - 1);
+      if (Diagonal(one) and (not (held or last))) <> 0 then
+      begin
+        still := still and (not one);
+      end;
+    end;
+  end;
+  Exit(still);
+end;
+
+{ One level with boxed men: the bishops are in the cycle, as they decide which men stay boxed. }
+function BoxedLevel(constref c: TCensus; constref x: TBoxes; frozen: QWord; var into: TReach): Boolean;
+var
+  wp, bp, wk, bk, wx, bx, nearWhite, nearBlack, wCone, bCone, wFixed, bFixed, wKing, bKing, wBish, bBish, wTake, bTake,
+    wBoxed, bBoxed, walls, wWall, bWall, wf, bf, wc, bc, wStill, bStill, w, b, wb, bb, open, wOpen, bOpen, bt, wt,
+    wLast, bLast, t4, wHeld, t5, bHeld: QWord;
+  whiteFrozen, blackFrozen, changed: Boolean;
+begin
+  wp := c.Wp;
+  bp := c.Bp;
+  wk := c.Wk;
+  bk := c.Bk;
+  wx := x.Wx;
+  bx := x.Bx;
+  whiteFrozen := frozen = wk;
+  blackFrozen := frozen = bk;
+  if whiteFrozen then
+  begin
+    nearWhite := Zone(wk);
+  end
+  else
+  begin
+    nearWhite := 0;
+  end;
+  if blackFrozen then
+  begin
+    nearBlack := Zone(bk);
+  end
+  else
+  begin
+    nearBlack := 0;
+  end;
+  wCone := wp;
+  bCone := bp;
+  wFixed := wp;
+  bFixed := bp;
+  wKing := wk;
+  bKing := bk;
+  wBish := c.Wb;
+  bBish := c.Bb;
+  wTake := wk;
+  bTake := bk;
+  changed := True;
+  while changed do
+  begin
+    wBoxed := wx and (not (bKing or bBish));
+    bBoxed := bx and (not (wKing or wBish));
+    walls := frozen or wBoxed or bBoxed;
+    wWall := (wp and (not bTake)) or walls;
+    bWall := (bp and (not wTake)) or walls;
+    wf := wFixed and wWall and South(bWall or wFixed);
+    bf := bFixed and bWall and North(wWall or bFixed);
+    wc := FillNorth(wCone, not bWall);
+    bc := FillSouth(bCone, not wWall);
+    wStill := StillBishops(c.Wb, wf or wBoxed, bKing or bBish);
+    bStill := StillBishops(c.Bb, bf or bBoxed, wKing or wBish);
+    w := wKing;
+    b := bKing;
+    wb := wBish;
+    bb := bBish;
+    open := not (wf or bf);
+    wOpen := not (wf or Sideways(South(bf)) or nearBlack or wBoxed or wStill);
+    bOpen := not (bf or Sideways(North(wf)) or nearWhite or bBoxed or bStill);
+    w := FillKing(w, wOpen);
+    b := FillKing(b, bOpen);
+    wb := FillBishops(wb, open);
+    bb := FillBishops(bb, open);
+    bt := TakesSouth(bTake or b, bWall);
+    wt := TakesNorth(wTake or w, wWall);
+    changed := (wc <> wCone) or (bc <> bCone) or (wf <> wFixed) or (bf <> bFixed) or (w <> wKing) or (b <> bKing) or (wb <> wBish) or (bb <> bBish) or (bt <> bTake) or (wt <> wTake);
+    wCone := wc;
+    bCone := bc;
+    wFixed := wf;
+    bFixed := bf;
+    wKing := w;
+    bKing := b;
+    wBish := wb;
+    bBish := bb;
+    wTake := wt;
+    bTake := bt;
+  end;
+  wLast := wx and (not (bKing or bBish));
+  bLast := bx and (not (wKing or wBish));
+  if PawnsBreak(wCone, bCone) then
+  begin
+    Exit(False);
+  end;
+  if ((North(Sideways(wCone)) and bx) or (South(Sideways(bCone)) and wx)) <> 0 then
+  begin
+    Exit(False);  { a pawn can take one }
+  end;
+  if (whiteFrozen and (wKing <> wk)) or (blackFrozen and (bKing <> bk)) then
+  begin
+    Exit(False);
+  end;
+  if ((Diagonal(wBish) and bCone) or (Diagonal(bBish) and wCone)) <> 0 then
+  begin
+    Exit(False);
+  end;
+  if whiteFrozen and x.WkHolds then
+  begin
+    t4 := wk;
+  end
+  else
+  begin
+    t4 := 0;
+  end;
+  { does every step square stay held? }
+  wHeld := wFixed or wLast or StillBishops(c.Wb, wFixed or wLast, bKing or bBish) or t4;
+  if blackFrozen and x.BkHolds then
+  begin
+    t5 := bk;
+  end
+  else
+  begin
+    t5 := 0;
+  end;
+  bHeld := bFixed or bLast or StillBishops(c.Bb, bFixed or bLast, wKing or wBish) or t5;
+  if ((x.WSteps and (not wHeld)) or (x.BSteps and (not bHeld))) <> 0 then
+  begin
+    Exit(False);
+  end;
+  into.WCone := wCone;
+  into.BCone := bCone;
+  into.WKing := wKing;
+  into.BKing := bKing;
+  into.WBish := wBish;
+  into.BBish := bBish;
+  into.Boxed := wx or bx;
+  Exit(True);
+end;
+
+{ A quick look first: a rook or queen with a free square beside it. In a game that settles it nearly always. }
+function RookOrQueenFree(b: PQWord): Boolean;
+var
+  w, v: QWord;
+begin
+  w := b[cWhite or cRook] or b[cWhite or cQueen];
+  v := b[cBlack or cRook] or b[cBlack or cQueen];
+  Exit(((Sideways(w) and (not b[cWhite])) or (Sideways(v) and (not b[cBlack]))) <> 0);
+end;
+
+{ The lock detector with knights, rooks or queens on the board: of the sides in ask, those it proves. }
+function BoxedTest(b: PQWord; side: Integer; castling: Integer; ask: Integer): Integer;
+var
+  wk, bk, none, t6, t7, held, frozen, own: QWord;
+  x: TBoxes;
+  c: TCensus;
+  open, i: Integer;
+  s: TReach;
+begin
+  wk := b[cWhite or cKing];
+  bk := b[cBlack or cKing];
+  none := 0;
+  x.Wx := b[cWhite or cKnight] or b[cWhite or cRook] or b[cWhite or cQueen];
+  x.Bx := b[cBlack or cKnight] or b[cBlack or cRook] or b[cBlack or cQueen];
+  { A frozen king may hold a step only without a castling right left, and not where a castling leaves
+    it beside its rook (the tests are not asked after a castling). }
+  x.WkHolds := ((castling and 3) = 0) and ((b[cWhite or cRook] and (((wk and Bit(6)) shr 1) or ((wk and Bit(2)) shl 1))) = 0);
+  x.BkHolds := ((castling and 12) = 0) and ((b[cBlack or cRook] and (((bk and Bit(62)) shr 1) or ((bk and Bit(58)) shl 1))) = 0);
+  if x.WkHolds then
+  begin
+    t6 := none;
+  end
+  else
+  begin
+    t6 := wk;
+  end;
+  x.WSteps := BoxedSteps(b[cWhite or cKnight], b[cWhite or cRook], b[cWhite or cQueen], b[cWhite] and (not t6));
+  if (x.Wx <> 0) and (x.WSteps = 0) then
+  begin
+    Exit(0);
+  end;
+  if x.BkHolds then
+  begin
+    t7 := none;
+  end
+  else
+  begin
+    t7 := bk;
+  end;
+  x.BSteps := BoxedSteps(b[cBlack or cKnight], b[cBlack or cRook], b[cBlack or cQueen], b[cBlack] and (not t7));
+  if (x.Bx <> 0) and (x.BSteps = 0) then
+  begin
+    Exit(0);
+  end;
+  TakeCensus(b, side, c);
+  held := c.Wp or c.Bp or Sideways(North(c.Wp) or South(c.Bp));
+  open := ask;
+  for i := 0 to 3 - 1 do
+  begin
+    if open = 0 then
+    begin
+      Break;
+    end;
+    if i = 0 then
+    begin
+      frozen := 0;
+    end
+    else if i = 1 then
+    begin
+      frozen := wk;
+    end
+    else
+    begin
+      frozen := bk;
+    end;
+    if i = 1 then
+    begin
+      own := x.Wx or c.Wb;
+    end
+    else
+    begin
+      own := x.Bx or c.Bb;
+    end;
+    if (frozen <> 0) and ((gKingFrom[Integer(BsfQWord(frozen))] and (not (held or own))) <> 0) then
+    begin
+      Continue;
+    end;
+    if BoxedLevel(c, x, frozen, s) then
+    begin
+      open := NetLeaksTo(c, s, open);
+    end;
+  end;
+  Exit(ask and (not open));
+end;
+
+{ The stuck mater: with the side asked about to move, whatever it plays, the mater (kings and pawns only) has
+  no legal move at its next turn. Then the game ends there, and not with the mate of the side asked about. }
+function MaterStuck(b: PQWord; flagged: Integer): Boolean;
+var
+  mater: Integer;
+  white, check, stays: Boolean;
+  pawns, king, enemyPawns, enemyKing, occ, up, enemyUp, hits, enemyHits, one, t8, two, pushes, near2, steps, covered,
+    m, t9, blocked: QWord;
+begin
+  mater := flagged xor cWhite;
+  white := flagged = cWhite;
+  pawns := b[flagged or cPawn];
+  king := b[flagged or cKing];
+  enemyPawns := b[mater or cPawn];
+  enemyKing := b[mater or cKing];
+  occ := pawns or king or enemyPawns or enemyKing;
+  up := Ahead(pawns, white);
+  enemyUp := Ahead(enemyPawns, not white);
+  if ((enemyUp and (not occ)) <> 0) and ((up and (not occ)) <> 0) then
+  begin
+    Exit(False);
+  end;
+  hits := PawnHits(pawns, white);
+  enemyHits := PawnHits(enemyPawns, not white);
+  if (hits and (enemyPawns or enemyKing)) <> 0 then
+  begin
+    Exit(False);  { a capture is left }
+  end;
+  one := up and (not occ);
+  if white then
+  begin
+    t8 := cRank3;
+  end
+  else
+  begin
+    t8 := cRank6;
+  end;
+  two := Ahead(one and t8, white) and (not occ);
+  pushes := one or two;
+  near2 := gKingFrom[Integer(BsfQWord(enemyKing))];
+  steps := gKingFrom[Integer(BsfQWord(king))] and (not pawns) and (not enemyHits) and (not near2);
+  check := (king and enemyHits) <> 0;
+  if check and (steps = 0) then
+  begin
+    Exit(False);  { mated now }
+  end;
+  stays := (pushes <> 0) and (not check);  { a pawn moves instead: the king stays }
+  if (steps = 0) and (not stays) then
+  begin
+    Exit(True);  { stalemate now }
+  end;
+  if stays then
+  begin
+    covered := gKingFrom[Integer(BsfQWord(king))];
+  end
+  else
+  begin
+    covered := cAll;
+  end;
+  m := steps;
+  while m <> 0 do
+  begin
+    covered := covered and gKingFrom[Integer(BsfQWord(m))];
+    m := m and (m - 1);
+  end;
+  if steps = 0 then
+  begin
+    t9 := king;
+  end
+  else
+  begin
+    t9 := 0;
+  end;
+  if (enemyUp and (not (pawns or enemyPawns or enemyKing or t9))) <> 0 then
+  begin
+    Exit(False);  { a pawn may be freed }
+  end;
+  if (enemyHits and pawns) <> 0 then
+  begin
+    Exit(False);  { or take one }
+  end;
+  blocked := pawns and Ahead(up and occ, not white);  { these pawns keep their attacks }
+  if (near2 and (not (enemyPawns or PawnHits(blocked, white) or covered))) <> 0 then
+  begin
+    Exit(False);
+  end;
+  if (pushes and (enemyHits or near2)) <> 0 then
+  begin
+    Exit(False);  { a push opens a capture }
+  end;
+  Exit((two and Sideways(enemyPawns)) = 0);  { no en passant }
+end;
+
+{ The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
+  Every line goes through it, so the lock of the position after it, written to `after`, proves this one. }
+function ForcedStep(b: PQWord; side: Integer; after: PQWord): Boolean;
+var
+  them, i: Integer;
+  white: Boolean;
+  king, own, enemies, checking, step: QWord;
+begin
+  them := side xor cWhite;
+  white := side = cWhite;
+  king := b[side or cKing];
+  own := b[side or cPawn];
+  enemies := b[them or cPawn];
+  checking := PawnHits(king, white) and enemies;
+  if checking = 0 then
+  begin
+    Exit(False);
+  end;
+  step := gKingFrom[Integer(BsfQWord(king))] and (not own) and (not PawnHits(enemies, not white)) and (not gKingFrom[Integer(BsfQWord(b[them or cKing]))]);
+  if (step = 0) or Several(step) or ((PawnHits(checking, not white) and own) <> 0) then
+  begin
+    Exit(False);
+  end;
+  for i := 0 to 16 - 1 do
+  begin
+    after[i] := b[i];
+  end;
+  after[side or cKing] := step;
+  after[side] := (b[side] and (not king)) or step;
+  after[them or cPawn] := enemies and (not step);
+  after[them] := b[them] and (not step);
+  Exit(True);
+end;
+
+{ The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. }
+function SimpleTest(b: PQWord; side: Integer; ask: Integer): Integer;
+var
+  c: TCensus;
+  held, gaps, frozen: QWord;
+  pairs, open, i: Integer;
+  s: TReach;
+begin
+  TakeCensus(b, side, c);
+  held := c.Wp or c.Bp or Sideways(North(c.Wp) or South(c.Bp));
+  gaps := North(c.Wp) and South(c.Bp) and (not (c.Wp or c.Bp));
+  if gaps = 0 then
+  begin
+    pairs := 0;
+  end
+  else
+  begin
+    pairs := Integer(PopCnt(gaps));
+  end;
+  open := ask;
+  for i := 0 to 3 - 1 do
+  begin
+    if open = 0 then
+    begin
+      Break;
+    end;
+    if i = 0 then
+    begin
+      frozen := 0;
+    end
+    else if i = 1 then
+    begin
+      frozen := c.Wk;
+    end
+    else
+    begin
+      frozen := c.Bk;
+    end;
+    if (frozen <> 0) and ((gKingFrom[Integer(BsfQWord(frozen))] and (not held)) <> 0) then
+    begin
+      Continue;
+    end;
+    if pairs > 0 then
+    begin
+      open := open and (not PairsLevel(c, gaps, pairs, frozen, open));
+    end
+    else
+    begin
+      if LockLevel(c, frozen, s) then
+      begin
+        open := NetLeaksTo(c, s, open);
+      end;
+    end;
+  end;
+  if ((open and AskBit(side)) <> 0) and ((c.Wb or c.Bb) = 0) and MaterStuck(b, side) then
+  begin
+    open := open and (not AskBit(side));
+  end;
+  Exit(ask and (not open));
+end;
+
+{ The lock detector on bitboards with no en passant square: of the sides in ask, those it proves. }
+function LockBoard(b: PQWord; side: Integer; castling: Integer; ask: Integer): Integer;
+var
+  bishops, simple: QWord;
+  after: array[0..15] of QWord;
+begin
+  bishops := b[cWhite or cBishop] or b[cBlack or cBishop];
+  simple := b[cWhite or cPawn] or b[cBlack or cPawn] or b[cWhite or cKing] or b[cBlack or cKing] or bishops;
+  if (b[cWhite] or b[cBlack]) <> simple then
+  begin
+    if RookOrQueenFree(b) then
+    begin
+      Exit(0);
+    end;
+    Exit(BoxedTest(b, side, castling, ask));
+  end;
+  if bishops = 0 then
+  begin
+    if ForcedStep(b, side, @after[0]) then
+    begin
+      Exit(SimpleTest(@after[0], side xor cWhite, ask));
+    end;
+  end;
+  Exit(SimpleTest(b, side, ask));
+end;
+
+{ ==== 6. The stuck mater and the stalemated side, move by move ==== }
+
+{ Has the side `mover` (a king and pawns, to move) a legal move on the bitboards b? enPassant: the square
+  behind a double step just made (64: none). An en passant capture counts even where a pin along
+  the rank forbids it, so "none" is always right. }
+function CanMove(b: PQWord; mover: Integer; enPassant: Integer): Boolean;
+var
+  other, k, source: Integer;
+  white: Boolean;
+  pawns, king, occ, steps, bishops, rooks, checking, evade, pinned, snipers, onLine, passant, pawn, one, t10, two,
+    hits, line, capture: QWord;
+begin
+  other := mover xor cWhite;
+  white := mover = cWhite;
+  pawns := b[mover or cPawn];
+  king := b[mover or cKing];
+  occ := b[cWhite] or b[cBlack];
+  k := Integer(BsfQWord(king));
+  steps := gKingFrom[k] and (not b[mover]);
+  if (steps <> 0) and ((steps and (not AttacksOf(b, other, occ and (not king)))) <> 0) then
+  begin
+    Exit(True);
+  end;
+  if pawns = 0 then
+  begin
+    Exit(False);
+  end;
+  bishops := b[other or cBishop] or b[other or cQueen];
+  rooks := b[other or cRook] or b[other or cQueen];
+  checking := (PawnHits(king, white) and b[other or cPawn]) or (gKnightFrom[k] and b[other or cKnight]) or SlidersOn(k, occ, bishops, rooks);
+  if Several(checking) then
+  begin
+    Exit(False);
+  end;
+  if checking = 0 then
+  begin
+    evade := cAll;
+  end
+  else
+  begin
+    evade := SquaresBetween(k, Integer(BsfQWord(checking))) or checking;
+  end;
+  pinned := 0;
+  snipers := SnipersOn(k, bishops, rooks);
+  while snipers <> 0 do
+  begin
+    onLine := SquaresBetween(k, Integer(BsfQWord(snipers))) and occ;
+    snipers := snipers and (snipers - 1);
+    if (onLine <> 0) and (not Several(onLine)) then
+    begin
+      pinned := pinned or (onLine and pawns);
+    end;
+  end;
+  if enPassant < 64 then
+  begin
+    passant := Bit(enPassant);
+  end
+  else
+  begin
+    passant := 0;
+  end;
+  while pawns <> 0 do
+  begin
+    source := Integer(BsfQWord(pawns));
+    pawn := Bit(source);
+    one := Ahead(pawn, white) and (not occ);
+    if white then
+    begin
+      t10 := cRank3;
+    end
+    else
+    begin
+      t10 := cRank6;
+    end;
+    two := Ahead(one and t10, white) and (not occ);
+    hits := PawnHits(pawn, white);
+    if (pinned and pawn) <> 0 then
+    begin
+      line := LineThrough(k, source);
+    end
+    else
+    begin
+      line := cAll;
+    end;
+    capture := hits and passant and line;
+    pawns := pawns and (pawns - 1);
+    if ((one or two or (hits and b[other])) and line and evade) <> 0 then
+    begin
+      Exit(True);
+    end;
+    { an en passant capture answers the check of the pawn it takes too }
+    if (capture <> 0) and ((checking = 0) or (((Ahead(capture, not white) and checking) or (evade and capture)) <> 0)) then
+    begin
+      Exit(True);
+    end;
+  end;
+  Exit(False);
+end;
+
+{ After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+  a legal move? With quiet, a move that gives check counts as one that leaves it a move. }
+function LeavesAMove(b: PQWord; side: Integer; source: Integer; target: Integer; kind: Integer; now: Integer; two: Boolean; enPassant: Boolean; quiet: Boolean): Boolean;
+var
+  mater, i, t11: Integer;
+  after: array[0..15] of QWord;
+  t, taken: QWord;
+begin
+  mater := side xor cWhite;
+  t := Bit(target);
+  if enPassant then
+  begin
+    taken := Ahead(t, mater = cWhite);
+  end
+  else
+  begin
+    taken := t and b[mater];
+  end;
+  for i := 0 to 16 - 1 do
+  begin
+    after[i] := b[i];
+  end;
+  after[side or kind] := after[side or kind] xor Bit(source);
+  after[side] := after[side] xor (Bit(source) or t);
+  after[mater or cPawn] := after[mater or cPawn] and (not taken);
+  after[mater] := after[mater] and (not taken);
+  after[side or now] := after[side or now] or t;
+  if two then
+  begin
+    t11 := (source + target) shr 1;
+  end
+  else
+  begin
+    t11 := 64;
+  end;
+  if CanMove(@after[0], mater, t11) then
+  begin
+    Exit(True);
+  end;
+  Exit(quiet and ((AttacksOf(@after[0], side, after[cWhite] or after[cBlack]) and after[mater or cKing]) <> 0));
+end;
+
+{ Does every legal move of `side`, to move, leave the other side (a king and pawns only) without one? With
+  quiet every move must be a stalemate, and there must be a move unless noneIsRight. No answer
+  (false) with a castling right of side's, or where no single move can mend what is open. }
+const
+  cPieceKinds: array[0..3] of Byte = (
+    cKnight, cBishop, cRook, cQueen
+  );
+function EveryMoveSticks(b: PQWord; side: Integer; castling: Integer; enPassant: Integer; quiet: Boolean; noneIsRight: Boolean): Boolean;
+var
+  mater, t12, k, i, kind, source, target: Integer;
+  white, check, twice, any, t14: Boolean;
+  enemyPawns, enemyKing, own, king, occ, enemyHits, checking, allowed, targets, pieces, passant, pawns, hits, one, t13,
+    two: QWord;
+begin
+  mater := side xor cWhite;
+  white := side = cWhite;
+  enemyPawns := b[mater or cPawn];
+  enemyKing := b[mater or cKing];
+  own := b[side];
+  king := b[side or cKing];
+  occ := b[cWhite] or b[cBlack];
+  if b[mater] <> (enemyPawns or enemyKing) then
+  begin
+    Exit(False);
+  end;
+  if white then
+  begin
+    t12 := 3;
+  end
+  else
+  begin
+    t12 := 12;
+  end;
+  if (castling and t12) <> 0 then
+  begin
+    Exit(False);
+  end;
+  enemyHits := PawnHits(enemyPawns, not white);
+  if (not quiet) and (Several(Ahead(enemyPawns, not white) and (not occ)) or Several(enemyHits and own)) then
+  begin
+    Exit(False);
+  end;
+  checking := PawnHits(king, white) and enemyPawns;
+  check := checking <> 0;
+  twice := Several(checking);
+  any := False;
+  if twice and (not quiet) then
+  begin
+    Exit(False);
+  end;
+  if not check then
+  begin
+    allowed := cAll;
+  end
+  else if twice then
+  begin
+    allowed := 0;
+  end
+  else
+  begin
+    allowed := checking;
+  end;
+  k := Integer(BsfQWord(king));
+  targets := gKingFrom[k] and (not own) and (not enemyHits) and (not gKingFrom[Integer(BsfQWord(enemyKing))]);
+  while targets <> 0 do
+  begin
+    any := True;
+    if LeavesAMove(b, side, k, Integer(BsfQWord(targets)), cKing, cKing, False, False, quiet) then
+    begin
+      Exit(False);
+    end;
+    targets := targets and (targets - 1);
+  end;
+  for i := 0 to 4 - 1 do
+  begin
+    kind := cPieceKinds[i];
+    pieces := b[side or kind];
+    while pieces <> 0 do
+    begin
+      source := Integer(BsfQWord(pieces));
+      pieces := pieces and (pieces - 1);
+      targets := 0;
+      if kind = cKnight then
+      begin
+        targets := gKnightFrom[source];
+      end;
+      if (kind = cBishop) or (kind = cQueen) then
+      begin
+        targets := targets or BishopFrom(source, occ);
+      end;
+      if (kind = cRook) or (kind = cQueen) then
+      begin
+        targets := targets or RookFrom(source, occ);
+      end;
+      targets := targets and (not own) and allowed;
+      while targets <> 0 do
+      begin
+        any := True;
+        if LeavesAMove(b, side, source, Integer(BsfQWord(targets)), kind, kind, False, False, quiet) then
+        begin
+          Exit(False);
+        end;
+        targets := targets and (targets - 1);
+      end;
+    end;
+  end;
+  if enPassant = cNoSquare then
+  begin
+    passant := 0;
+  end
+  else
+  begin
+    passant := Bit(enPassant);
+  end;
+  pawns := b[side or cPawn];
+  if check and (twice or ((Ahead(passant, not white) and checking) = 0)) then
+  begin
+    passant := 0;
+  end;
+  while pawns <> 0 do
+  begin
+    source := Integer(BsfQWord(pawns));
+    hits := PawnHits(Bit(source), white);
+    if check then
+    begin
+      one := 0;
+    end
+    else
+    begin
+      one := Ahead(Bit(source), white) and (not occ);
+    end;
+    if white then
+    begin
+      t13 := cRank3;
+    end
+    else
+    begin
+      t13 := cRank6;
+    end;
+    two := Ahead(one and t13, white) and (not occ);
+    pawns := pawns and (pawns - 1);
+    targets := one or two or (hits and b[mater] and allowed) or (hits and passant);
+    while targets <> 0 do
+    begin
+      target := Integer(BsfQWord(targets));
+      any := True;
+      targets := targets and (targets - 1);
+      if (target < 8) or (target > 55) then
+      begin
+        for i := 0 to 4 - 1 do
+        begin
+          if LeavesAMove(b, side, source, target, cPawn, cPieceKinds[i], False, False, quiet) then
+          begin
+            Exit(False);
+          end;
+        end;
+      end
+      else if LeavesAMove(b, side, source, target, cPawn, cPawn, (two and Bit(target)) <> 0, (hits and passant and Bit(target)) <> 0, quiet) then
+      begin
+        Exit(False);
+      end;
+    end;
+  end;
+  if quiet then
+  begin
+    t14 := noneIsRight;
+  end
+  else
+  begin
+    t14 := not check;
+  end;
+  Exit(any or t14);
+end;
+
+{ The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
+  has none or more than one. }
+function OnlyMove(b: PQWord; side: Integer): Integer;
+var
+  other, move, k, source: Integer;
+  white: Boolean;
+  pawns, king, occ, steps, bishops, rooks, checking, evade, pinned, snipers, onLine, pawn, one, t15, two,
+    targets: QWord;
+begin
+  other := side xor cWhite;
+  move := -1;
+  white := side = cWhite;
+  pawns := b[side or cPawn];
+  king := b[side or cKing];
+  occ := b[cWhite] or b[cBlack];
+  k := Integer(BsfQWord(king));
+  steps := gKingFrom[k] and (not b[side]);
+  if steps <> 0 then
+  begin
+    steps := steps and (not AttacksOf(b, other, occ and (not king)));
+  end;
+  if Several(steps) then
+  begin
+    Exit(-1);
+  end;
+  if steps <> 0 then
+  begin
+    move := k or (Integer(BsfQWord(steps)) shl 6);
+  end;
+  bishops := b[other or cBishop] or b[other or cQueen];
+  rooks := b[other or cRook] or b[other or cQueen];
+  checking := (PawnHits(king, white) and b[other or cPawn]) or (gKnightFrom[k] and b[other or cKnight]) or SlidersOn(k, occ, bishops, rooks);
+  if Several(checking) then
+  begin
+    Exit(move);
+  end;
+  if checking = 0 then
+  begin
+    evade := cAll;
+  end
+  else
+  begin
+    evade := SquaresBetween(k, Integer(BsfQWord(checking))) or checking;
+  end;
+  pinned := 0;
+  snipers := SnipersOn(k, bishops, rooks);
+  while snipers <> 0 do
+  begin
+    onLine := SquaresBetween(k, Integer(BsfQWord(snipers))) and occ;
+    snipers := snipers and (snipers - 1);
+    if (onLine <> 0) and (not Several(onLine)) then
+    begin
+      pinned := pinned or (onLine and pawns);
+    end;
+  end;
+  while pawns <> 0 do
+  begin
+    source := Integer(BsfQWord(pawns));
+    pawn := Bit(source);
+    one := Ahead(pawn, white) and (not occ);
+    if white then
+    begin
+      t15 := cRank3;
+    end
+    else
+    begin
+      t15 := cRank6;
+    end;
+    two := Ahead(one and t15, white) and (not occ);
+    targets := (one or two or (PawnHits(pawn, white) and b[other])) and evade;
+    pawns := pawns and (pawns - 1);
+    if (pinned and pawn) <> 0 then
+    begin
+      targets := targets and LineThrough(k, source);
+    end;
+    if targets = 0 then
+    begin
+      Continue;
+    end;
+    if (move >= 0) or Several(targets) or ((targets and (cRank1 or cRank8)) <> 0) then
+    begin
+      Exit(-1);  { a promotion is four moves }
+    end;
+    move := source or (Integer(BsfQWord(targets)) shl 6);
+  end;
+  Exit(move);
+end;
+
+{ The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
+  moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+  en passant right. }
+function StalematedOn(b: PQWord; side: Integer; castling: Integer; flagged: Integer): Boolean;
+var
+  mater, move, source, target, i, t16, t17: Integer;
+  f, t: QWord;
+  after: array[0..15] of QWord;
+  two: Boolean;
+begin
+  mater := flagged xor cWhite;
+  if b[flagged] <> (b[flagged or cPawn] or b[flagged or cKing]) then
+  begin
+    Exit(False);
+  end;
+  if (b[mater or cKnight] or b[mater or cRook] or b[mater or cQueen]) <> 0 then
+  begin
+    Exit(False);
+  end;
+  if side = mater then
+  begin
+    Exit(EveryMoveSticks(b, mater, castling, cNoSquare, True, False));
+  end;
+  move := OnlyMove(b, flagged);
+  if move < 0 then
+  begin
+    Exit(False);
+  end;
+  source := move and 63;
+  target := move shr 6;
+  f := Bit(source);
+  t := Bit(target);
+  for i := 0 to 16 - 1 do
+  begin
+    after[i] := b[i];
+  end;
+  after[mater or cPawn] := after[mater or cPawn] and (not t);
+  after[mater or cBishop] := after[mater or cBishop] and (not t);
+  after[mater] := after[mater] and (not t);
+  if (b[flagged or cKing] and f) <> 0 then
+  begin
+    t16 := cKing;
+  end
+  else
+  begin
+    t16 := cPawn;
+  end;
+  after[flagged or t16] := after[flagged or t16] xor (f or t);
+  after[flagged] := after[flagged] xor (f or t);
+  two := ((b[flagged or cPawn] and f) <> 0) and ((target = source + 16) or (source = target + 16));
+  if two then
+  begin
+    t17 := (source + target) shr 1;
+  end
+  else
+  begin
+    t17 := cNoSquare;
+  end;
+  Exit(EveryMoveSticks(@after[0], mater, castling, t17, True, True));
+end;
+
+{ ==== 7. The answers ==== }
+
+{ No game reaches a board without both kings, or with the two side by side. }
+function KingsStand(constref p: TPieces): Boolean;
+begin
+  if (p.WhiteKing = 0) or (p.BlackKing = 0) or Several(p.WhiteKing) or Several(p.BlackKing) then
+  begin
+    Exit(False);
+  end;
+  Exit((Zone(p.WhiteKing) and p.BlackKing) = 0);
+end;
+
+{ The bitboards by colour and kind; [WHITE] and [BLACK]: all men of a side. }
+procedure WriteBoards(constref p: TPieces; b: PQWord);
+begin
+  b[cWhite or cPawn] := p.WhitePawns;
+  b[cBlack or cPawn] := p.BlackPawns;
+  b[cWhite or cKing] := p.WhiteKing;
+  b[cBlack or cKing] := p.BlackKing;
+  b[cWhite or cBishop] := p.WhiteBishops;
+  b[cBlack or cBishop] := p.BlackBishops;
+  b[cWhite or cKnight] := p.WhiteKnights;
+  b[cBlack or cKnight] := p.BlackKnights;
+  b[cWhite or cRook] := p.WhiteRooks;
+  b[cBlack or cRook] := p.BlackRooks;
+  b[cWhite or cQueen] := p.WhiteQueens;
+  b[cBlack or cQueen] := p.BlackQueens;
+  b[cWhite] := p.WhitePawns or p.WhiteKing or p.WhiteBishops or p.WhiteKnights or p.WhiteRooks or p.WhiteQueens;
+  b[cBlack] := p.BlackPawns or p.BlackKing or p.BlackBishops or p.BlackKnights or p.BlackRooks or p.BlackQueens;
+end;
+
+{ Of the sides in ask, those that the lock proves, and with `stalemates` those that the last rule proves, the
+  stalemated flagged side. }
+function ProvenSides(constref p: TPieces; ask: Integer; locks: Boolean; stalemates: Boolean): Integer;
+var
+  b: array[0..15] of QWord;
+  side, t18, t19, castling, proven: Integer;
+begin
+  if p.EnPassant or (not KingsStand(p)) then
+  begin
+    Exit(0);
+  end;
+  WriteBoards(p, @b[0]);
+  if p.WhiteToMove then
+  begin
+    side := cWhite;
+  end
+  else
+  begin
+    side := cBlack;
+  end;
+  if p.WhiteCastles then
+  begin
+    t18 := 3;
+  end
+  else
+  begin
+    t18 := 0;
+  end;
+  if p.BlackCastles then
+  begin
+    t19 := 12;
+  end
+  else
+  begin
+    t19 := 0;
+  end;
+  castling := t18 or t19;
+  if locks then
+  begin
+    proven := LockBoard(@b[0], side, castling, ask);
+  end
+  else
+  begin
+    proven := 0;
+  end;
+  if stalemates then
+  begin
+    if ((ask and (not proven) and cAskWhite) <> 0) and StalematedOn(@b[0], side, castling, cWhite) then
+    begin
+      proven := proven or cAskWhite;
+    end;
+    if ((ask and (not proven) and cAskBlack) <> 0) and StalematedOn(@b[0], side, castling, cBlack) then
+    begin
+      proven := proven or cAskBlack;
+    end;
+  end;
+  Exit(proven);
+end;
+
+{ Can White (white = true) or Black never be mated, by the lock detector? }
+function CannotBeMated(constref p: TPieces; white: Boolean): Boolean;
+var
+  t20: Integer;
+begin
+  if white then
+  begin
+    t20 := cAskWhite;
+  end
+  else
+  begin
+    t20 := cAskBlack;
+  end;
+  Exit(ProvenSides(p, t20, True, True) <> 0);
+end;
+
+{ Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position). }
+function NeverMated(constref p: TPieces): Integer;
+begin
+  Exit(ProvenSides(p, cAskBoth, True, True));
+end;
+
+{ Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+  stalemated flagged side. }
+function Locked(constref p: TPieces; white: Boolean): Boolean;
+var
+  t21: Integer;
+begin
+  if white then
+  begin
+    t21 := cAskWhite;
+  end
+  else
+  begin
+    t21 := cAskBlack;
+  end;
+  Exit(ProvenSides(p, t21, True, False) <> 0);
+end;
+
+function StalematedFlagged(constref p: TPieces; white: Boolean): Boolean;
+var
+  t22: Integer;
+begin
+  if white then
+  begin
+    t22 := cAskWhite;
+  end
+  else
+  begin
+    t22 := cAskBlack;
+  end;
+  Exit(ProvenSides(p, t22, False, True) <> 0);
+end;
+
+{ ==== 8. A FEN's pieces ==== }
+
+{ The first byte of the text's next field from i on: past what is left of this one, and the spaces. }
+function NextField(text: PByte; n: Integer; i: Integer): Integer;
+begin
+  while (i < n) and (text[i] <> Ord(' ')) do
+  begin
+    Inc(i);
+  end;
+  while (i < n) and (text[i] = Ord(' ')) do
+  begin
+    Inc(i);
+  end;
+  Exit(i);
+end;
+
+{ A letter of the castling field: does it name a right whose king and rook stand in place? }
+function RightStands(constref p: TPieces; c: Integer; white: Boolean): Boolean;
+var
+  king, rooks: QWord;
+  up, kingFile, file2: Integer;
+begin
+  if white then
+  begin
+    king := p.WhiteKing and cRank1;
+  end
+  else
+  begin
+    king := p.BlackKing and cRank8;
+  end;
+  if white then
+  begin
+    rooks := p.WhiteRooks and cRank1;
+  end
+  else
+  begin
+    rooks := p.BlackRooks and cRank8;
+  end;
+  if king = 0 then
+  begin
+    Exit(False);
+  end;
+  if white then
+  begin
+    up := c;
+  end
+  else
+  begin
+    up := c - 32;
+  end;
+  kingFile := Integer(BsfQWord(king)) and 7;
+  while rooks <> 0 do
+  begin
+    file2 := Integer(BsfQWord(rooks)) and 7;
+    rooks := rooks and (rooks - 1);
+    if (up = Ord('K')) and (file2 > kingFile) then
+    begin
+      Exit(True);
+    end;
+    if (up = Ord('Q')) and (file2 < kingFile) then
+    begin
+      Exit(True);
+    end;
+    if (up <> Ord('K')) and (up <> Ord('Q')) and (file2 = up - Ord('A')) and (file2 <> kingFile) then
+    begin
+      Exit(True);
+    end;
+  end;
+  Exit(False);
+end;
+
+{ One man of a FEN, on the squares sq. }
+procedure PutMan(var p: TPieces; c: Integer; sq: QWord);
+begin
+  if c = Ord('P') then
+  begin
+    p.WhitePawns := p.WhitePawns or sq;
+  end
+  else if c = Ord('p') then
+  begin
+    p.BlackPawns := p.BlackPawns or sq;
+  end
+  else if c = Ord('K') then
+  begin
+    p.WhiteKing := p.WhiteKing or sq;
+  end
+  else if c = Ord('k') then
+  begin
+    p.BlackKing := p.BlackKing or sq;
+  end
+  else if c = Ord('B') then
+  begin
+    p.WhiteBishops := p.WhiteBishops or sq;
+  end
+  else if c = Ord('b') then
+  begin
+    p.BlackBishops := p.BlackBishops or sq;
+  end
+  else if c = Ord('N') then
+  begin
+    p.WhiteKnights := p.WhiteKnights or sq;
+  end
+  else if c = Ord('n') then
+  begin
+    p.BlackKnights := p.BlackKnights or sq;
+  end
+  else if c = Ord('R') then
+  begin
+    p.WhiteRooks := p.WhiteRooks or sq;
+  end
+  else if c = Ord('r') then
+  begin
+    p.BlackRooks := p.BlackRooks or sq;
+  end
+  else if c = Ord('Q') then
+  begin
+    p.WhiteQueens := p.WhiteQueens or sq;
+  end
+  else
+  begin
+    p.BlackQueens := p.BlackQueens or sq;
+  end;
+end;
+
+{ The men of a FEN, given as its n bytes, into p, which is empty. Where its next field begins. }
+function ReadBoard(var p: TPieces; text: PByte; n: Integer): Integer;
+var
+  i, rank, file2, c: Integer;
+begin
+  i := 0;
+  rank := 7;
+  file2 := 0;
+  while (i < n) and (text[i] <> Ord(' ')) do
+  begin
+    c := text[i];
+    Inc(i);
+    if c = Ord('/') then
+    begin
+      Dec(rank);
+      file2 := 0;
+    end
+    else if (c >= Ord('1')) and (c <= Ord('8')) then
+    begin
+      Inc(file2, c - Ord('0'));
+    end
+    else
+    begin
+      if (rank >= 0) and (file2 < 8) then
+      begin
+        PutMan(p, c, Bit(8 * rank + file2));
+      end;
+      Inc(file2);
+    end;
+  end;
+  Exit(NextField(text, n, i));
+end;
+
+{ The fields after them, from i on: whose move it is, the castling rights and the en passant square, which counts only if
+  a pawn can capture onto it. }
+procedure ReadFields(var p: TPieces; text: PByte; n: Integer; source: Integer);
+var
+  white: Boolean;
+  i, c, targetFile, targetRank: Integer;
+  target, t23: QWord;
+begin
+  white := (source >= n) or (text[source] <> Ord('b'));
+  i := NextField(text, n, source);
+  p.WhiteToMove := white;
+  while (i < n) and (text[i] <> Ord(' ')) do
+  begin
+    c := text[i];
+    Inc(i);
+    if (c >= Ord('A')) and (c <= Ord('Z')) and RightStands(p, c, True) then
+    begin
+      p.WhiteCastles := True;
+    end;
+    if (c >= Ord('a')) and (c <= Ord('z')) and RightStands(p, c, False) then
+    begin
+      p.BlackCastles := True;
+    end;
+  end;
+  i := NextField(text, n, i);
+  if i + 1 >= n then
+  begin
+    Exit;
+  end;
+  targetFile := text[i] - Ord('a');
+  targetRank := text[i + 1] - Ord('1');
+  if (targetFile < 0) or (targetFile > 7) or (targetRank < 0) or (targetRank > 7) then
+  begin
+    Exit;
+  end;
+  target := Bit(8 * targetRank + targetFile);
+  if white then
+  begin
+    t23 := Sideways(South(target)) and p.WhitePawns;
+  end
+  else
+  begin
+    t23 := Sideways(North(target)) and p.BlackPawns;
+  end;
+  p.EnPassant := t23 <> 0;
+end;
+
+procedure ReadPieces(var p: TPieces; text: PByte; n: Integer);
+var
+  source: Integer;
+begin
+  source := ReadBoard(p, text, n);
+  ReadFields(p, text, n, source);
 end;
 
 function FromFen(const fen: string): TPieces;
-var
-  p: TPieces;
-  rank, fileNo, c, kf, f: Integer;
-  sq, target, home, king, r: QWord;
-  white, ok: Boolean;
-  up: Char;
 begin
-  p := Default(TPieces);
-  rank := 7;
-  fileNo := 0;
-  c := 1;
-  while (c <= Length(fen)) and (fen[c] <> ' ') do
-  begin
-    if fen[c] = '/' then
-    begin
-      Dec(rank);
-      fileNo := 0;
-    end
-    else if fen[c] in ['1'..'8'] then
-      Inc(fileNo, Ord(fen[c]) - Ord('0'))
-    else
-    begin
-      sq := QWord(1) shl (8 * rank + fileNo);
-      Inc(fileNo);
-      case fen[c] of
-        'P': p.WhitePawns := p.WhitePawns or sq;
-        'p': p.BlackPawns := p.BlackPawns or sq;
-        'K': p.WhiteKing := p.WhiteKing or sq;
-        'k': p.BlackKing := p.BlackKing or sq;
-        'B': p.WhiteBishops := p.WhiteBishops or sq;
-        'b': p.BlackBishops := p.BlackBishops or sq;
-        'N': p.WhiteKnights := p.WhiteKnights or sq;
-        'n': p.BlackKnights := p.BlackKnights or sq;
-        'R': p.WhiteRooks := p.WhiteRooks or sq;
-        'r': p.BlackRooks := p.BlackRooks or sq;
-        'Q': p.WhiteQueens := p.WhiteQueens or sq;
-      else
-        p.BlackQueens := p.BlackQueens or sq;  // q
-      end;
-    end;
-    Inc(c);
-  end;
-  while (c <= Length(fen)) and (fen[c] = ' ') do Inc(c);
-  p.WhiteToMove := (c > Length(fen)) or (fen[c] <> 'b');
-  while (c <= Length(fen)) and (fen[c] <> ' ') do Inc(c);  // past the side to move
-  while (c <= Length(fen)) and (fen[c] = ' ') do Inc(c);
-  while (c <= Length(fen)) and (fen[c] <> ' ') do  // the castling rights
-  begin
-    white := fen[c] in ['A'..'Z'];
-    up := UpCase(fen[c]);
-    if white then home := Rank1 else home := Rank8;
-    if white then king := p.WhiteKing and home else king := p.BlackKing and home;
-    if white then r := p.WhiteRooks and home else r := p.BlackRooks and home;
-    ok := False;
-    if (fen[c] <> '-') and (king <> 0) then  // a right without its king in place does not count
-    begin
-      kf := BsfQWord(king) mod 8;
-      while r <> 0 do
-      begin
-        f := BsfQWord(r) mod 8;
-        if ((up = 'K') and (f > kf)) or ((up = 'Q') and (f < kf)) or
-           ((up <> 'K') and (up <> 'Q') and (f = Ord(up) - Ord('A')) and (f <> kf)) then ok := True;
-        r := r and (r - 1);
-      end;
-    end;
-    if white then p.WhiteCastles := p.WhiteCastles or ok else p.BlackCastles := p.BlackCastles or ok;
-    Inc(c);
-  end;
-  while (c <= Length(fen)) and (fen[c] = ' ') do Inc(c);
-  if (c + 1 <= Length(fen)) and (fen[c] in ['a'..'h']) and (fen[c + 1] in ['1'..'8']) then
-  begin
-    target := QWord(1) shl ((Ord(fen[c]) - Ord('a')) + 8 * (Ord(fen[c + 1]) - Ord('1')));
-    if p.WhiteToMove then
-      p.EnPassant := (Sideways(South(target)) and p.WhitePawns) <> 0
-    else
-      p.EnPassant := (Sideways(North(target)) and p.BlackPawns) <> 0;
-  end;
-  Result := p;
-end;
-
-{ The levels: both kings free (0), then each king frozen on its square (a wall for both sides)
-  when every square around it is held or attacked by a pawn (or holds one of its own pieces, wOwn
-  or bOwn, where boxed pieces are on the board). Their number. }
-function Levels(const p: TPieces; wOwn, bOwn: QWord; out lv: array of QWord): Integer;
-var held: QWord;
-begin
-  held := p.WhitePawns or p.BlackPawns or Sideways(North(p.WhitePawns) or South(p.BlackPawns));
-  Result := 0;
-  lv[Result] := 0;
-  Inc(Result);
-  if (Steps(p.WhiteKing) and not (held or wOwn)) = 0 then begin lv[Result] := p.WhiteKing; Inc(Result); end;
-  if (Steps(p.BlackKing) and not (held or bOwn)) = 0 then begin lv[Result] := p.BlackKing; Inc(Result); end;
-end;
-
-{ May this side's king hold a boxed piece's step square (when frozen)? Not with a castling right
-  left (a castling rook may stand beside its king, in Chess960, and castling moves it), and not
-  where a castle leaves it beside its rook (g1 with a rook on f1, c1 with one on d1; g8, f8, c8,
-  d8): a castle leaves the halfmove clock as it is, so the lock is not asked after one. }
-function KingWall(const p: TPieces; white: Boolean): Boolean;
-var king, rooks, g, c: QWord;
-    castles: Boolean;
-begin
-  if white then begin king := p.WhiteKing; rooks := p.WhiteRooks; castles := p.WhiteCastles; g := QWord(1) shl 6; c := QWord(1) shl 2; end
-  else begin king := p.BlackKing; rooks := p.BlackRooks; castles := p.BlackCastles; g := QWord(1) shl 62; c := QWord(1) shl 58; end;
-  Result := (not castles) and ((rooks and (((king and g) shr 1) or ((king and c) shl 1))) = 0);
-end;
-
-{ The still bishops among b: every diagonal neighbour held for good (held: fixed pawns and boxed
-  pieces of their colour) or by another still bishop, and out of the enemy king's and bishops'
-  reach. Such a bishop never moves and is never taken (a pawn taking it fails the bishop contact
-  test). The largest such set. }
-function StillBishops(b, held, reach: QWord): QWord;
-var s, n, m, q: QWord;
-begin
-  s := b and not reach;
-  repeat
-    n := 0;
-    m := s;
-    while m <> 0 do
-    begin
-      q := Lowest(m);
-      if (Diagonal(q) and not (held or s)) = 0 then n := n or q;
-      m := m and (m - 1);
-    end;
-    if n = s then Exit(s);
-    s := n;
-  until False;
-end;
-
-{ The check seed: the side to move is in a pawn's check, so its king must step now, to a square it
-  can step to (not its own pawn, not a square an enemy pawn attacks, not next to the enemy king);
-  its reach starts there. Not when it has no such square (that may be a mate now), when one of its
-  pawns can take a checking pawn, or with a bishop on the board. The kings' starting sets. }
-procedure CheckSeed(const p: TPieces; out wSeed, bSeed: QWord);
-var k, own, checkers, attacked, toSq, takers: QWord;
-    white: Boolean;
-begin
-  wSeed := p.WhiteKing;
-  bSeed := p.BlackKing;
-  if (p.WhiteBishops or p.BlackBishops) <> 0 then Exit;
-  white := p.WhiteToMove;
-  if white then begin k := p.WhiteKing; own := p.WhitePawns; checkers := Sideways(North(k)) and p.BlackPawns; end
-  else begin k := p.BlackKing; own := p.BlackPawns; checkers := Sideways(South(k)) and p.WhitePawns; end;
-  if checkers = 0 then Exit;
-  if white then begin
-    attacked := Sideways(South(p.BlackPawns));
-    toSq := Steps(k) and not own and not attacked and not Steps(p.BlackKing);
-    takers := Sideways(South(checkers)) and own;
-  end else begin
-    attacked := Sideways(North(p.WhitePawns));
-    toSq := Steps(k) and not own and not attacked and not Steps(p.WhiteKing);
-    takers := Sideways(North(checkers)) and own;
-  end;
-  if (toSq = 0) or (takers <> 0) then Exit;
-  if white then wSeed := toSq else bSeed := toSq;
-end;
-
-{ Does a diagonal line from the square king, stopped by block, meet a square of o? }
-function RayMeets(king, block, o: QWord): Boolean;
-const DF: array[0..3] of Integer = (-1, 1, -1, 1);
-      DR: array[0..3] of Integer = (-1, -1, 1, 1);
-var sq, d, f, r: Integer;
-    s: QWord;
-begin
-  sq := BsfQWord(king);
-  for d := 0 to 3 do
-  begin
-    f := (sq and 7) + DF[d];
-    r := (sq shr 3) + DR[d];
-    while (f >= 0) and (f < 8) and (r >= 0) and (r < 8) do
-    begin
-      s := QWord(1) shl (8 * r + f);
-      if (o and s) <> 0 then Exit(True);
-      if (block and s) <> 0 then Break;
-      Inc(f, DF[d]);
-      Inc(r, DR[d]);
-    end;
-  end;
-  Result := False;
-end;
-
-{ The stalemate guard: of the owner's fixed pawns cand (which the enemy king may take), those whose
-  capture always stalemates the owner. The owner must have nothing else that moves (every other
-  pawn fixed; no bishop, which the caller sees to). reach: where the owner's king may stand; shut:
-  squares it can never step to (own fixed pawns, squares the enemy's fixed pawns attack);
-  enemyKing: the enemy king's reach; block: squares a bishop's line never crosses. }
-function StalemateGuard(cand, own, ownFixed, reach, shut, enemyKing: QWord; enemyBishops: Boolean; block: QWord): QWord;
-var c, pawn, nearSq, from, x, k, king: QWord;
-    held: Boolean;
-begin
-  Result := 0;
-  if (own and not ownFixed) <> 0 then Exit;
-  c := cand;
-  while c <> 0 do
-  begin
-    pawn := Lowest(c);
-    c := c and (c - 1);
-    nearSq := Steps(pawn);
-    from := nearSq and enemyKing;    // where the enemy king takes from
-    x := shut or nearSq or pawn;     // after the capture, the owner's king may not step there
-    held := True;
-    k := reach and not (nearSq or pawn);   // the owner's king, not defending the pawn
-    while k <> 0 do
-    begin
-      king := Lowest(k);
-      k := k and (k - 1);
-      if ((Steps(king) and not x) <> 0) or (enemyBishops and RayMeets(king, block or pawn, from)) then
-      begin
-        held := False;             // it has a square to step to, or the capture uncovers a check
-        Break;
-      end;
-    end;
-    if held then Result := Result or pawn;
-  end;
-end;
-
-{ One level: the fixed point of the walls, the pawns that can never move, the kings' reaches, the
-  squares where each side may take a pawn, the pawns' cones and the bishops' reaches. False when the
-  structure leaks whichever side is asked about; otherwise True, and in s the sets the mating net
-  reads. o.Family: o.Wp, Bp are the pawns (a family has a pair's pawn moved into its gap) and
-  o.Start where the kings' reaches, capture squares and bishops' reaches start; o.V: walls for both
-  sides (the gaps of a family's pairs that stay); o.Wx, Bx, Ws, Bs: the boxed pieces' candidates and
-  their step squares; o.Guard: the stalemate guard and the check seed (plain levels only). }
-function Level(const p: TPieces; frozen: QWord; const o: TLevel; out s: TSets): Boolean;
-var
-  wp, bp, wk, bk, wx, bx, v, nearFrozenBlack, nearFrozenWhite, wSeed, bSeed: QWord;
-  wKing, bKing, wTake, bTake, wBish, bBish, wCone, bCone, wFixed, bFixed, wGuard, bGuard: QWord;
-  boxed, wWall, bWall, nwFixed, nbFixed, nwCone, nbCone, bHit, wHit, nwKing, nbKing: QWord;
-  wStill, bStill, wKw, bKw: QWord;
-  nwBish, nbBish, open, a, d, t, nbTake, nwTake, nwGuard, nbGuard, blk: QWord;
-  frozenWhite, frozenBlack, changed: Boolean;
-begin
-  s := Default(TSets);
-  if o.Family then begin wp := o.Wp; bp := o.Bp; end
-  else begin wp := p.WhitePawns; bp := p.BlackPawns; end;
-  wk := p.WhiteKing; bk := p.BlackKing; wx := o.Wx; bx := o.Bx; v := o.V or frozen;
-  frozenWhite := (frozen and wk) <> 0;
-  frozenBlack := (not frozenWhite) and (frozen <> 0);
-  if frozenBlack then nearFrozenBlack := Zone(bk) else nearFrozenBlack := 0;
-  if frozenWhite then nearFrozenWhite := Zone(wk) else nearFrozenWhite := 0;
-  wSeed := wk; bSeed := bk;
-  if o.Guard and (frozen = 0) then CheckSeed(p, wSeed, bSeed);
-  if o.Family then
-  begin
-    wKing := o.Start[0]; bKing := o.Start[1]; wTake := o.Start[2]; bTake := o.Start[3];
-    wBish := o.Start[4]; bBish := o.Start[5];
-  end else begin
-    wKing := wSeed; bKing := bSeed; wTake := wSeed; bTake := bSeed;
-    wBish := p.WhiteBishops; bBish := p.BlackBishops;
-  end;
-  wCone := wp; bCone := bp; wFixed := wp; bFixed := bp;
-  if o.Guard then wGuard := not QWord(0) else wGuard := 0;   // nothing is taken yet
-  bGuard := wGuard;
-  repeat
-    // Boxed: the pieces no enemy king or bishop reaches. Walls: pawns the other side can never
-    // take (or whose capture stalemates their owner), the frozen king, the gaps, boxed pieces.
-    boxed := (wx and not (bKing or bBish)) or (bx and not (wKing or wBish));
-    wWall := (wp and not (bTake and not wGuard)) or v or boxed;
-    bWall := (bp and not (wTake and not bGuard)) or v or boxed;
-    nwFixed := wFixed and wWall and South(bWall or wFixed);
-    nbFixed := bFixed and bWall and North(wWall or bFixed);
-    nwCone := FillNorth(wCone, not bWall);
-    nbCone := FillSouth(bCone, not wWall);
-    // The kings: never onto a fixed pawn, a square it attacks, or next to the frozen king; with
-    // boxed pieces on the board, never onto its own boxed pieces and still bishops either.
-    bHit := Sideways(South(nbFixed));
-    wHit := Sideways(North(nwFixed));
-    wStill := 0; bStill := 0;
-    if (wx or bx) <> 0 then
-    begin
-      wStill := StillBishops(p.WhiteBishops, nwFixed or (wx and boxed), bKing or bBish);
-      bStill := StillBishops(p.BlackBishops, nbFixed or (bx and boxed), wKing or wBish);
-    end;
-    nwKing := Flood(wKing, not (nwFixed or bHit or nearFrozenBlack or (wx and boxed) or wStill));
-    nbKing := Flood(bKing, not (nbFixed or wHit or nearFrozenWhite or (bx and boxed) or bStill));
-    nwBish := wBish; nbBish := bBish;
-    open := not (nwFixed or nbFixed);
-    repeat
-      a := nwBish or (Diagonal(nwBish) and open);
-      d := nbBish or (Diagonal(nbBish) and open);
-      if (a = nwBish) and (d = nbBish) then Break;
-      nwBish := a;
-      nbBish := d;
-    until False;
-    // A side may take a pawn where its king goes, and on any square a pawn may walk into.
-    t := bTake or nbKing;
-    nbTake := t or South(FillSouth(t and not bWall, not bWall));
-    t := wTake or nwKing;
-    nwTake := t or North(FillNorth(t and not wWall, not wWall));
-    nwGuard := wGuard; nbGuard := bGuard;
-    if o.Guard then
-    begin
-      blk := nwFixed or nbFixed;
-      if p.WhiteBishops <> 0 then nwGuard := 0
-      else nwGuard := StalemateGuard(wp and nbTake and nwFixed, wp, nwFixed, nwKing, nwFixed or bHit, nbKing, p.BlackBishops <> 0, blk);
-      if p.BlackBishops <> 0 then nbGuard := 0
-      else nbGuard := StalemateGuard(bp and nwTake and nbFixed, bp, nbFixed, nbKing, nbFixed or wHit, nwKing, p.WhiteBishops <> 0, blk);
-    end;
-    changed := (nwCone <> wCone) or (nbCone <> bCone) or (nwFixed <> wFixed) or (nbFixed <> bFixed) or
-               (nwKing <> wKing) or (nbKing <> bKing) or (nwBish <> wBish) or (nbBish <> bBish) or
-               (nwTake <> wTake) or (nbTake <> bTake) or (nwGuard <> wGuard) or (nbGuard <> bGuard);
-    wCone := nwCone; bCone := nbCone; wFixed := nwFixed; bFixed := nbFixed; wKing := nwKing; bKing := nbKing;
-    wBish := nwBish; bBish := nbBish; wTake := nwTake; bTake := nbTake; wGuard := nwGuard; bGuard := nbGuard;
-  until not changed;
-  boxed := (wx and not (bKing or bBish)) or (bx and not (wKing or wBish));
-  Result := False;
-  if ((wCone and Rank8) or (bCone and Rank1)) <> 0 then Exit;                                  // a pawn can promote
-  if ((North(Sideways(wCone)) and (bCone or bx)) or (South(Sideways(bCone)) and wx)) <> 0 then Exit;  // a pawn can capture
-  if (frozenWhite and (wKing <> wk)) or (frozenBlack and (bKing <> bk)) then Exit;             // the frozen king can move
-  if ((Diagonal(wBish) and bCone) or (Diagonal(bBish) and wCone)) <> 0 then Exit;              // a bishop meets a pawn's path
-  // A piece may step: a step square not held by a fixed pawn, a boxed piece or a still bishop of
-  // its colour, or by its frozen king (where the king may be a wall).
-  wStill := 0; bStill := 0; wKw := 0; bKw := 0;
-  if (wx or bx) <> 0 then
-  begin
-    wStill := StillBishops(p.WhiteBishops, wFixed or (wx and boxed), bKing or bBish);
-    bStill := StillBishops(p.BlackBishops, bFixed or (bx and boxed), wKing or wBish);
-  end;
-  if frozenWhite and KingWall(p, True) then wKw := wk;
-  if frozenBlack and KingWall(p, False) then bKw := bk;
-  if ((o.Ws and not (wFixed or (wx and boxed) or wStill or wKw)) or
-      (o.Bs and not (bFixed or (bx and boxed) or bStill or bKw))) <> 0 then Exit;
-  if (wGuard or bGuard) <> 0 then
-  begin
-    // A king that takes a guarded pawn ends the game: for the mating net, the kings' reaches
-    // again, now stopping at the enemy's guarded pawns.
-    wKing := Flood(wSeed, not (wFixed or Sideways(South(bFixed)) or nearFrozenBlack or (bp and bGuard)));
-    bKing := Flood(bSeed, not (bFixed or Sideways(North(wFixed)) or nearFrozenWhite or (wp and wGuard)));
-  end;
-  s.WCone := wCone; s.BCone := bCone; s.WFixed := wFixed; s.BFixed := bFixed; s.WKing := wKing; s.BKing := bKing;
-  s.WBish := wBish; s.BBish := bBish; s.WTake := wTake; s.BTake := bTake;
-  Result := True;
-end;
-
-{ The mating net: can the other side's pawns and bishops catch the king asked about? occ: squares
-  that stand occupied for good besides (the boxed pieces'). }
-function NetLeaks(const p: TPieces; const s: TSets; white: Boolean; occ: QWord): Boolean;
-var attack, reach, free, spare, twins, noPair, flight: QWord;
-begin
-  if white then
-  begin
-    attack := Diagonal(s.BBish) or Sideways(South(s.BCone));
-    reach := s.WKing;
-    free := not (s.WCone or occ or Zone(s.BKing) or attack);   // never occupied, attacked or next to the mater
-    spare := free and not s.WBish;                             // ... nor reached by the king's own bishops
-    twins := p.WhiteBishops;
-  end else begin
-    attack := Diagonal(s.WBish) or Sideways(North(s.WCone));
-    reach := s.BKing;
-    free := not (s.BCone or occ or Zone(s.WKing) or attack);
-    spare := free and not s.BBish;
-    twins := p.BlackBishops;
-  end;
-  // A king next to a spare square, or with free squares beside it both ways, always has a flight.
-  // The second rule counts on at most one of the king's own bishops on the colour of those two
-  // squares (the colour opposite the king's): not on the king squares where it has two or more.
-  noPair := 0;
-  if Count(twins and Dark) > 1 then noPair := noPair or not Dark;
-  if Count(twins and not Dark) > 1 then noPair := noPair or Dark;
-  flight := Sideways(spare) or North(spare) or South(spare) or
-            ((North(free) or South(free)) and Sideways(free) and not noPair);
-  Result := (attack and reach and not flight) <> 0;
-end;
-
-{ The families of the open pairs at one level. }
-function Families(const p: TPieces; gaps, frozen: QWord; white: Boolean): TFamily;
-var
-  pairs: array[0..MaxPairs - 1, 0..2] of QWord;   // per pair: the gap, the white pawn below it, the black pawn above it
-  sets: array[0..26] of TSets;
-  o: TLevel;
-  s: TSets;
-  g, gap: QWord;
-  k, n, f, i, q, pw, d: Integer;
-begin
-  for i := 0 to 26 do sets[i] := Default(TSets);
-  k := 0;
-  g := gaps;
-  while g <> 0 do
-  begin
-    if k = MaxPairs then Exit(famNone);
-    gap := Lowest(g);
-    g := g and (g - 1);
-    pairs[k, 0] := gap; pairs[k, 1] := South(gap); pairs[k, 2] := North(gap);
-    Inc(k);
-  end;
-  n := 1;
-  for i := 1 to k do n := n * 3;
-  for f := 0 to n - 1 do
-  begin
-    // Family f: digit i (base 3) says what pair i's pawns have done: 0 neither, 1 the white one
-    // stepped into the gap, 2 the black one did. Its sets start from those of the family it is
-    // reached from (the same with pair i's pawns in place), minus the gap.
-    o := Default(TLevel);
-    o.Family := True;
-    o.Wp := p.WhitePawns; o.Bp := p.BlackPawns;
-    if f = 0 then
-    begin
-      o.Start[0] := p.WhiteKing; o.Start[1] := p.BlackKing; o.Start[2] := p.WhiteKing; o.Start[3] := p.BlackKing;
-      o.Start[4] := p.WhiteBishops; o.Start[5] := p.BlackBishops;
-    end;
-    q := f;
-    pw := 1;
-    for i := 0 to k - 1 do
-    begin
-      d := q mod 3;
-      gap := pairs[i, 0];
-      if d = 0 then
-        o.V := o.V or gap   // the gap stays: a wall for both sides' pawns
-      else
-      begin
-        if d = 1 then o.Wp := (o.Wp and not pairs[i, 1]) or gap else o.Bp := (o.Bp and not pairs[i, 2]) or gap;
-        with sets[f - d * pw] do
-        begin
-          o.Start[0] := o.Start[0] or (WKing and not gap);
-          o.Start[1] := o.Start[1] or (BKing and not gap);
-          o.Start[2] := o.Start[2] or WTake;
-          o.Start[3] := o.Start[3] or BTake;
-          o.Start[4] := o.Start[4] or (WBish and not gap);
-          o.Start[5] := o.Start[5] or (BBish and not gap);
-        end;
-      end;
-      q := q div 3;
-      pw := pw * 3;
-    end;
-    if not Level(p, frozen, o, s) then
-      if f = 0 then Exit(famRefuted) else Exit(famNone);
-    // The pairs that stay: both pawns must never move.
-    q := f;
-    for i := 0 to k - 1 do
-    begin
-      if (q mod 3 = 0) and (((pairs[i, 1] and not s.WFixed) or (pairs[i, 2] and not s.BFixed)) <> 0) then Exit(famNone);
-      q := q div 3;
-    end;
-    if NetLeaks(p, s, white, 0) then
-      if f = 0 then Exit(famRefuted) else Exit(famNone);
-    sets[f] := s;
-  end;
-  Result := famLock;
-end;
-
-{ The step squares of one side's knights, rooks (and queens: o) and queens. }
-function BoxSteps(knights, o, queens: QWord): QWord;
-begin
-  Result := Sideways(o) or North(o) or South(o) or Diagonal(queens) or Knight(knights);
-end;
-
-{ With knights, rooks or queens on the board: every one of them must be boxed in by its own pawns
-  and pieces (bishops and the king among them: the level checks that they never move); then the
-  levels, with the boxed pieces as walls and no flight onto their squares. }
-function BoxedLock(const p: TPieces; white: Boolean; wx, bx: QWord): Boolean;
-var ws, bs, wOwn, bOwn: QWord;
-    lv: array[0..2] of QWord;
-    n, i: Integer;
-    o: TLevel;
-    s: TSets;
-begin
-  Result := False;
-  ws := BoxSteps(p.WhiteKnights, p.WhiteRooks or p.WhiteQueens, p.WhiteQueens);
-  bs := BoxSteps(p.BlackKnights, p.BlackRooks or p.BlackQueens, p.BlackQueens);
-  wOwn := p.WhitePawns or wx or p.WhiteBishops;
-  bOwn := p.BlackPawns or bx or p.BlackBishops;
-  if KingWall(p, True) then wOwn := wOwn or p.WhiteKing;
-  if KingWall(p, False) then bOwn := bOwn or p.BlackKing;
-  if ((ws and not wOwn) <> 0) or ((bs and not bOwn) <> 0) or p.EnPassant then Exit;
-  o := Default(TLevel);
-  o.Wx := wx; o.Bx := bx; o.Ws := ws; o.Bs := bs;
-  n := Levels(p, wx or p.WhiteBishops, bx or p.BlackBishops, lv);
-  for i := 0 to n - 1 do
-    if Level(p, lv[i], o, s) and not NetLeaks(p, s, white, wx or bx) then Exit(True);
-end;
-
-{ Ahead and behind, for the flagged side (White's pawns go north). }
-function Fwd(white: Boolean; s: QWord): QWord; begin if white then Result := North(s) else Result := South(s); end;
-function Back(white: Boolean; s: QWord): QWord; begin if white then Result := South(s) else Result := North(s); end;
-
-{ The stuck mater: the flagged side is to move and, whatever it plays, the mater has no legal move
-  left (kings and pawns only): the game ends at the mater's turn. }
-function StuckMater(const p: TPieces; white: Boolean): Boolean;
-var fp, mp, fk, mk, occ, fAttack, mAttack, onePush, twoPush, pushes, nearSq, kingTo, cover, k, blockers, still, rank: QWord;
-    inCheck, stays: Boolean;
-begin
-  Result := False;
-  if (p.WhiteToMove <> white) or p.EnPassant then Exit;
-  if (p.WhiteBishops or p.BlackBishops or p.WhiteKnights or p.BlackKnights or p.WhiteRooks or
-      p.BlackRooks or p.WhiteQueens or p.BlackQueens) <> 0 then Exit;
-  if white then begin fp := p.WhitePawns; mp := p.BlackPawns; fk := p.WhiteKing; mk := p.BlackKing; rank := Rank3; end
-  else begin fp := p.BlackPawns; mp := p.WhitePawns; fk := p.BlackKing; mk := p.WhiteKing; rank := Rank6; end;
-  occ := fp or mp or fk or mk;
-  // A mater's pawn with an empty square ahead is never stuck; then only a stalemate now is left to
-  // find, which a flagged pawn's push rules out.
-  if ((Back(white, mp) and not occ) <> 0) and ((Fwd(white, fp) and not occ) <> 0) then Exit;
-  fAttack := Sideways(Fwd(white, fp));
-  mAttack := Sideways(Back(white, mp));
-  if (fAttack and (mp or mk)) <> 0 then Exit;                      // 1. the flagged side has no capture
-  onePush := Fwd(white, fp) and not occ;
-  twoPush := Fwd(white, onePush and rank) and not occ;
-  pushes := onePush or twoPush;
-  nearSq := Steps(mk);
-  kingTo := Steps(fk) and not fp and not mAttack and not nearSq;     // the flagged king's steps now
-  inCheck := (fk and mAttack) <> 0;
-  if inCheck and (kingTo = 0) then Exit;                           // mated now
-  stays := (pushes <> 0) and not inCheck;                          // a pawn may move instead of the king
-  if (kingTo = 0) and not stays then Exit(True);                   // no move, no check: stalemate now
-  // The squares next to every square the flagged king may stand on after its move.
-  if stays then cover := Steps(fk) else cover := not QWord(0);
-  k := kingTo;
-  while k <> 0 do
-  begin
-    cover := cover and Steps(Lowest(k));
-    k := k and (k - 1);
-  end;
-  // 2. the mater's pawns are blocked by men that stay, and attack no flagged pawn
-  blockers := fp or mp or mk;
-  if kingTo = 0 then blockers := blockers or fk;
-  if ((Back(white, mp) and not blockers) or (mAttack and fp)) <> 0 then Exit;
-  // 3. every square next to the mater's king: its own pawn, attacked by a flagged pawn that cannot
-  //    move now, or next to the flagged king wherever it goes
-  still := fp and Back(white, Fwd(white, fp) and occ);
-  if (nearSq and not (mp or Sideways(Fwd(white, still)) or cover)) <> 0 then Exit;
-  // 4. no push lands where a mater's pawn attacks or next to its king, nor lets it take en passant
-  Result := ((pushes and (mAttack or nearSq)) or (twoPush and Sideways(mp))) = 0;
-end;
-
-{ The forced step: the side to move is in a pawn's check, with kings and pawns only, and its one
-  legal move is a step of its king. True, and in after the position after it, or False. }
-function ForcedStep(const p: TPieces; out after: TPieces): Boolean;
-var k, ek, own, enemy, checkers, attacked, toSq, takers: QWord;
-    white: Boolean;
-begin
-  after := p;
-  Result := False;
-  if p.EnPassant or ((p.WhiteBishops or p.BlackBishops or p.WhiteKnights or p.BlackKnights or
-                      p.WhiteRooks or p.BlackRooks or p.WhiteQueens or p.BlackQueens) <> 0) then Exit;
-  white := p.WhiteToMove;
-  if white then
-  begin
-    k := p.WhiteKing; ek := p.BlackKing; own := p.WhitePawns; enemy := p.BlackPawns;
-    checkers := Sideways(North(k)) and enemy;
-    attacked := Sideways(South(enemy));
-  end else begin
-    k := p.BlackKing; ek := p.WhiteKing; own := p.BlackPawns; enemy := p.WhitePawns;
-    checkers := Sideways(South(k)) and enemy;
-    attacked := Sideways(North(enemy));
-  end;
-  if checkers = 0 then Exit;
-  toSq := Steps(k) and not own and not attacked and not Steps(ek);
-  if Count(toSq) <> 1 then Exit;
-  if white then takers := Sideways(South(checkers)) and own else takers := Sideways(North(checkers)) and own;
-  if takers <> 0 then Exit;   // a pawn may take instead
-  after.WhiteToMove := not white;
-  after.EnPassant := False;
-  if white then
-  begin
-    after.WhiteKing := toSq;
-    after.BlackPawns := p.BlackPawns and not toSq;
-  end else begin
-    after.BlackKing := toSq;
-    after.WhitePawns := p.WhitePawns and not toSq;
-  end;
-  Result := True;
-end;
-
-{ ─── The stalemated flagged side ─────────────────────────────────────────────────────────────
-  Men as 12 sets: White's pawns, knights, bishops, rooks, queens and king, then Black's. }
-const
-  PawnK = 0; KnightK = 1; BishopK = 2; RookK = 3; QueenK = 4; KingK = 5;
-  DiagF: array[0..3] of Integer = (1, -1, 1, -1);
-  DiagR: array[0..3] of Integer = (1, 1, -1, -1);
-  LineF: array[0..3] of Integer = (1, -1, 0, 0);
-  LineR: array[0..3] of Integer = (0, 0, 1, -1);
-  MaxMoves = 256;
-
-type
-  TMen = array[0..11] of QWord;
-  { A move: from, to, a pawn taken en passant, the square a double step passes, the kind and the kind after it. }
-  TMove = record
-    Src, Dst, Victim, Passed: QWord;
-    Kind, KindAfter: Integer;
-  end;
-  TMoves = record
-    N: Integer;
-    M: array[0..MaxMoves - 1] of TMove;
-  end;
-
-{ The squares from the square s in the direction (df, dr), up to the first man (included). }
-function Ray(s: QWord; df, dr: Integer; occ: QWord): QWord;
-var sq, f, r: Integer;
-    t: QWord;
-begin
-  sq := BsfQWord(s);
-  f := (sq and 7) + df;
-  r := (sq shr 3) + dr;
-  Result := 0;
-  while (f >= 0) and (f < 8) and (r >= 0) and (r < 8) do
-  begin
-    t := QWord(1) shl (8 * r + f);
-    Result := Result or t;
-    if (occ and t) <> 0 then Break;
-    Inc(f, df);
-    Inc(r, dr);
-  end;
-end;
-
-{ Every man of side (0 White, 1 Black). }
-function MenOf(const m: TMen; side: Integer): QWord;
-var b: Integer;
-begin
-  b := 6 * side;
-  Result := m[b] or m[b + 1] or m[b + 2] or m[b + 3] or m[b + 4] or m[b + 5];
-end;
-
-{ Every square the men of side attack, the board occupied as occ. }
-function Attacks(const m: TMen; side: Integer; occ: QWord): QWord;
-var b, d: Integer;
-    s: QWord;
-begin
-  b := 6 * side;
-  Result := Sideways(Fwd(side = 0, m[b])) or Knight(m[b + KnightK]) or Steps(m[b + KingK]);
-  s := m[b + BishopK] or m[b + QueenK];
-  while s <> 0 do
-  begin
-    for d := 0 to 3 do Result := Result or Ray(Lowest(s), DiagF[d], DiagR[d], occ);
-    s := s and (s - 1);
-  end;
-  s := m[b + RookK] or m[b + QueenK];
-  while s <> 0 do
-  begin
-    for d := 0 to 3 do Result := Result or Ray(Lowest(s), LineF[d], LineR[d], occ);
-    s := s and (s - 1);
-  end;
-end;
-
-procedure AddMove(var mv: TMoves; src, dst: QWord; kind, kindAfter: Integer; victim, passed: QWord);
-begin
-  mv.M[mv.N].Src := src;
-  mv.M[mv.N].Dst := dst;
-  mv.M[mv.N].Kind := kind;
-  mv.M[mv.N].KindAfter := kindAfter;
-  mv.M[mv.N].Victim := victim;
-  mv.M[mv.N].Passed := passed;
-  Inc(mv.N);
-end;
-
-{ The legal moves of side, to move, which has a king, pawns and bishops only, into mv. A promotion
-  is four moves. ep: the square behind the other side's double step (0: none). }
-procedure LegalMoves(const m: TMen; side: Integer; ep: QWord; out mv: TMoves);
-const Promotions: array[0..3] of Integer = (QueenK, RookK, BishopK, KnightK);
-var b, o, l, d, i, df, dr, pins: Integer;
-    own, occ, k, them, t, checkers, block, sliders, r, first, beyond, evade, s, src, dst, line, one, two, hit, e, victim: QWord;
-    pinned, pinLine: array[0..7] of QWord;
-begin
-  mv.N := 0;
-  b := 6 * side;
-  o := 6 * (1 - side);
-  own := MenOf(m, side);
-  occ := MenOf(m, 0) or MenOf(m, 1);
-  k := m[b + KingK];
-  them := MenOf(m, 1 - side) and not m[o + KingK];
-  t := Steps(k) and not own and not Attacks(m, 1 - side, occ and not k);
-  while t <> 0 do
-  begin
-    AddMove(mv, k, Lowest(t), KingK, KingK, 0, 0);
-    t := t and (t - 1);
-  end;
-  { checks on the king, and the men pinned to it (each may move along its line only) }
-  checkers := (Sideways(Fwd(side = 0, k)) and m[o + PawnK]) or (Knight(k) and m[o + KnightK]);
-  block := not QWord(0);
-  pins := 0;
-  for l := 0 to 1 do
-  begin
-    if l = 0 then sliders := m[o + BishopK] or m[o + QueenK] else sliders := m[o + RookK] or m[o + QueenK];
-    for d := 0 to 3 do
-    begin
-      if l = 0 then begin df := DiagF[d]; dr := DiagR[d]; end else begin df := LineF[d]; dr := LineR[d]; end;
-      r := Ray(k, df, dr, occ);
-      first := r and occ;
-      if (first and sliders) <> 0 then
-      begin
-        checkers := checkers or first;
-        block := r;
-      end
-      else if (first and own) <> 0 then
-      begin
-        beyond := Ray(first, df, dr, occ);
-        if (beyond and occ and sliders) <> 0 then
-        begin
-          pinned[pins] := first;
-          pinLine[pins] := r or beyond;
-          Inc(pins);
-        end;
-      end;
-    end;
-  end;
-  if Count(checkers) >= 2 then Exit;
-  if checkers = 0 then evade := not QWord(0)
-  else if block <> not QWord(0) then evade := block
-  else evade := checkers;
-  s := m[b + BishopK];
-  while s <> 0 do
-  begin
-    src := Lowest(s);
-    line := not QWord(0);
-    for i := 0 to pins - 1 do if pinned[i] = src then line := pinLine[i];
-    t := 0;
-    for d := 0 to 3 do t := t or Ray(src, DiagF[d], DiagR[d], occ);
-    t := t and not own and not m[o + KingK] and evade and line;
-    while t <> 0 do
-    begin
-      AddMove(mv, src, Lowest(t), BishopK, BishopK, 0, 0);
-      t := t and (t - 1);
-    end;
-    s := s and (s - 1);
-  end;
-  s := m[b + PawnK];
-  while s <> 0 do
-  begin
-    src := Lowest(s);
-    line := not QWord(0);
-    for i := 0 to pins - 1 do if pinned[i] = src then line := pinLine[i];
-    one := Fwd(side = 0, src) and not occ;
-    if side = 0 then two := North(one and Rank3) and not occ else two := South(one and Rank6) and not occ;
-    hit := Sideways(Fwd(side = 0, src));
-    t := (one or (hit and them)) and evade and line;
-    while t <> 0 do
-    begin
-      dst := Lowest(t);
-      if (dst and (Rank1 or Rank8)) <> 0 then
-      begin
-        for i := 0 to 3 do AddMove(mv, src, dst, PawnK, Promotions[i], 0, 0);
-      end
-      else AddMove(mv, src, dst, PawnK, PawnK, 0, 0);
-      t := t and (t - 1);
-    end;
-    t := two and evade and line;
-    while t <> 0 do
-    begin
-      AddMove(mv, src, Lowest(t), PawnK, PawnK, 0, one);
-      t := t and (t - 1);
-    end;
-    e := hit and ep and line;
-    if e <> 0 then
-    begin
-      if side = 0 then victim := South(e) else victim := North(e);
-      if (checkers = 0) or ((checkers and victim) <> 0) or ((e and evade) <> 0) then
-        AddMove(mv, src, e, PawnK, PawnK, victim, 0);
-    end;
-    s := s and (s - 1);
-  end;
-end;
-
-{ The men after side plays mv, into r. }
-procedure Play(const m: TMen; side: Integer; const mv: TMove; out r: TMen);
-var i, o: Integer;
-begin
-  r := m;
-  o := 6 * (1 - side);
-  for i := o to o + 5 do r[i] := r[i] and not (mv.Dst or mv.Victim);
-  r[6 * side + mv.Kind] := r[6 * side + mv.Kind] and not mv.Src;
-  r[6 * side + mv.KindAfter] := r[6 * side + mv.KindAfter] or mv.Dst;
-end;
-
-{ Has side, to move, no legal move, its king in no check? }
-function Stalemated(const m: TMen; side: Integer; ep: QWord): Boolean;
-var mv: TMoves;
-begin
-  if (Attacks(m, 1 - side, MenOf(m, 0) or MenOf(m, 1)) and m[6 * side + KingK]) <> 0 then Exit(False);
-  LegalMoves(m, side, ep, mv);
-  Result := mv.N = 0;
-end;
-
-{ Does every move of mv (side's) leave the other side stalemated? }
-function EveryMoveStalemates(const m: TMen; side: Integer; const mv: TMoves): Boolean;
-var i: Integer;
-    r: TMen;
-begin
-  for i := 0 to mv.N - 1 do
-  begin
-    Play(m, side, mv.M[i], r);
-    if not Stalemated(r, 1 - side, mv.M[i].Passed) then Exit(False);
-  end;
-  Result := True;
-end;
-
-{ The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-  bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
-  move: it has a legal move, and each one does that. With the flagged side to move: it has exactly
-  one legal move (a promotion is four), after which every move of the mater's, if it has any, does
-  that (with none, that one move ended the game). Not with an en passant right. }
-function StalematedFlagged(const p: TPieces; white: Boolean): Boolean;
-var m, q: TMen;
-    f, b, o: Integer;
-    mv, answers: TMoves;
-begin
-  m[0] := p.WhitePawns;  m[1] := p.WhiteKnights;  m[2] := p.WhiteBishops;
-  m[3] := p.WhiteRooks;  m[4] := p.WhiteQueens;   m[5] := p.WhiteKing;
-  m[6] := p.BlackPawns;  m[7] := p.BlackKnights;  m[8] := p.BlackBishops;
-  m[9] := p.BlackRooks;  m[10] := p.BlackQueens;  m[11] := p.BlackKing;
-  if white then f := 0 else f := 1;
-  b := 6 * f;
-  o := 6 * (1 - f);
-  // no game reaches a board without a king, or with the two side by side
-  if (m[KingK] = 0) or (m[6 + KingK] = 0) or ((Steps(m[KingK]) and m[6 + KingK]) <> 0) then Exit(False);
-  if p.EnPassant or ((m[b + KnightK] or m[b + BishopK] or m[b + RookK] or m[b + QueenK]) <> 0)
-     or ((m[o + KnightK] or m[o + RookK] or m[o + QueenK]) <> 0) then Exit(False);
-  if p.WhiteToMove <> white then
-  begin
-    LegalMoves(m, 1 - f, 0, mv);
-    Exit((mv.N > 0) and EveryMoveStalemates(m, 1 - f, mv));
-  end;
-  LegalMoves(m, f, 0, mv);
-  if mv.N <> 1 then Exit(False);
-  Play(m, f, mv.M[0], q);
-  LegalMoves(q, 1 - f, mv.M[0].Passed, answers);
-  Result := EveryMoveStalemates(q, 1 - f, answers);
-end;
-
-{ The lock: no series of legal moves opens the structure for the side asked about. }
-function Locked(const p: TPieces; white: Boolean): Boolean;
-var after: TPieces;
-    wx, bx, gaps: QWord;
-    lv: array[0..2] of QWord;
-    n, i: Integer;
-    f: TFamily;
-    o: TLevel;
-    s: TSets;
-begin
-  if ForcedStep(p, after) then Exit(Locked(after, white));
-  wx := p.WhiteKnights or p.WhiteRooks or p.WhiteQueens;
-  bx := p.BlackKnights or p.BlackRooks or p.BlackQueens;
-  if (wx or bx) <> 0 then Exit(BoxedLock(p, white, wx, bx));
-  if p.EnPassant then Exit(False);
-  gaps := North(p.WhitePawns) and South(p.BlackPawns) and not (p.WhitePawns or p.BlackPawns);
-  o := Default(TLevel);
-  o.Guard := True;
-  n := Levels(p, 0, 0, lv);
-  for i := 0 to n - 1 do
-  begin
-    if gaps <> 0 then
-    begin
-      f := Families(p, gaps, lv[i], white);
-      if f = famLock then Exit(True);
-      if f = famRefuted then Continue;   // family A, the level with more walls, leaked: the level leaks too
-    end;
-    if Level(p, lv[i], o, s) and not NetLeaks(p, s, white, 0) then Exit(True);
-  end;
-  Result := StuckMater(p, white);
-end;
-
-function CannotBeMated(const p: TPieces; white: Boolean): Boolean;
-begin
-  Result := Locked(p, white) or StalematedFlagged(p, white);
+  Result := Default(TPieces);
+  if fen <> '' then
+    ReadPieces(Result, PByte(@fen[1]), Length(fen));
 end;
 
 end.

@@ -11,7 +11,7 @@ Unit.structs_=structs_
 class Halves:
     """gen: functions written by hand for the language (their bodies are not translated)."""
     def __init__(h,l,skip=()):
-        h.l=l; h.u=l.u; h.skip=set(skip); h.vars={}; h.gl={}; h.known={}; h.pairs=getattr(l,'PAIRS',False)
+        h.l=l; h.u=l.u; h.skip=set(skip); h.bits={}; h.vars={}; h.gl={}; h.known={}; h.pairs=getattr(l,'PAIRS',False); h.boards={}
         u=h.u
         for g in u.globals: h.globalv(g)
         for s in u.structs_(): h.struct(s)
@@ -23,11 +23,17 @@ class Halves:
             for q in(a,b): q.mutated=v.mutated; q.n=None; q.ptr=False; q.const=v.const
             h.vars[v]=(a,b)
         return h.vars[v]
+    def board(h,v):       # a position's bitboards: where the language keeps them in two arrays, the array of the lo and that of the hi
+        if not getattr(h.l,'TWO_ARRAYS',False) or v.ty not in(Arr(U64),Arr(W)) or v.name not in('b','after'): return None
+        if v not in h.boards:
+            h.boards[v]=tuple(V(v.name+k if v.name!='b' else k[1:],Arr(W),v.kind) for k in('_lo','_hi'))
+            for q in h.boards[v]: q.mutated=v.mutated; q.n=None; q.ptr=getattr(v,'ptr',False); q.const=v.const
+        return h.boards[v]
     def globalv(h,g):
         if g.ty==U64:
             assert g.const; lo,hi=g.init&M32,g.init>>32; h.gl[g]=(lo,hi)
         elif g.ty==Arr(U64):
-            assert g.init is None or g.name in('ROOK_MAGIC','BISHOP_MAGIC'),g.name
+            if g.init is not None and g.name not in('ROOK_MAGIC','BISHOP_MAGIC'): g.init=[(x&M32,x>>32) for x in g.init] if h.pairs else [y for x in g.init for y in(x&M32,x>>32)]
             g.ty=Arr(W); g.n=g.n and (g.n if h.pairs else 2*g.n)
     def struct(h,s):
         out=[]
@@ -41,6 +47,7 @@ class Halves:
         h.f=f; f.tops=[]; ps=[]
         for p in f.params:
             if p.ty==U64: ps+=h.pair(p)
+            elif h.board(p): ps+=h.board(p)
             else:
                 if p.ty==Arr(U64): p.ty=Arr(W)
                 ps.append(p)
@@ -93,8 +100,8 @@ class Halves:
             if isc(a,0) or isc(b,0): return C(0)
             if isc(a,-1): return b
             if isc(b,-1): return a
-            if isc(b): a=h.mask(a,b.a[0])
-            elif isc(a): b=h.mask(b,a.a[0])
+            if isc(b) or b.op=='var': a=h.mask(a,h.may(b))
+            if isc(a) or a.op=='var': b=h.mask(b,h.may(a))
             if isc(a,0) or isc(b,0): return C(0)
         if o in('|','^'):
             if isc(a,0): return b
@@ -104,6 +111,7 @@ class Halves:
         return X('bin',W,o,a,b)
     def may(h,x):         # the bits that x can have
         if isc(x): return x.a[0]
+        if x.op=='var': return h.bits.get(x.a[0],M32)
         if x.op=='bin':
             o,p,q=x.a
             if o=='<<' : return (h.may(p)<<q.a[0])&M32
@@ -147,6 +155,8 @@ class Halves:
             p,q=h.pair(v); return X('var',W,p),X('var',W,q)
         if o=='field':
             t=h.conv(a[0],pre); return tuple(X('field',W,t,a[1]+k,a[2]) for k in('_lo','_hi'))
+        if o=='index' and a[0].op=='var' and h.board(a[0].a[0]):
+            i=h.conv(a[1],pre); i=i if h.plain(i) or h.constint(a[1]) is not None else h.bind(i,pre); return tuple(X('index',W,X('var',Arr(W),q),i) for q in h.board(a[0].a[0]))
         if o=='index' and hasattr(h.l,'element'):
             r=h.l.element(h,x,pre)
             if r: return r
@@ -211,6 +221,7 @@ class Halves:
         out=[]
         for y in xs:
             if y.ty==U64: out+=h.split(y,pre)
+            elif y.op=='var' and h.board(y.a[0]): out+=[X('var',Arr(W),q) for q in h.board(y.a[0])]
             else: out.append(h.conv(y,pre))
         return out
     def under(h,x):
@@ -270,8 +281,10 @@ class Halves:
                 if v.ty==U64:
                     p,q=h.split(s.init,pre); a,b=h.pair(v)
                     if pre and p.op=='var' and q.op=='var' and pre[-1][0]==(p.a[0],q.a[0]): pre[-1]=((a,b),pre[-1][1]); h.lets(pre,L,out); continue
+                    if not v.mutated: h.bits[a],h.bits[b]=h.may(p),h.may(q)     # the bits that they can have
                     h.lets(pre,L,out)
                     out+=[S('decl',L,v=a,init=p,n=None),S('decl',L,v=b,init=q,n=None)]; continue
+                if h.board(v): out+=[S('decl',L,v=q,init=None,n=s.n) for q in h.board(v)]; continue
                 if v.ty==Arr(U64): v.ty=Arr(W); s.n=s.n and (s.n if h.pairs else 2*s.n)
                 if s.init is not None: s.init=h.conv(s.init,pre); h.lets(pre,L,out)
                 out.append(s); continue

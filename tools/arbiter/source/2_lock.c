@@ -47,6 +47,7 @@ INLINE U64 fill_south(U64 g, U64 p) {
     U64 b = a | (q & (a >> 16)), r = q & (q >> 16);
     return b | (r & (b >> 32));
 }
+#if APART
 /* The king's reach from k through the squares of m. */
 INLINE U64 fill_king(U64 k, U64 m) {
     U64 not_a = m & ~FILE_A, not_h = m & ~FILE_H, last = 0, w = k;
@@ -59,13 +60,47 @@ INLINE U64 fill_king(U64 k, U64 m) {
 }
 /* The bishops' reach from b through the squares of m. */
 INLINE U64 fill_bishops(U64 b, U64 m) {
-    U64 last = 0, w = b;
+    U64 not_a = m & ~FILE_A, not_h = m & ~FILE_H, last = 0, w = b;
     while (w != last) {
+        U64 v = (w << 8) | (w >> 8);
         last = w;
-        w |= diagonal(w) & m;
+        w |= ((v << 1) & not_a) | ((v >> 1) & not_h);
     }
     return w;
 }
+#define FILL_KINGS(w, b, w_open, b_open) \
+    w = fill_king(w, w_open); \
+    b = fill_king(b, b_open);
+#define FILL_BISHOPS(w, b, open) \
+    w = fill_bishops(w, open); \
+    b = fill_bishops(b, open);
+#else
+#define FILL_KINGS(w, b, w_open, b_open) \
+    /* both kings' reaches in one loop, two steps a round: a processor works on the two at once */ \
+    U64 w_east = w_open & ~FILE_A, w_west = w_open & ~FILE_H, b_east = b_open & ~FILE_A, b_west = b_open & ~FILE_H; \
+    U64 w_seen = 0, b_seen = 0; \
+    while (((w ^ w_seen) | (b ^ b_seen)) != 0) { \
+        U64 v = w | (w << 8) | (w >> 8), u = b | (b << 8) | (b >> 8); \
+        w_seen = w | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west); \
+        b_seen = b | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west); \
+        v = w_seen | (w_seen << 8) | (w_seen >> 8); \
+        u = b_seen | (b_seen << 8) | (b_seen >> 8); \
+        w = w_seen | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west); \
+        b = b_seen | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west); \
+    }
+#define FILL_BISHOPS(w, b, open) \
+    /* and both sides' bishops */ \
+    U64 open_east = open & ~FILE_A, open_west = open & ~FILE_H, wb_seen = 0, bb_seen = 0; \
+    while (((w ^ wb_seen) | (b ^ bb_seen)) != 0) { \
+        U64 v = (w << 8) | (w >> 8), u = (b << 8) | (b >> 8); \
+        wb_seen = w | ((v << 1) & open_east) | ((v >> 1) & open_west); \
+        bb_seen = b | ((u << 1) & open_east) | ((u >> 1) & open_west); \
+        v = (wb_seen << 8) | (wb_seen >> 8); \
+        u = (bb_seen << 8) | (bb_seen >> 8); \
+        w = wb_seen | ((v << 1) & open_east) | ((v >> 1) & open_west); \
+        b = bb_seen | ((u << 1) & open_east) | ((u >> 1) & open_west); \
+    }
+#endif
 /* The squares a man of either side can take on: its king's reach, and on along the pawns' files. */
 INLINE U64 takes_south(U64 t, U64 wall) { return t | south(fill_south(t & ~wall, ~wall)); }
 INLINE U64 takes_north(U64 t, U64 wall) { return t | north(fill_north(t & ~wall, ~wall)); }
@@ -92,21 +127,25 @@ INLINE void take_census(const U64 *b, Census *c) {
     c->b_twin = twin_squares(c->bb);
 }
 
-/* The mating net: can the king asked about be caught by the pawns and bishops of the mater? */
-static bool net_leaks(const Census *c, const Reach *s, int flagged) {
-    bool white = flagged == WHITE;
-    U64 hits = white ? diagonal(s->b_bish) | sideways(south(s->b_cone)) : diagonal(s->w_bish) | sideways(north(s->w_cone));
-    U64 king = white ? s->w_king : s->b_king;
-    U64 free = ~((white ? s->w_cone : s->b_cone) | s->boxed | zone(white ? s->b_king : s->w_king) | hits);
-    U64 spare = free & ~(white ? s->w_bish : s->b_bish);
-    U64 two = (north(free) | south(free)) & sideways(free) & ~(white ? c->w_twin : c->b_twin);
+/* The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+   ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+   where the mater's king can; twins: where the second flight rule does not count. */
+INLINE bool net_catches(U64 hits, U64 king, U64 bishops, U64 cone, U64 mater, U64 boxed, U64 twins) {
+    U64 free = ~(cone | boxed | zone(mater) | hits), spare = free & ~bishops;
+    U64 two = (north(free) | south(free)) & sideways(free) & ~twins;
     return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0;
 }
 /* Of the sides in ask, those whose king the net can catch. */
-INLINE int net_leaks_to(const Census *c, const Reach *s, int ask) {
+static int net_leaks_to(const Census *c, const Reach *s, int ask) {
     int leaks = 0;
-    if ((ask & ASK_WHITE) != 0 && net_leaks(c, s, WHITE)) leaks |= ASK_WHITE;
-    if ((ask & ASK_BLACK) != 0 && net_leaks(c, s, BLACK)) leaks |= ASK_BLACK;
+    if ((ask & ASK_WHITE) != 0) {
+        U64 hits = diagonal(s->b_bish) | sideways(south(s->b_cone));
+        if (net_catches(hits, s->w_king, s->w_bish, s->w_cone, s->b_king, s->boxed, c->w_twin)) leaks |= ASK_WHITE;
+    }
+    if ((ask & ASK_BLACK) != 0) {
+        U64 hits = diagonal(s->w_bish) | sideways(north(s->w_cone));
+        if (net_catches(hits, s->b_king, s->b_bish, s->b_cone, s->w_king, s->boxed, c->b_twin)) leaks |= ASK_BLACK;
+    }
     return leaks;
 }
 
@@ -178,7 +217,8 @@ static bool lock_level(const Census *c, U64 frozen, Reach *out) {
         U64 wf = w_fixed & w_wall & south(b_wall | w_fixed), bf = b_fixed & b_wall & north(w_wall | b_fixed);
         if (w_wall == w_wall_before && b_wall == b_wall_before && wf == w_fixed && bf == b_fixed) break;
         U64 b_hits = sideways(south(bf)), w_hits = sideways(north(wf));
-        U64 w = fill_king(w_king, ~(wf | b_hits | near_black)), b = fill_king(b_king, ~(bf | w_hits | near_white));
+        U64 w = w_king, b = b_king, w_open = ~(wf | b_hits | near_black), b_open = ~(bf | w_hits | near_white);
+        FILL_KINGS(w, b, w_open, b_open)
         if ((white_frozen && w != wk) || (black_frozen && b != bk)) return false;   /* the frozen king can move */
         U64 bt = takes_south(b_take | b, b_wall), wt = takes_north(w_take | w, w_wall), block = wf | bf;
         U64 w_taken = wp & bt & wf, b_taken = bp & wt & bf, wg = 0, bg = 0;
@@ -195,14 +235,17 @@ static bool lock_level(const Census *c, U64 frozen, Reach *out) {
         b_guard = bg;
     }
     if ((w_guard | b_guard) != 0) {   /* a king that takes a guarded pawn ends the game: its reach stops there */
-        w_king = fill_king(w_seed, ~(w_fixed | sideways(south(b_fixed)) | near_black | (bp & b_guard)));
-        b_king = fill_king(b_seed, ~(b_fixed | sideways(north(w_fixed)) | near_white | (wp & w_guard)));
+        U64 w_open = ~(w_fixed | sideways(south(b_fixed)) | near_black | (bp & b_guard));
+        U64 b_open = ~(b_fixed | sideways(north(w_fixed)) | near_white | (wp & w_guard));
+        w_king = w_seed;
+        b_king = b_seed;
+        FILL_KINGS(w_king, b_king, w_open, b_open)
     }
     U64 w_cone = fill_north(wp, ~b_wall), b_cone = fill_south(bp, ~w_wall), w_bish = c->wb, b_bish = c->bb;
     if (pawns_break(w_cone, b_cone)) return false;
     if ((w_bish | b_bish) != 0) {
-        w_bish = fill_bishops(w_bish, ~(w_fixed | b_fixed));
-        b_bish = fill_bishops(b_bish, ~(w_fixed | b_fixed));
+        U64 open = ~(w_fixed | b_fixed);
+        FILL_BISHOPS(w_bish, b_bish, open)
         if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) return false;   /* a bishop meets a pawn's path */
     }
     out->w_cone = w_cone;
@@ -240,7 +283,8 @@ static bool family_level(const Census *c, Family *g, U64 frozen) {
         b_wall = (bp & ~w_take) | wall;
         U64 wf = w_fixed & w_wall & south(b_wall | w_fixed), bf = b_fixed & b_wall & north(w_wall | b_fixed);
         if (w_wall == w_wall_before && b_wall == b_wall_before && wf == w_fixed && bf == b_fixed) break;
-        U64 w = fill_king(w_king, ~(wf | sideways(south(bf)) | near_black)), b = fill_king(b_king, ~(bf | sideways(north(wf)) | near_white));
+        U64 w = w_king, b = b_king, w_open = ~(wf | sideways(south(bf)) | near_black), b_open = ~(bf | sideways(north(wf)) | near_white);
+        FILL_KINGS(w, b, w_open, b_open)
         if ((white_frozen && w != wk) || (black_frozen && b != bk)) return false;
         U64 bt = takes_south(b_take | b, b_wall), wt = takes_north(w_take | w, w_wall);
         changed = wf != w_fixed || bf != b_fixed || w != w_king || b != b_king || bt != b_take || wt != w_take;
@@ -254,8 +298,8 @@ static bool family_level(const Census *c, Family *g, U64 frozen) {
     U64 w_cone = fill_north(wp, ~b_wall), b_cone = fill_south(bp, ~w_wall), w_bish = g->w_bish, b_bish = g->b_bish;
     if (pawns_break(w_cone, b_cone)) return false;
     if ((w_bish | b_bish) != 0) {
-        w_bish = fill_bishops(w_bish, ~(w_fixed | b_fixed));
-        b_bish = fill_bishops(b_bish, ~(w_fixed | b_fixed));
+        U64 open = ~(w_fixed | b_fixed);
+        FILL_BISHOPS(w_bish, b_bish, open)
         if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) return false;
     }
     g->w_king = w_king;
@@ -425,9 +469,11 @@ static bool boxed_level(const Census *c, const Boxes *x, U64 frozen, Reach *out)
         U64 wf = w_fixed & w_wall & south(b_wall | w_fixed), bf = b_fixed & b_wall & north(w_wall | b_fixed);
         U64 wc = fill_north(w_cone, ~b_wall), bc = fill_south(b_cone, ~w_wall);
         U64 w_still = still_bishops(c->wb, wf | w_boxed, b_king | b_bish), b_still = still_bishops(c->bb, bf | b_boxed, w_king | w_bish);
-        U64 w = fill_king(w_king, ~(wf | sideways(south(bf)) | near_black | w_boxed | w_still));
-        U64 b = fill_king(b_king, ~(bf | sideways(north(wf)) | near_white | b_boxed | b_still));
-        U64 wb = fill_bishops(w_bish, ~(wf | bf)), bb = fill_bishops(b_bish, ~(wf | bf));
+        U64 w = w_king, b = b_king, wb = w_bish, bb = b_bish, open = ~(wf | bf);
+        U64 w_open = ~(wf | sideways(south(bf)) | near_black | w_boxed | w_still);
+        U64 b_open = ~(bf | sideways(north(wf)) | near_white | b_boxed | b_still);
+        FILL_KINGS(w, b, w_open, b_open)
+        FILL_BISHOPS(wb, bb, open)
         U64 bt = takes_south(b_take | b, b_wall), wt = takes_north(w_take | w, w_wall);
         changed = wc != w_cone || bc != b_cone || wf != w_fixed || bf != b_fixed || w != w_king || b != b_king ||
                   wb != w_bish || bb != b_bish || bt != b_take || wt != w_take;
@@ -542,15 +588,8 @@ static bool forced_step(const U64 *b, int side, U64 *after) {
     return true;
 }
 
-/* The lock detector on bitboards with no en passant square: of the sides in ask, those it proves. */
-static int lock_board(const U64 *b, int side, int castling, int ask) {
-    U64 bishops = b[WHITE | BISHOP] | b[BLACK | BISHOP];
-    U64 simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops;
-    if ((b[WHITE] | b[BLACK]) != simple) return rook_or_queen_free(b) ? 0 : boxed_test(b, side, castling, ask);
-    if (bishops == 0) {
-        U64 after[16];
-        if (forced_step(b, side, after)) return lock_board(after, side ^ WHITE, 0, ask);
-    }
+/* The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. */
+static int simple_test(const U64 *b, int side, int ask) {
     Census c;
     take_census(b, side, &c);
     U64 held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp)), gaps = north(c.wp) & south(c.bp) & ~(c.wp | c.bp);
@@ -566,13 +605,22 @@ static int lock_board(const U64 *b, int side, int castling, int ask) {
             if (lock_level(&c, frozen, &s)) open = net_leaks_to(&c, &s, open);
         }
     }
-    if ((open & ask_bit(side)) != 0 && bishops == 0 && mater_stuck(b, side)) open &= ~ask_bit(side);
+    if ((open & ask_bit(side)) != 0 && (c.wb | c.bb) == 0 && mater_stuck(b, side)) open &= ~ask_bit(side);
     return ask & ~open;
 }
-static int lock_test(const Position *p, int ask) {
-    if (p->en_passant != NO_SQUARE) return 0;
-    return lock_board(p->bb, p->side, p->castling, ask);
+
+/* The lock detector on bitboards with no en passant square: of the sides in ask, those it proves. */
+static int lock_board(const U64 *b, int side, int castling, int ask) {
+    U64 bishops = b[WHITE | BISHOP] | b[BLACK | BISHOP];
+    U64 simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops;
+    if ((b[WHITE] | b[BLACK]) != simple) return rook_or_queen_free(b) ? 0 : boxed_test(b, side, castling, ask);
+    if (bishops == 0) {
+        U64 after[16];
+        if (forced_step(b, side, after)) return simple_test(after, side ^ WHITE, ask);
+    }
+    return simple_test(b, side, ask);
 }
+static int lock_test(const Position *p, int ask) { return p->en_passant != NO_SQUARE ? 0 : lock_board(p->bb, p->side, p->castling, ask); }
 #else
 /* One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
    -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
@@ -588,7 +636,8 @@ static bool lock_level(const Census *c, Reach *out) {
         b_wall = bp & ~w_take;
         U64 wf = w_fixed & w_wall & south(b_wall | w_fixed), bf = b_fixed & b_wall & north(w_wall | b_fixed);
         if (w_wall == w_wall_before && b_wall == b_wall_before && wf == w_fixed && bf == b_fixed) break;
-        U64 w = fill_king(w_king, ~(wf | sideways(south(bf)))), b = fill_king(b_king, ~(bf | sideways(north(wf))));
+        U64 w = w_king, b = b_king, w_open = ~(wf | sideways(south(bf))), b_open = ~(bf | sideways(north(wf)));
+        FILL_KINGS(w, b, w_open, b_open)
         U64 bt = takes_south(b_take | b, b_wall), wt = takes_north(w_take | w, w_wall);
         changed = wf != w_fixed || bf != b_fixed || w != w_king || b != b_king || bt != b_take || wt != w_take;
         w_fixed = wf;
@@ -601,8 +650,8 @@ static bool lock_level(const Census *c, Reach *out) {
     U64 w_cone = fill_north(wp, ~b_wall), b_cone = fill_south(bp, ~w_wall), w_bish = c->wb, b_bish = c->bb;
     if (pawns_break(w_cone, b_cone)) return false;
     if ((w_bish | b_bish) != 0) {
-        w_bish = fill_bishops(w_bish, ~(w_fixed | b_fixed));
-        b_bish = fill_bishops(b_bish, ~(w_fixed | b_fixed));
+        U64 open = ~(w_fixed | b_fixed);
+        FILL_BISHOPS(w_bish, b_bish, open)
         if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) return false;   /* a bishop meets a pawn's path */
     }
     out->w_cone = w_cone;
@@ -615,20 +664,23 @@ static bool lock_level(const Census *c, Reach *out) {
     return true;
 }
 
-/* Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-   square, no two bishops of one side on one colour. */
-static int lock_test(const Position *p, int ask) {
-    if (p->en_passant != NO_SQUARE) return 0;
-    U64 pieces = men(p, WHITE | KNIGHT) | men(p, WHITE | ROOK) | men(p, WHITE | QUEEN) |
-                 men(p, BLACK | KNIGHT) | men(p, BLACK | ROOK) | men(p, BLACK | QUEEN);
+/* Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+   bishops of one side on one colour. */
+static int lock_census(const Census *c, int ask) {
+    if ((c->w_twin | c->b_twin) != 0) return 0;
+    Reach s;
+    if (!lock_level(c, &s)) return 0;
+    return ask & ~net_leaks_to(c, &s, ask);
+}
+/* The lock detector on bitboards with no en passant square: of the sides in ask, those it proves. */
+static int lock_board(const U64 *b, int ask) {
+    U64 pieces = b[WHITE | KNIGHT] | b[WHITE | ROOK] | b[WHITE | QUEEN] | b[BLACK | KNIGHT] | b[BLACK | ROOK] | b[BLACK | QUEEN];
     if (pieces != 0) return 0;
     Census c;
-    take_census(p->bb, &c);
-    if ((c.w_twin | c.b_twin) != 0) return 0;
-    Reach s;
-    if (!lock_level(&c, &s)) return 0;
-    return ask & ~net_leaks_to(&c, &s, ask);
+    take_census(b, &c);
+    return lock_census(&c, ask);
 }
+static int lock_test(const Position *p, int ask) { return p->en_passant != NO_SQUARE ? 0 : lock_board(p->bb, ask); }
 #endif
 
 /* Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock

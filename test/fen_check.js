@@ -72,7 +72,7 @@ const CASES = [
   ['k7/8/8/8/8/8/8/K7 w - - 0 0', [['fullmove'], 'k7/8/8/8/8/8/8/K7 w - - 0 1']],
   ['k7/8/8/8/8/8/8/K7 w', [[], 'k7/8/8/8/8/8/8/K7 w - - 0 1']],
   // a clock longer than any game, longer than any number a double holds
-  ['k7/8/8/8/8/8/8/K7 w - - ' + '9'.repeat(400) + ' 1', [['fullmove'], 'k7/8/8/8/8/8/8/K7 w - - 4294967295 2147483649']],
+  ['k7/8/8/8/8/8/8/K7 w - - ' + '9'.repeat(400) + ' 1', [['fullmove'], 'k7/8/8/8/8/8/8/K7 w - - 1000000000 500000001']],
 ];
 
 for (const [fen, want, strict = true] of CASES) {

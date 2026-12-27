@@ -222,29 +222,29 @@ TypeScript) son iki sütunun çoğunu o tutuyor.
 
 | dil | bir Lichess pozisyonu, µs | hamle kuralına yakın, µs | en zor pozisyon, ms |
 |---|---|---|---|
-| Zig | 1,29 | 30 | 36 |
-| C | 1,50 | 54 | 39 |
-| Rust | 1,87 | 60 | 44 |
-| C++ | 2,1 | 30 | 38 |
-| Nim | 2,5 | 58 | 38 |
-| Go | 3,0 | 44 | 48 |
-| Crystal | 3,3 | 38 | 33 |
-| OCaml | 3,3 | 52 | 52 |
-| Pascal | 3,3 | 54 | 51 |
+| Zig | 1,31 | 32 | 39 |
+| C | 1,63 | 43 | 44 |
+| Rust | 1,88 | 38 | 45 |
+| C++ | 2,2 | 38 | 45 |
+| Nim | 2,7 | 38 | 45 |
+| Crystal | 3,3 | 37 | 43 |
+| Go | 3,3 | 50 | 54 |
+| OCaml | 3,5 | 68 | 63 |
+| Pascal | 3,5 | 54 | 50 |
 | Dart | 4,6 | 62 | 63 |
-| Java | 8,0 | 580 | 348 |
-| Swift | 8,6 | 92 | 108 |
-| Kotlin | 9,0 | 651 | 319 |
-| C# | 9,4 | 269 | 239 |
-| JavaScript | 9,8 | 460 | 215 |
-| Scala | 11,2 | 699 | 329 |
-| TypeScript | 11,2 | 516 | 248 |
-| Haskell | 19,2 | 139 | 78 |
-| Elixir | 62 | 596 | 1.050 |
-| PHP | 72 | 1.360 | 1.110 |
-| Lua | 83 | 876 | 816 |
-| Python | 161 | 3.070 | 2.760 |
-| Ruby | 187 | 2.920 | 2.960 |
+| JavaScript | 7,3 | 476 | 232 |
+| TypeScript | 8,6 | 523 | 269 |
+| Java | 8,9 | 554 | 276 |
+| Swift | 9,1 | 100 | 115 |
+| Kotlin | 9,4 | 642 | 344 |
+| C# | 9,9 | 318 | 220 |
+| Scala | 11,6 | 741 | 321 |
+| Haskell | 20 | 82 | 61 |
+| Elixir | 62 | 655 | 1.148 |
+| PHP | 74 | 1.528 | 1.218 |
+| Lua | 85 | 938 | 862 |
+| Python | 164 | 3.170 | 2.913 |
+| Ruby | 195 | 3.029 | 3.221 |
 
 Sitedeki hakemin üçüncü kademesi (150 ply ve 5.000.000 hamle, oyundan sonraki analiz için) burada yok;
 motorda da yok.

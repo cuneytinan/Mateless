@@ -1,519 +1,422 @@
-// Mateless's lock detector, full version, in its simplest form.
-//
-// Can a side never be mated? The lock detector answers yes when pawns, kings and bishops (and
-// knights, rooks or queens boxed in by their own men) form a structure that no series of legal
-// moves can open (FIDE 5.2.2 dead position, 6.9 flag fall). It reads bitboards and the side to
-// move and searches nothing: only its last rule looks at moves, those of kings, pawns and bishops,
-// two plies at most.
-//
-// The fast version (lock/go/lock.go in Mateless's repository) grows each king's reach, the pawns
-// that can never move, and the squares where each side may take a pawn, until nothing changes; the
-// structure leaks if a pawn can promote or capture, a bishop can reach a pawn's path, or the king
-// asked about can reach a square the other side attacks without a sure flight. This version keeps
-// all of it, tries each king frozen on its square too (a wall for both sides), and adds, each only
-// where its situation is on the board:
-//   - open pawn pairs: a white and a black pawn on one file with one empty square between them;
-//     the reachable positions split into families by what the pair's pawns have done (neither
-//     moved, the white one stepped into the gap, the black one did), up to 3 pairs;
-//   - boxed knights, rooks and queens: a piece whose every step square holds one of its own men
-//     that never moves, and that no enemy king or bishop reaches, never moves nor falls; such a man
-//     is a fixed pawn, another boxed piece, a still bishop (every diagonal neighbour held so, and out
-//     of the enemy king's and bishops' reach) or the piece's own frozen king (its side with no
-//     castling right left and not standing where a castle leaves it beside its rook);
-//   - twin bishops: two bishops of one side on one colour no longer fail it; the mating net leaves
-//     out its second flight rule where they may hold both flights;
-//   - the stalemate guard: a pawn the enemy king may take stays a wall if taking it always
-//     stalemates its owner;
-//   - the check seed: a king in a pawn's check starts its reach from the squares it can step to;
-//   - the stuck mater: whatever the flagged side plays, the mater is left without a move;
-//   - the forced step: a king in a pawn's check with one legal move, a step: the lock of the
-//     position after it;
-//   - the stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-//     bishops) plays, is left without a legal move and out of check, now or after the one legal
-//     move it has.
-//
-// A possible en passant capture fails it at once. Sound, not complete: a structure it passes can
-// never be opened; one it fails may still be dead.
-//
-// Squares: a1 = 0, b1 = 1, ..., h8 = 63. A set of squares (a bitboard) is a uint64.
+// Package lock is Mateless's lock detector, full version: which side can never be mated, whatever legal moves are played, because the
+// pawns, kings and bishops are locked. On the standard library only; see ../README.md. A set of squares is a 64-bit
+// integer, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
 package lock
 
-import (
-	"math/bits"
-	"strings"
-)
+import "math/bits"
 
-// Pieces is what the lock detector reads from a position.
+// ==== 1. What the lock detector reads ====
+
+// What the lock detector reads from a position: sets of squares, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
 type Pieces struct {
-	WhitePawns, BlackPawns     uint64
-	WhiteKing, BlackKing       uint64
-	WhiteBishops, BlackBishops uint64
-	WhiteKnights, BlackKnights uint64
-	WhiteRooks, BlackRooks     uint64
-	WhiteQueens, BlackQueens   uint64
-	WhiteToMove                bool
-	EnPassant                  bool // the side to move can capture en passant
-	WhiteCastles               bool // White has a castling right (its king and that rook in place)
-	BlackCastles               bool
+	WhitePawns   uint64
+	BlackPawns   uint64
+	WhiteKing    uint64
+	BlackKing    uint64
+	WhiteBishops uint64
+	BlackBishops uint64
+	WhiteKnights uint64
+	BlackKnights uint64
+	WhiteRooks   uint64
+	BlackRooks   uint64
+	WhiteQueens  uint64
+	BlackQueens  uint64
+	WhiteToMove  bool
+	EnPassant    bool // the side to move can capture en passant
+	WhiteCastles bool // White has a castling right (its king and that rook in place)
+	BlackCastles bool
 }
 
+// ==== 2. Pieces, colours, squares ====
+
+// A square is 0..63: a1 = 0, b1 = 1, ..., h8 = 63. A man is its colour | its kind; 0 is an empty square.
 const (
-	fileA    uint64 = 0x0101010101010101
-	fileH    uint64 = 0x8080808080808080
-	rank1    uint64 = 0x00000000000000FF
-	rank3    uint64 = 0x0000000000FF0000
-	rank6    uint64 = 0x0000FF0000000000
-	rank8    uint64 = 0xFF00000000000000
-	dark     uint64 = 0xAA55AA55AA55AA55 // the dark squares; a1 is dark
-	maxPairs        = 3                  // the most open pairs the families are split on (3^3 = 27)
+	BLACK = 0
+	WHITE = 8
+)
+const (
+	PAWN   = 1
+	KING   = 2
+	QUEEN  = 3
+	KNIGHT = 4
+	ROOK   = 5
+	BISHOP = 6
+)
+const NO_SQUARE = -1
+
+// ==== 3. Bitboards ====
+
+const ALL uint64 = 0xFFFFFFFFFFFFFFFF
+const FILE_A uint64 = 0x0101010101010101
+const FILE_H uint64 = 0x8080808080808080
+const FILE_AB uint64 = 0x0303030303030303
+const FILE_GH uint64 = 0xC0C0C0C0C0C0C0C0
+const RANK_1 uint64 = 0xFF
+const RANK_3 uint64 = 0x0000000000FF0000
+const RANK_6 uint64 = 0x0000FF0000000000
+const RANK_8 uint64 = 0xFF00000000000000
+const DARK_SQUARES uint64 = 0xAA55AA55AA55AA55 // a1 is dark
+func bit(sq int) uint64 {
+	return uint64(1) << (uint(sq) & 63)
+}
+
+func several(w uint64) bool {
+	return (w & (w - 1)) != 0
+}
+
+// The two squares beside every square of the set.
+func sideways(w uint64) uint64 {
+	return ((w << 1) & ^FILE_A) | ((w >> 1) & ^FILE_H)
+}
+
+func sideways2(w uint64) uint64 {
+	return ((w << 2) & ^FILE_AB) | ((w >> 2) & ^FILE_GH)
+}
+
+func north(w uint64) uint64 {
+	return w << 8
+}
+
+func south(w uint64) uint64 {
+	return w >> 8
+}
+
+// Every square of the set and its eight neighbours.
+func zone(w uint64) uint64 {
+	v := w | (w << 8) | (w >> 8)
+	return v | sideways(v)
+}
+
+// The four diagonal neighbours of every square of the set.
+func diagonal(w uint64) uint64 {
+	return sideways((w << 8) | (w >> 8))
+}
+
+// What pawns attack: White's north, Black's south.
+func pawnHits(p uint64, white bool) uint64 {
+	if white {
+		return sideways(p << 8)
+	}
+	return sideways(p >> 8)
+}
+
+// One step the way a side's pawns go.
+func ahead(p uint64, white bool) uint64 {
+	if white {
+		return p << 8
+	}
+	return p >> 8
+}
+
+// The squares a knight and a king step to.
+var knightFrom = [64]uint64{
+	0x0000000000020400, 0x0000000000050800, 0x00000000000A1100, 0x0000000000142200, 0x0000000000284400,
+	0x0000000000508800, 0x0000000000A01000, 0x0000000000402000, 0x0000000002040004, 0x0000000005080008,
+	0x000000000A110011, 0x0000000014220022, 0x0000000028440044, 0x0000000050880088, 0x00000000A0100010,
+	0x0000000040200020, 0x0000000204000402, 0x0000000508000805, 0x0000000A1100110A, 0x0000001422002214,
+	0x0000002844004428, 0x0000005088008850, 0x000000A0100010A0, 0x0000004020002040, 0x0000020400040200,
+	0x0000050800080500, 0x00000A1100110A00, 0x0000142200221400, 0x0000284400442800, 0x0000508800885000,
+	0x0000A0100010A000, 0x0000402000204000, 0x0002040004020000, 0x0005080008050000, 0x000A1100110A0000,
+	0x0014220022140000, 0x0028440044280000, 0x0050880088500000, 0x00A0100010A00000, 0x0040200020400000,
+	0x0204000402000000, 0x0508000805000000, 0x0A1100110A000000, 0x1422002214000000, 0x2844004428000000,
+	0x5088008850000000, 0xA0100010A0000000, 0x4020002040000000, 0x0400040200000000, 0x0800080500000000,
+	0x1100110A00000000, 0x2200221400000000, 0x4400442800000000, 0x8800885000000000, 0x100010A000000000,
+	0x2000204000000000, 0x0004020000000000, 0x0008050000000000, 0x00110A0000000000, 0x0022140000000000,
+	0x0044280000000000, 0x0088500000000000, 0x0010A00000000000, 0x0020400000000000,
+}
+var kingFrom = [64]uint64{
+	0x0000000000000302, 0x0000000000000705, 0x0000000000000E0A, 0x0000000000001C14, 0x0000000000003828,
+	0x0000000000007050, 0x000000000000E0A0, 0x000000000000C040, 0x0000000000030203, 0x0000000000070507,
+	0x00000000000E0A0E, 0x00000000001C141C, 0x0000000000382838, 0x0000000000705070, 0x0000000000E0A0E0,
+	0x0000000000C040C0, 0x0000000003020300, 0x0000000007050700, 0x000000000E0A0E00, 0x000000001C141C00,
+	0x0000000038283800, 0x0000000070507000, 0x00000000E0A0E000, 0x00000000C040C000, 0x0000000302030000,
+	0x0000000705070000, 0x0000000E0A0E0000, 0x0000001C141C0000, 0x0000003828380000, 0x0000007050700000,
+	0x000000E0A0E00000, 0x000000C040C00000, 0x0000030203000000, 0x0000070507000000, 0x00000E0A0E000000,
+	0x00001C141C000000, 0x0000382838000000, 0x0000705070000000, 0x0000E0A0E0000000, 0x0000C040C0000000,
+	0x0003020300000000, 0x0007050700000000, 0x000E0A0E00000000, 0x001C141C00000000, 0x0038283800000000,
+	0x0070507000000000, 0x00E0A0E000000000, 0x00C040C000000000, 0x0302030000000000, 0x0705070000000000,
+	0x0E0A0E0000000000, 0x1C141C0000000000, 0x3828380000000000, 0x7050700000000000, 0xE0A0E00000000000,
+	0xC040C00000000000, 0x0203000000000000, 0x0507000000000000, 0x0A0E000000000000, 0x141C000000000000,
+	0x2838000000000000, 0x5070000000000000, 0xA0E0000000000000, 0x40C0000000000000,
+}
+
+// Every square bishops (rooks) on the squares of `from` attack, with the board occupied as occ.
+func bishopsSee(from uint64, occ uint64) uint64 {
+	open := ^occ
+	var seen uint64
+	ne := from
+	nw := from
+	se := from
+	sw := from
+	for (ne | nw | se | sw) != 0 {
+		ne = (ne << 9) & ^FILE_A
+		nw = (nw << 7) & ^FILE_H
+		se = (se >> 7) & ^FILE_A
+		sw = (sw >> 9) & ^FILE_H
+		seen |= ne | nw | se | sw
+		ne &= open
+		nw &= open
+		se &= open
+		sw &= open
+	}
+	return seen
+}
+
+func rooksSee(from uint64, occ uint64) uint64 {
+	open := ^occ
+	var seen uint64
+	n := from
+	s := from
+	e := from
+	w := from
+	for (n | s | e | w) != 0 {
+		n = n << 8
+		s = s >> 8
+		e = (e << 1) & ^FILE_A
+		w = (w >> 1) & ^FILE_H
+		seen |= n | s | e | w
+		n &= open
+		s &= open
+		e &= open
+		w &= open
+	}
+	return seen
+}
+
+func bishopFrom(sq int, occ uint64) uint64 {
+	return bishopsSee(bit(sq), occ)
+}
+
+func rookFrom(sq int, occ uint64) uint64 {
+	return rooksSee(bit(sq), occ)
+}
+
+// Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+func slidersOn(sq int, occ uint64, bishops uint64, rooks uint64) uint64 {
+	var seen uint64
+	if bishops != 0 {
+		seen = bishopFrom(sq, occ) & bishops
+	}
+	if rooks != 0 {
+		seen |= rookFrom(sq, occ) & rooks
+	}
+	return seen
+}
+
+func snipersOn(sq int, bishops uint64, rooks uint64) uint64 {
+	return slidersOn(sq, 0, bishops, rooks)
+}
+
+// The squares strictly between a and b on one line, and the whole line through them.
+func squaresBetween(a int, b int) uint64 {
+	slant := bishopFrom(a, bit(b))
+	if (slant & bit(b)) != 0 {
+		return slant & bishopFrom(b, bit(a))
+	}
+	return rookFrom(a, bit(b)) & rookFrom(b, bit(a))
+}
+
+func lineThrough(a int, b int) uint64 {
+	slant := bishopFrom(a, 0)
+	var t1 uint64
+	if (slant & bit(b)) != 0 {
+		t1 = slant & bishopFrom(b, 0)
+	} else {
+		t1 = rookFrom(a, 0) & rookFrom(b, 0)
+	}
+	return t1 | bit(a) | bit(b)
+}
+
+// ==== 4. Attacks ====
+
+// Every square colour `by` attacks, or defends, with the board occupied as occ.
+func attacksOf(bb []uint64, by int, occ uint64) uint64 {
+	a := pawnHits(bb[by|PAWN], by == WHITE) | kingFrom[bits.TrailingZeros64(bb[by|KING])]
+	n := bb[by|KNIGHT]
+	if n != 0 {
+		one := sideways(n)
+		two := sideways2(n)
+		a |= (one << 16) | (one >> 16) | (two << 8) | (two >> 8)
+	}
+	r := bb[by|ROOK] | bb[by|QUEEN]
+	b := bb[by|BISHOP] | bb[by|QUEEN]
+	if r != 0 {
+		a |= rooksSee(r, occ)
+	}
+	if b != 0 {
+		a |= bishopsSee(b, occ)
+	}
+	return a
+}
+
+// ==== 5. The static tests: the sides that can never be mated ====
+
+// The side asked about is the one that is to be proven unable to be mated (the flagged side); the
+// other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
+// these bits.
+const (
+	ASK_WHITE = 1
+	ASK_BLACK = 2
+	ASK_BOTH  = 3
 )
 
-func north(s uint64) uint64    { return s << 8 }
-func south(s uint64) uint64    { return s >> 8 }
-func sideways(s uint64) uint64 { return ((s << 1) &^ fileA) | ((s >> 1) &^ fileH) }
-func zone(s uint64) uint64     { v := s | north(s) | south(s); return v | sideways(v) } // s and every square next to it
-func steps(s uint64) uint64    { return zone(s) &^ s }                                  // the squares next to s
-func diagonal(s uint64) uint64 { return sideways(north(s) | south(s)) }                 // the squares diagonally next to s
-func count(s uint64) int       { return bits.OnesCount64(s) }
-
-// The squares a knight on s goes to.
-func knight(s uint64) uint64 {
-	one := sideways(s)
-	two := ((s << 2) &^ (fileA | fileA<<1)) | ((s >> 2) &^ (fileH | fileH>>1))
-	return north(north(one)) | south(south(one)) | north(two) | south(two)
+func askBit(colour int) int {
+	if colour == WHITE {
+		return ASK_WHITE
+	}
+	return ASK_BLACK
 }
 
-// Every square reachable from g by steps north through squares of p.
-func fillNorth(g, p uint64) uint64 {
-	g |= p & (g << 8)
-	p &= p << 8
-	g |= p & (g << 16)
-	p &= p << 16
-	return g | (p & (g << 32))
+// The lock detector: pawns, kings and bishops that no series of legal moves can open. It reads the
+// bitboards, the side to move and the en passant square; it plays no move.
+
+// What it reads of a position: the pawns, kings and bishops, whose move it is, and for each side the
+// squares where its king's second flight rule does not count (its twin bishops may stand there).
+type Census struct {
+	Wp    uint64
+	Bp    uint64
+	Wk    uint64
+	Bk    uint64
+	Wb    uint64
+	Bb    uint64
+	WTwin uint64
+	BTwin uint64
+	Side  int
 }
 
-// Every square reachable from g by steps south through squares of p.
-func fillSouth(g, p uint64) uint64 {
-	g |= p & (g >> 8)
-	p &= p >> 8
-	g |= p & (g >> 16)
-	p &= p >> 16
-	return g | (p & (g >> 32))
+// What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
+// and the squares that boxed men hold.
+type Reach struct {
+	WCone uint64
+	BCone uint64
+	WKing uint64
+	BKing uint64
+	WBish uint64
+	BBish uint64
+	Boxed uint64
 }
 
-// Every square a king may reach from k through squares of m.
-func flood(k, m uint64) uint64 {
-	for {
-		a := k | (zone(k) & m)
-		if a == k {
-			return k
-		}
-		k = a
-	}
+// Every square reachable from g by steps north (south) through squares of p, in three shifts.
+func fillNorth(g uint64, p uint64) uint64 {
+	a := g | (p & (g << 8))
+	q := p & (p << 8)
+	b := a | (q & (a << 16))
+	r := q & (q << 16)
+	return b | (r & (b << 32))
 }
 
-// sets is what one level leaves for the mating net (and for the families after it).
-type sets struct {
-	wCone, bCone, wFixed, bFixed, wKing, bKing, wBish, bBish, wTake, bTake uint64
+func fillSouth(g uint64, p uint64) uint64 {
+	a := g | (p & (g >> 8))
+	q := p & (p >> 8)
+	b := a | (q & (a >> 16))
+	r := q & (q >> 16)
+	return b | (r & (b >> 32))
 }
 
-// levelIn holds the inputs of a level beyond the position: see level.
-type levelIn struct {
-	pawns          *[2]uint64
-	v              uint64
-	start          *[6]uint64
-	wx, bx, ws, bs uint64
-	guard          bool
+// The squares a man of either side can take on: its king's reach, and on along the pawns' files.
+func takesSouth(t uint64, wall uint64) uint64 {
+	return t | south(fillSouth(t & ^wall, ^wall))
 }
 
-// FromFen returns the pieces of a FEN. The en passant square counts only if a pawn can capture
-// onto it.
-func FromFen(fen string) Pieces {
-	var p Pieces
-	rank, file := 7, 0
-	c := 0
-	for ; c < len(fen) && fen[c] != ' '; c++ {
-		if fen[c] == '/' {
-			rank--
-			file = 0
-			continue
-		}
-		if fen[c] >= '1' && fen[c] <= '8' {
-			file += int(fen[c] - '0')
-			continue
-		}
-		sq := uint64(1) << (8*rank + file)
-		file++
-		switch fen[c] {
-		case 'P':
-			p.WhitePawns |= sq
-		case 'p':
-			p.BlackPawns |= sq
-		case 'K':
-			p.WhiteKing |= sq
-		case 'k':
-			p.BlackKing |= sq
-		case 'B':
-			p.WhiteBishops |= sq
-		case 'b':
-			p.BlackBishops |= sq
-		case 'N':
-			p.WhiteKnights |= sq
-		case 'n':
-			p.BlackKnights |= sq
-		case 'R':
-			p.WhiteRooks |= sq
-		case 'r':
-			p.BlackRooks |= sq
-		case 'Q':
-			p.WhiteQueens |= sq
-		default: // q
-			p.BlackQueens |= sq
-		}
-	}
-	for c < len(fen) && fen[c] == ' ' {
-		c++
-	}
-	p.WhiteToMove = c == len(fen) || fen[c] != 'b'
-	for field := 0; field < 2 && c < len(fen); field++ { // past the side to move and castling
-		for c < len(fen) && fen[c] != ' ' {
-			c++
-		}
-		for c < len(fen) && fen[c] == ' ' {
-			c++
-		}
-	}
-	if c+1 < len(fen) && fen[c] >= 'a' && fen[c] <= 'h' && fen[c+1] >= '1' && fen[c+1] <= '8' {
-		target := uint64(1) << (int(fen[c]-'a') + 8*int(fen[c+1]-'1'))
-		if p.WhiteToMove {
-			p.EnPassant = sideways(south(target))&p.WhitePawns != 0
-		} else {
-			p.EnPassant = sideways(north(target))&p.BlackPawns != 0
-		}
-	}
-	if fields := strings.Fields(fen); len(fields) > 2 && fields[2] != "-" {
-		for _, c := range fields[2] {
-			white := c >= 'A' && c <= 'Z'
-			back, king, rooks := rank1, p.WhiteKing, p.WhiteRooks
-			if !white {
-				back, king, rooks = rank8, p.BlackKing, p.BlackRooks
-			}
-			king, rooks = king&back, rooks&back
-			if king == 0 {
-				continue // a right without its king in place does not count
-			}
-			kf, up, ok := bits.TrailingZeros64(king)%8, c&^0x20, false
-			for r := rooks; r != 0; r &= r - 1 {
-				f := bits.TrailingZeros64(r) % 8
-				if (up == 'K' && f > kf) || (up == 'Q' && f < kf) || (up != 'K' && up != 'Q' && f == int(up-'A') && f != kf) {
-					ok = true
-				}
-			}
-			if ok && white {
-				p.WhiteCastles = true
-			} else if ok {
-				p.BlackCastles = true
-			}
-		}
-	}
-	return p
+func takesNorth(t uint64, wall uint64) uint64 {
+	return t | north(fillNorth(t & ^wall, ^wall))
 }
 
-// CannotBeMated answers: can White (white = true) or Black never be mated, by the lock detector?
-func CannotBeMated(p Pieces, white bool) bool {
-	return Locked(p, white) || StalematedFlagged(p, white)
-}
-
-// Locked is the lock: no series of legal moves opens the structure for the side asked about.
-func Locked(p Pieces, white bool) bool {
-	if after, ok := forcedStep(p); ok {
-		return Locked(after, white)
-	}
-	wx := p.WhiteKnights | p.WhiteRooks | p.WhiteQueens
-	bx := p.BlackKnights | p.BlackRooks | p.BlackQueens
-	if wx|bx != 0 {
-		return boxedLock(p, white, wx, bx)
-	}
-	if p.EnPassant {
-		return false
-	}
-	gaps := north(p.WhitePawns) & south(p.BlackPawns) &^ (p.WhitePawns | p.BlackPawns)
-	for _, frozen := range levels(p, 0, 0) {
-		if gaps != 0 {
-			switch families(p, gaps, frozen, white) {
-			case familyLock:
-				return true
-			case familyRefuted:
-				continue // family A, the level with more walls, leaked: the level leaks too
-			}
-		}
-		if s, ok := level(p, frozen, levelIn{guard: true}); ok && !netLeaks(p, s, white, 0) {
-			return true
-		}
-	}
-	return stuckMater(p, white)
-}
-
-// The levels: both kings free (0), then each king frozen on its square (a wall for both sides)
-// when every square around it is held or attacked by a pawn (or holds one of its own pieces, wOwn
-// or bOwn, where boxed pieces are on the board).
-func levels(p Pieces, wOwn, bOwn uint64) []uint64 {
-	held := p.WhitePawns | p.BlackPawns | sideways(north(p.WhitePawns)|south(p.BlackPawns))
-	out := []uint64{0}
-	for _, ko := range [][2]uint64{{p.WhiteKing, wOwn}, {p.BlackKing, bOwn}} {
-		if steps(ko[0])&^(held|ko[1]) == 0 {
-			out = append(out, ko[0])
-		}
-	}
-	return out
-}
-
-// May this side's king hold a boxed piece's step square (when frozen)? Not with a castling right
-// left (a castling rook may stand beside its king, in Chess960, and castling moves it), and not
-// where a castle leaves it beside its rook (g1 with a rook on f1, c1 with one on d1; g8, f8, c8,
-// d8): a castle leaves the halfmove clock as it is, so the lock is not asked after one.
-func kingWall(p Pieces, white bool) bool {
-	king, rooks, castles, g, c := p.BlackKing, p.BlackRooks, p.BlackCastles, uint64(1)<<62, uint64(1)<<58
-	if white {
-		king, rooks, castles, g, c = p.WhiteKing, p.WhiteRooks, p.WhiteCastles, 1<<6, 1<<2
-	}
-	return !castles && rooks&(((king&g)>>1)|((king&c)<<1)) == 0
-}
-
-// The still bishops among b: every diagonal neighbour held for good (held: fixed pawns and boxed
-// pieces of their colour) or by another still bishop, and out of the enemy king's and bishops'
-// reach. Such a bishop never moves and is never taken (a pawn taking it fails the bishop contact
-// test). The largest such set.
-func stillBishops(b, held, reach uint64) uint64 {
-	s := b &^ reach
-	for {
-		n := uint64(0)
-		for m := s; m != 0; m &= m - 1 {
-			q := m & -m
-			if diagonal(q)&^(held|s) == 0 {
-				n |= q
-			}
-		}
-		if n == s {
-			return s
-		}
-		s = n
-	}
-}
-
-// One level: the fixed point of the walls, the pawns that can never move, the kings' reaches, the
-// squares where each side may take a pawn, the pawns' cones and the bishops' reaches. The sets the
-// mating net reads, and false when the structure leaks whichever side is asked about.
-// o.pawns: the pawns (a family has a pair's pawn moved into its gap); o.v: walls for both sides
-// (the gaps of a family's pairs that stay); o.start: where the kings' reaches, capture squares and
-// bishops' reaches start (a family's); o.wx, bx, ws, bs: the boxed pieces' candidates and their
-// step squares; o.guard: the stalemate guard and the check seed (plain levels only).
-func level(p Pieces, frozen uint64, o levelIn) (sets, bool) {
-	wp, bp := p.WhitePawns, p.BlackPawns
-	if o.pawns != nil {
-		wp, bp = o.pawns[0], o.pawns[1]
-	}
-	wk, bk := p.WhiteKing, p.BlackKing
-	wx, bx, v := o.wx, o.bx, o.v|frozen
-	frozenWhite := frozen&wk != 0
-	frozenBlack := !frozenWhite && frozen != 0
-	var nearFrozenBlack, nearFrozenWhite uint64
-	if frozenBlack {
-		nearFrozenBlack = zone(bk)
-	}
-	if frozenWhite {
-		nearFrozenWhite = zone(wk)
-	}
-	wSeed, bSeed := wk, bk
-	if o.guard && frozen == 0 {
-		wSeed, bSeed = checkSeed(p)
-	}
-	wKing, bKing, wTake, bTake, wBish, bBish := wSeed, bSeed, wSeed, bSeed, p.WhiteBishops, p.BlackBishops
-	if o.start != nil {
-		wKing, bKing, wTake, bTake, wBish, bBish = o.start[0], o.start[1], o.start[2], o.start[3], o.start[4], o.start[5]
-	}
-	wCone, bCone, wFixed, bFixed := wp, bp, wp, bp
-	var wGuard, bGuard uint64
-	if o.guard {
-		wGuard, bGuard = ^uint64(0), ^uint64(0) // nothing is taken yet
-	}
-	for {
-		// Boxed: the pieces no enemy king or bishop reaches. Walls: pawns the other side can never
-		// take (or whose capture stalemates their owner), the frozen king, the gaps, boxed pieces.
-		boxed := (wx &^ (bKing | bBish)) | (bx &^ (wKing | wBish))
-		wWall := (wp &^ (bTake &^ wGuard)) | v | boxed
-		bWall := (bp &^ (wTake &^ bGuard)) | v | boxed
-		nwFixed := wFixed & wWall & south(bWall|wFixed)
-		nbFixed := bFixed & bWall & north(wWall|bFixed)
-		nwCone, nbCone := fillNorth(wCone, ^bWall), fillSouth(bCone, ^wWall)
-		// The kings: never onto a fixed pawn, a square it attacks, or next to the frozen king.
-		bHit, wHit := sideways(south(nbFixed)), sideways(north(nwFixed))
-		// With boxed pieces on the board, never onto its own boxed pieces and still bishops either.
-		wStill, bStill := uint64(0), uint64(0)
-		if wx|bx != 0 {
-			wStill = stillBishops(p.WhiteBishops, nwFixed|(wx&boxed), bKing|bBish)
-			bStill = stillBishops(p.BlackBishops, nbFixed|(bx&boxed), wKing|wBish)
-		}
-		nwKing := flood(wKing, ^(nwFixed | bHit | nearFrozenBlack | (wx & boxed) | wStill))
-		nbKing := flood(bKing, ^(nbFixed | wHit | nearFrozenWhite | (bx & boxed) | bStill))
-		nwBish, nbBish := wBish, bBish
-		open := ^(nwFixed | nbFixed)
-		for {
-			a, d := nwBish|(diagonal(nwBish)&open), nbBish|(diagonal(nbBish)&open)
-			if a == nwBish && d == nbBish {
-				break
-			}
-			nwBish, nbBish = a, d
-		}
-		// A side may take a pawn where its king goes, and on any square a pawn may walk into.
-		t := bTake | nbKing
-		nbTake := t | south(fillSouth(t&^bWall, ^bWall))
-		t = wTake | nwKing
-		nwTake := t | north(fillNorth(t&^wWall, ^wWall))
-		nwGuard, nbGuard := wGuard, bGuard
-		if o.guard {
-			block := nwFixed | nbFixed
-			wHasB, bHasB := p.WhiteBishops != 0, p.BlackBishops != 0
-			nwGuard, nbGuard = 0, 0
-			if !wHasB {
-				nwGuard = stalemateGuard(wp&nbTake&nwFixed, wp, nwFixed, nwKing, nwFixed|bHit, nbKing, bHasB, block)
-			}
-			if !bHasB {
-				nbGuard = stalemateGuard(bp&nwTake&nbFixed, bp, nbFixed, nbKing, nbFixed|wHit, nwKing, wHasB, block)
-			}
-		}
-		next := [12]uint64{nwCone, nbCone, nwFixed, nbFixed, nwKing, nbKing, nwBish, nbBish, nwTake, nbTake, nwGuard, nbGuard}
-		last := [12]uint64{wCone, bCone, wFixed, bFixed, wKing, bKing, wBish, bBish, wTake, bTake, wGuard, bGuard}
-		wCone, bCone, wFixed, bFixed, wKing, bKing = nwCone, nbCone, nwFixed, nbFixed, nwKing, nbKing
-		wBish, bBish, wTake, bTake, wGuard, bGuard = nwBish, nbBish, nwTake, nbTake, nwGuard, nbGuard
-		if next == last {
-			break
-		}
-	}
-	boxed := (wx &^ (bKing | bBish)) | (bx &^ (wKing | wBish))
-	if (wCone&rank8)|(bCone&rank1) != 0 {
-		return sets{}, false // a pawn can promote
-	}
-	if (north(sideways(wCone))&(bCone|bx))|(south(sideways(bCone))&wx) != 0 {
-		return sets{}, false // a pawn can capture
-	}
-	if (frozenWhite && wKing != wk) || (frozenBlack && bKing != bk) {
-		return sets{}, false // the frozen king can move
-	}
-	if (diagonal(wBish)&bCone)|(diagonal(bBish)&wCone) != 0 {
-		return sets{}, false // a bishop meets a pawn's path
-	}
-	// A piece may step: a step square not held by a fixed pawn, a boxed piece or a still bishop of
-	// its colour, or by its frozen king (where the king may be a wall).
-	wStill, bStill, wKw, bKw := uint64(0), uint64(0), uint64(0), uint64(0)
-	if wx|bx != 0 {
-		wStill = stillBishops(p.WhiteBishops, wFixed|(wx&boxed), bKing|bBish)
-		bStill = stillBishops(p.BlackBishops, bFixed|(bx&boxed), wKing|wBish)
-	}
-	if frozenWhite && kingWall(p, true) {
-		wKw = wk
-	}
-	if frozenBlack && kingWall(p, false) {
-		bKw = bk
-	}
-	if (o.ws&^(wFixed|(wx&boxed)|wStill|wKw))|(o.bs&^(bFixed|(bx&boxed)|bStill|bKw)) != 0 {
-		return sets{}, false // a piece may step
-	}
-	if wGuard|bGuard != 0 {
-		// A king that takes a guarded pawn ends the game: for the mating net, the kings' reaches
-		// again, now stopping at the enemy's guarded pawns.
-		wKing = flood(wSeed, ^(wFixed | sideways(south(bFixed)) | nearFrozenBlack | (bp & bGuard)))
-		bKing = flood(bSeed, ^(bFixed | sideways(north(wFixed)) | nearFrozenWhite | (wp & wGuard)))
-	}
-	return sets{wCone, bCone, wFixed, bFixed, wKing, bKing, wBish, bBish, wTake, bTake}, true
-}
-
-// The mating net: can the other side's pawns and bishops catch the king asked about? occ: squares
-// that stand occupied for good besides (the boxed pieces').
-func netLeaks(p Pieces, s sets, white bool, occ uint64) bool {
-	var attack, reach, free, spare, twins uint64
-	if white {
-		attack = diagonal(s.bBish) | sideways(south(s.bCone))
-		reach = s.wKing
-		free = ^(s.wCone | occ | zone(s.bKing) | attack) // never occupied, attacked or next to the mater
-		spare = free &^ s.wBish                          // ... nor reached by the king's own bishops
-		twins = p.WhiteBishops
+// Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
+// at most one; the king squares where it may not be used.
+func twinSquares(b uint64) uint64 {
+	dark := b & DARK_SQUARES
+	light := b & ^DARK_SQUARES
+	var t2 uint64
+	if several(dark) {
+		t2 = ^DARK_SQUARES
 	} else {
-		attack = diagonal(s.wBish) | sideways(north(s.wCone))
-		reach = s.bKing
-		free = ^(s.bCone | occ | zone(s.wKing) | attack)
-		spare = free &^ s.bBish
-		twins = p.BlackBishops
+		t2 = 0
 	}
-	// A king next to a spare square, or with free squares beside it both ways, always has a flight.
-	// The second rule counts on at most one of the king's own bishops on the colour of those two
-	// squares (the colour opposite the king's): not on the king squares where it has two or more.
-	var noPair uint64
-	if count(twins&dark) > 1 {
-		noPair |= ^dark
-	}
-	if count(twins&^dark) > 1 {
-		noPair |= dark
-	}
-	flight := sideways(spare) | north(spare) | south(spare) | ((north(free) | south(free)) & sideways(free) &^ noPair)
-	return attack&reach&^flight != 0
-}
-
-// The check seed: the side to move is in a pawn's check, so its king must step now, to a square it
-// can step to (not its own pawn, not a square an enemy pawn attacks, not next to the enemy king);
-// its reach starts there. Not when it has no such square (that may be a mate now), when one of its
-// pawns can take a checking pawn, or with a bishop on the board. The kings' starting sets.
-func checkSeed(p Pieces) (uint64, uint64) {
-	wp, bp, wk, bk := p.WhitePawns, p.BlackPawns, p.WhiteKing, p.BlackKing
-	if p.WhiteBishops|p.BlackBishops != 0 {
-		return wk, bk
-	}
-	var to, takers uint64
-	if p.WhiteToMove {
-		checkers := sideways(north(wk)) & bp
-		if checkers == 0 {
-			return wk, bk
-		}
-		to = steps(wk) &^ wp &^ sideways(south(bp)) &^ steps(bk)
-		takers = sideways(south(checkers)) & wp
+	var t3 uint64
+	if several(light) {
+		t3 = DARK_SQUARES
 	} else {
-		checkers := sideways(south(bk)) & wp
-		if checkers == 0 {
-			return wk, bk
-		}
-		to = steps(bk) &^ bp &^ sideways(north(wp)) &^ steps(wk)
-		takers = sideways(north(checkers)) & bp
+		t3 = 0
 	}
-	if to == 0 || takers != 0 {
-		return wk, bk
-	}
-	if p.WhiteToMove {
-		return to, bk
-	}
-	return wk, to
+	return t2 | t3
 }
 
-// The stalemate guard: of the owner's fixed pawns cand (which the enemy king may take), those whose
-// capture always stalemates the owner. The owner must have nothing else that moves (every other
-// pawn fixed; no bishop, which the caller sees to). reach: where the owner's king may stand; shut:
-// squares it can never step to (own fixed pawns, squares the enemy's fixed pawns attack);
-// enemyKing: the enemy king's reach; block: squares a bishop's line never crosses.
-func stalemateGuard(cand, own, ownFixed, reach, shut, enemyKing uint64, enemyBishops bool, block uint64) uint64 {
-	if own&^ownFixed != 0 {
-		return 0
+func takeCensus(b []uint64, side int, c *Census) {
+	c.Side = side
+	c.Wp = b[WHITE|PAWN]
+	c.Bp = b[BLACK|PAWN]
+	c.Wk = b[WHITE|KING]
+	c.Bk = b[BLACK|KING]
+	c.Wb = b[WHITE|BISHOP]
+	c.Bb = b[BLACK|BISHOP]
+	c.WTwin = twinSquares(c.Wb)
+	c.BTwin = twinSquares(c.Bb)
+}
+
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+func netCatches(hits uint64, king uint64, bishops uint64, cone uint64, mater uint64, boxed uint64, twins uint64) bool {
+	free := ^(cone | boxed | zone(mater) | hits)
+	spare := free & ^bishops
+	two := (north(free) | south(free)) & sideways(free) & ^twins
+	return (hits & king & ^(sideways(spare) | north(spare) | south(spare) | two)) != 0
+}
+
+// Of the sides in ask, those whose king the net can catch.
+func netLeaksTo(c *Census, s *Reach, ask int) int {
+	leaks := 0
+	if (ask & ASK_WHITE) != 0 {
+		hits := diagonal(s.BBish) | sideways(south(s.BCone))
+		if netCatches(hits, s.WKing, s.WBish, s.WCone, s.BKing, s.Boxed, c.WTwin) {
+			leaks |= ASK_WHITE
+		}
 	}
+	if (ask & ASK_BLACK) != 0 {
+		hits := diagonal(s.WBish) | sideways(north(s.WCone))
+		if netCatches(hits, s.BKing, s.BBish, s.BCone, s.WKing, s.Boxed, c.BTwin) {
+			leaks |= ASK_BLACK
+		}
+	}
+	return leaks
+}
+
+// Can a pawn promote, or a pawn capture a pawn?
+func pawnsBreak(wCone uint64, bCone uint64) bool {
+	return ((wCone & RANK_8) | (bCone & RANK_1) | (north(sideways(wCone)) & bCone)) != 0
+}
+
+// The frozen king. A king whose every step is held by the pawns may be tried as a wall: `frozen` is its
+// square (0: none), and the level fails if it can move after all.
+
+// The stalemate guard. A pawn the enemy king may take leaves the wall. It need not when taking it always
+// ends the game: wherever the owner's king may stand, it defends the pawn or has no step left once the
+// enemy king stands there, and the owner has nothing else that moves. Of the owner's fixed pawns
+// `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
+// squares it can never step to; block: squares a bishop's line never crosses.
+func diagonalMeets(from int, block uint64, squares uint64) bool {
+	return (bishopFrom(from, block) & squares) != 0
+}
+
+func stalemateGuard(taken uint64, reach uint64, shut uint64, enemyKing uint64, enemyBishops bool, block uint64) uint64 {
 	var guard uint64
-	for c := cand; c != 0; c &= c - 1 {
-		pawn := c & -c
-		near := steps(pawn)
-		from := near & enemyKing // where the enemy king takes from
-		x := shut | near | pawn  // after the capture, the owner's king may not step there
+	for taken != 0 {
+		sq := bits.TrailingZeros64(taken)
+		pawn := bit(sq)
+		near := kingFrom[sq]
+		from := near & enemyKing
+		kings := reach & ^(near | pawn)
+		closed := shut | near | pawn
 		held := true
-		for k := reach &^ (near | pawn); k != 0; k &= k - 1 { // the owner's king, not defending the pawn
-			king := k & -k
-			if steps(king)&^x != 0 || (enemyBishops && rayMeets(king, block|pawn, from)) {
-				held = false // it has a square to step to, or the capture uncovers a check
-				break
+		taken &= taken - 1
+		for kings != 0 && held {
+			k := bits.TrailingZeros64(kings)
+			kings &= kings - 1
+			if (kingFrom[k] & ^closed) != 0 {
+				held = false
+			} else if enemyBishops && diagonalMeets(k, block|pawn, from) {
+				held = false
 			}
 		}
 		if held {
@@ -523,450 +426,1536 @@ func stalemateGuard(cand, own, ownFixed, reach, shut, enemyKing uint64, enemyBis
 	return guard
 }
 
-// Does a diagonal line from the square king, stopped by block, meet a square of o?
-func rayMeets(king, block, o uint64) bool {
-	sq := bits.TrailingZeros64(king)
-	f0, r0 := sq&7, sq>>3
-	for _, d := range [4][2]int{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
-		for f, r := f0+d[0], r0+d[1]; f >= 0 && f < 8 && r >= 0 && r < 8; f, r = f+d[0], r+d[1] {
-			s := uint64(1) << (8*r + f)
-			if o&s != 0 {
-				return true
-			}
-			if block&s != 0 {
-				break
-			}
-		}
+// The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
+// squares it can step to: those, or its own square when the rule does not apply (no step at all, a
+// pawn that can take the checking one, a bishop on the board).
+func checkSeed(c *Census) uint64 {
+	white := c.Side == WHITE
+	var king uint64
+	if white {
+		king = c.Wk
+	} else {
+		king = c.Bk
 	}
-	return false
+	var enemy uint64
+	if white {
+		enemy = c.Bk
+	} else {
+		enemy = c.Wk
+	}
+	var own uint64
+	if white {
+		own = c.Wp
+	} else {
+		own = c.Bp
+	}
+	var pawns uint64
+	if white {
+		pawns = c.Bp
+	} else {
+		pawns = c.Wp
+	}
+	if (c.Wb | c.Bb) != 0 {
+		return king
+	}
+	checking := pawnHits(king, white) & pawns
+	if checking == 0 {
+		return king
+	}
+	steps := kingFrom[bits.TrailingZeros64(king)] & ^own & ^pawnHits(pawns, !white) & ^kingFrom[bits.TrailingZeros64(enemy)]
+	if steps == 0 || (pawnHits(checking, !white)&own) != 0 {
+		return king
+	}
+	return steps
 }
 
-// What the families of the open pairs say at one level.
-const (
-	familyLock    = iota // none of them leaks to the king asked about
-	familyRefuted        // family A (no pair's pawn has moved) leaks to it
-	familyNone           // another family leaks
-)
-
-// The families of the open pairs at one level.
-func families(p Pieces, gaps, frozen uint64, white bool) int {
-	var pairs [][3]uint64 // per pair: the gap, the white pawn below it, the black pawn above it
-	for g := gaps; g != 0; g &= g - 1 {
-		gap := g & -g
-		pairs = append(pairs, [3]uint64{gap, south(gap), north(gap)})
-	}
-	if len(pairs) > maxPairs {
-		return familyNone
-	}
-	k := len(pairs)
-	n := 1
-	for i := 0; i < k; i++ {
-		n *= 3
-	}
-	var all []sets
-	for f := 0; f < n; f++ {
-		// Family f: digit i (base 3) says what pair i's pawns have done: 0 neither, 1 the white one
-		// stepped into the gap, 2 the black one did. Its sets start from those of the family it is
-		// reached from (the same with pair i's pawns in place), minus the gap.
-		wp, bp, v := p.WhitePawns, p.BlackPawns, uint64(0)
-		var start [6]uint64
-		if f == 0 {
-			start = [6]uint64{p.WhiteKing, p.BlackKing, p.WhiteKing, p.BlackKing, p.WhiteBishops, p.BlackBishops}
-		}
-		for i, q, pow := 0, f, 1; i < k; i, q, pow = i+1, q/3, pow*3 {
-			d, gap, w, b := q%3, pairs[i][0], pairs[i][1], pairs[i][2]
-			if d == 0 {
-				v |= gap // the gap stays: a wall for both sides' pawns
-				continue
-			}
-			if d == 1 {
-				wp = (wp &^ w) | gap
-			} else {
-				bp = (bp &^ b) | gap
-			}
-			r := all[f-d*pow]
-			start[0] |= r.wKing &^ gap
-			start[1] |= r.bKing &^ gap
-			start[2] |= r.wTake
-			start[3] |= r.bTake
-			start[4] |= r.wBish &^ gap
-			start[5] |= r.bBish &^ gap
-		}
-		s, ok := level(p, frozen, levelIn{pawns: &[2]uint64{wp, bp}, v: v, start: &start})
-		if !ok {
-			if f == 0 {
-				return familyRefuted
-			}
-			return familyNone
-		}
-		// The pairs that stay: both pawns must never move.
-		for i, q := 0, f; i < k; i, q = i+1, q/3 {
-			if q%3 == 0 && (pairs[i][1]&^s.wFixed)|(pairs[i][2]&^s.bFixed) != 0 {
-				return familyNone
-			}
-		}
-		if netLeaks(p, s, white, 0) {
-			if f == 0 {
-				return familyRefuted
-			}
-			return familyNone
-		}
-		all = append(all, s)
-	}
-	return familyLock
-}
-
-// With knights, rooks or queens on the board: every one of them must be boxed in by its own pawns
-// and pieces (bishops and the king among them: the level checks that they never move); then the
-// levels, with the boxed pieces as walls and no flight onto their squares.
-func boxedLock(p Pieces, white bool, wx, bx uint64) bool {
-	wOwn, bOwn := p.WhitePawns|wx|p.WhiteBishops, p.BlackPawns|bx|p.BlackBishops
-	if kingWall(p, true) {
-		wOwn |= p.WhiteKing
-	}
-	if kingWall(p, false) {
-		bOwn |= p.BlackKing
-	}
-	ws, wok := boxSteps(p.WhiteKnights, p.WhiteRooks|p.WhiteQueens, p.WhiteQueens, wOwn)
-	bs, bok := boxSteps(p.BlackKnights, p.BlackRooks|p.BlackQueens, p.BlackQueens, bOwn)
-	if !wok || !bok || p.EnPassant {
+// One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// structure leaks whichever side is asked about, otherwise the sets the net reads.
+func lockLevel(c *Census, frozen uint64, out *Reach) bool {
+	wp := c.Wp
+	bp := c.Bp
+	wk := c.Wk
+	bk := c.Bk
+	whiteFrozen := frozen == wk
+	blackFrozen := frozen == bk
+	if pawnsBreak(fillNorth(wp, ^((bp & ^wk)|frozen)), fillSouth(bp, ^((wp & ^bk)|frozen))) {
 		return false
 	}
-	for _, frozen := range levels(p, wx|p.WhiteBishops, bx|p.BlackBishops) {
-		if s, ok := level(p, frozen, levelIn{wx: wx, bx: bx, ws: ws, bs: bs}); ok && !netLeaks(p, s, white, wx|bx) {
+	var nearWhite uint64
+	if whiteFrozen {
+		nearWhite = zone(wk)
+	} else {
+		nearWhite = 0
+	}
+	var nearBlack uint64
+	if blackFrozen {
+		nearBlack = zone(bk)
+	} else {
+		nearBlack = 0
+	}
+	var wSeed uint64
+	if frozen == 0 && c.Side == WHITE {
+		wSeed = checkSeed(c)
+	} else {
+		wSeed = wk
+	}
+	var bSeed uint64
+	if frozen == 0 && c.Side == BLACK {
+		bSeed = checkSeed(c)
+	} else {
+		bSeed = bk
+	}
+	wFixed := wp
+	bFixed := bp
+	wKing := wSeed
+	bKing := bSeed
+	wTake := wSeed
+	bTake := bSeed
+	wWall := ALL
+	bWall := ALL
+	wGuard := ALL
+	bGuard := ALL
+	changed := true
+	for changed {
+		wWallBefore := wWall
+		bWallBefore := bWall
+		wWall = (wp & ^(bTake & ^wGuard)) | frozen
+		bWall = (bp & ^(wTake & ^bGuard)) | frozen
+		wf := wFixed & wWall & south(bWall|wFixed)
+		bf := bFixed & bWall & north(wWall|bFixed)
+		if wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed {
+			break
+		}
+		bHits := sideways(south(bf))
+		wHits := sideways(north(wf))
+		w := wKing
+		b := bKing
+		wOpen := ^(wf | bHits | nearBlack)
+		bOpen := ^(bf | wHits | nearWhite)
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+			v := w | (w << 8) | (w >> 8)
+			u := b | (b << 8) | (b >> 8)
+			wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
+		if (whiteFrozen && w != wk) || (blackFrozen && b != bk) {
+			return false // the frozen king can move
+		}
+		bt := takesSouth(bTake|b, bWall)
+		wt := takesNorth(wTake|w, wWall)
+		block := wf | bf
+		wTaken := wp & bt & wf
+		bTaken := bp & wt & bf
+		var wg uint64
+		var bg uint64
+		if c.Wb == 0 && wTaken != 0 && wp == wf {
+			wg = stalemateGuard(wTaken, w, wf|bHits, b, c.Bb != 0, block)
+		}
+		if c.Bb == 0 && bTaken != 0 && bp == bf {
+			bg = stalemateGuard(bTaken, b, bf|wHits, w, c.Wb != 0, block)
+		}
+		changed = wg != wGuard || bg != bGuard || wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake
+		wFixed = wf
+		bFixed = bf
+		wKing = w
+		bKing = b
+		wTake = wt
+		bTake = bt
+		wGuard = wg
+		bGuard = bg
+	}
+	if (wGuard | bGuard) != 0 { // a king that takes a guarded pawn ends the game: its reach stops there
+		wOpen := ^(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard))
+		bOpen := ^(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard))
+		wKing = wSeed
+		bKing = bSeed
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((wKing ^ wSeen) | (bKing ^ bSeen)) != 0 {
+			v := wKing | (wKing << 8) | (wKing >> 8)
+			u := bKing | (bKing << 8) | (bKing >> 8)
+			wSeen = wKing | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = bKing | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			wKing = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bKing = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
+	}
+	wCone := fillNorth(wp, ^bWall)
+	bCone := fillSouth(bp, ^wWall)
+	wBish := c.Wb
+	bBish := c.Bb
+	if pawnsBreak(wCone, bCone) {
+		return false
+	}
+	if (wBish | bBish) != 0 {
+		open := ^(wFixed | bFixed)
+		// and both sides' bishops
+		openEast := open & ^FILE_A
+		openWest := open & ^FILE_H
+		var wbSeen uint64
+		var bbSeen uint64
+		for ((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0 {
+			v := (wBish << 8) | (wBish >> 8)
+			u := (bBish << 8) | (bBish >> 8)
+			wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest)
+			v = (wbSeen << 8) | (wbSeen >> 8)
+			u = (bbSeen << 8) | (bbSeen >> 8)
+			wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+		}
+		if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
+			return false // a bishop meets a pawn's path
+		}
+	}
+	out.WCone = wCone
+	out.BCone = bCone
+	out.WKing = wKing
+	out.BKing = bKing
+	out.WBish = wBish
+	out.BBish = bBish
+	out.Boxed = 0
+	return true
+}
+
+// Open pawn pairs. A white pawn and a black pawn on one file with one empty square, the gap, between
+// them: the reachable positions fall into three families by what the pair has done: A, neither has
+// moved (both held, the gap a wall for the pawns); B, the white pawn stands in the gap; C, the black
+// one does. With k pairs there are 3^k families, each started from the ones a step before it.
+const MAX_PAIRS = 3
+
+// A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
+// squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
+type Family struct {
+	Wp     uint64
+	Bp     uint64
+	Wall   uint64
+	WKing  uint64
+	BKing  uint64
+	WTake  uint64
+	BTake  uint64
+	WBish  uint64
+	BBish  uint64
+	WCone  uint64
+	BCone  uint64
+	WFixed uint64
+	BFixed uint64
+}
+
+// lockLevel on a family, in place.
+func familyLevel(c *Census, g *Family, frozen uint64) bool {
+	wp := g.Wp
+	bp := g.Bp
+	wk := c.Wk
+	bk := c.Bk
+	wall := g.Wall | frozen
+	whiteFrozen := frozen == wk
+	blackFrozen := frozen == bk
+	var nearWhite uint64
+	if whiteFrozen {
+		nearWhite = zone(wk)
+	} else {
+		nearWhite = 0
+	}
+	var nearBlack uint64
+	if blackFrozen {
+		nearBlack = zone(bk)
+	} else {
+		nearBlack = 0
+	}
+	if pawnsBreak(fillNorth(wp, ^((bp & ^g.WTake)|wall)), fillSouth(bp, ^((wp & ^g.BTake)|wall))) {
+		return false
+	}
+	wFixed := wp
+	bFixed := bp
+	wKing := g.WKing
+	bKing := g.BKing
+	wTake := g.WTake
+	bTake := g.BTake
+	wWall := ALL
+	bWall := ALL
+	changed := true
+	for changed {
+		wWallBefore := wWall
+		bWallBefore := bWall
+		wWall = (wp & ^bTake) | wall
+		bWall = (bp & ^wTake) | wall
+		wf := wFixed & wWall & south(bWall|wFixed)
+		bf := bFixed & bWall & north(wWall|bFixed)
+		if wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed {
+			break
+		}
+		w := wKing
+		b := bKing
+		wOpen := ^(wf | sideways(south(bf)) | nearBlack)
+		bOpen := ^(bf | sideways(north(wf)) | nearWhite)
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+			v := w | (w << 8) | (w >> 8)
+			u := b | (b << 8) | (b >> 8)
+			wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
+		if (whiteFrozen && w != wk) || (blackFrozen && b != bk) {
+			return false
+		}
+		bt := takesSouth(bTake|b, bWall)
+		wt := takesNorth(wTake|w, wWall)
+		changed = wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake
+		wFixed = wf
+		bFixed = bf
+		wKing = w
+		bKing = b
+		wTake = wt
+		bTake = bt
+	}
+	wCone := fillNorth(wp, ^bWall)
+	bCone := fillSouth(bp, ^wWall)
+	wBish := g.WBish
+	bBish := g.BBish
+	if pawnsBreak(wCone, bCone) {
+		return false
+	}
+	if (wBish | bBish) != 0 {
+		open := ^(wFixed | bFixed)
+		// and both sides' bishops
+		openEast := open & ^FILE_A
+		openWest := open & ^FILE_H
+		var wbSeen uint64
+		var bbSeen uint64
+		for ((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0 {
+			v := (wBish << 8) | (wBish >> 8)
+			u := (bBish << 8) | (bBish >> 8)
+			wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest)
+			v = (wbSeen << 8) | (wbSeen >> 8)
+			u = (bbSeen << 8) | (bbSeen >> 8)
+			wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+		}
+		if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
+			return false
+		}
+	}
+	g.WKing = wKing
+	g.BKing = bKing
+	g.WTake = wTake
+	g.BTake = bTake
+	g.WBish = wBish
+	g.BBish = bBish
+	g.WCone = wCone
+	g.BCone = bCone
+	g.WFixed = wFixed
+	g.BFixed = bFixed
+	return true
+}
+
+// A family's level and nets: of the sides in ask, those it does not leak to. held: the pawns of the pairs
+// that have not moved; they must be fixed.
+func familyProves(c *Census, g *Family, frozen uint64, held uint64, ask int) int {
+	if !familyLevel(c, g, frozen) {
+		return 0
+	}
+	if (held & ^(g.WFixed | g.BFixed)) != 0 {
+		return 0
+	}
+	var s Reach
+	s.WCone = g.WCone
+	s.BCone = g.BCone
+	s.WKing = g.WKing
+	s.BKing = g.BKing
+	s.WBish = g.WBish
+	s.BBish = g.BBish
+	s.Boxed = 0
+	return ask & ^netLeaksTo(c, &s, ask)
+}
+
+// The other families, after A: of the sides in ask, those that none leaks to. first: family A at its end.
+var POWER_OF_3 = [4]uint8{
+	1, 3, 9, 27,
+}
+
+func familiesProve(c *Census, first *Family, gaps uint64, k int, frozen uint64, ask int) int {
+	var sets [162]uint64 // of each family at its end: the kings' reaches, the takeable squares, the bishops' reaches
+	var gap [3]uint64
+	for i := 0; i < k; i++ {
+		gap[i] = bit(bits.TrailingZeros64(gaps))
+		gaps &= gaps - 1
+	}
+	sets[0] = first.WKing
+	sets[1] = first.BKing
+	sets[2] = first.WTake
+	sets[3] = first.BTake
+	sets[4] = first.WBish
+	sets[5] = first.BBish
+	for f := 1; f < int(POWER_OF_3[k]); f++ {
+		if ask == 0 {
+			return 0
+		}
+		var g Family
+		g.Wp = c.Wp
+		g.Bp = c.Bp
+		g.Wall = 0
+		g.WKing = 0
+		g.BKing = 0
+		g.WTake = 0
+		g.BTake = 0
+		g.WBish = 0
+		g.BBish = 0
+		var held uint64
+		rest := f
+		for i := 0; i < k; i++ {
+			state := rest % 3
+			var pawn uint64
+			if state == 1 {
+				pawn = south(gap[i])
+			} else {
+				pawn = north(gap[i])
+			}
+			rest /= 3
+			if state == 0 {
+				g.Wall |= gap[i]
+				held |= south(gap[i]) | north(gap[i])
+				continue
+			}
+			if state == 1 {
+				g.Wp = (g.Wp & ^pawn) | gap[i]
+			} else {
+				g.Bp = (g.Bp & ^pawn) | gap[i]
+			}
+			from := 6 * (f - state*int(POWER_OF_3[i]))
+			g.WKing |= sets[from] & ^gap[i]
+			g.BKing |= sets[from+1] & ^gap[i]
+			g.WTake |= sets[from+2]
+			g.BTake |= sets[from+3]
+			g.WBish |= sets[from+4] & ^gap[i]
+			g.BBish |= sets[from+5] & ^gap[i]
+		}
+		ask = familyProves(c, &g, frozen, held, ask)
+		sets[6*f] = g.WKing
+		sets[6*f+1] = g.BKing
+		sets[6*f+2] = g.WTake
+		sets[6*f+3] = g.BTake
+		sets[6*f+4] = g.WBish
+		sets[6*f+5] = g.BBish
+	}
+	return ask
+}
+
+// A level with open pairs: the families first, then the level itself for the sides family A did not leak
+// to (it has fewer walls than A, so it leaks wherever A does). Of the sides in ask, those proven.
+func pairsLevel(c *Census, gaps uint64, k int, frozen uint64, ask int) int {
+	rest := ask
+	proven := 0
+	var s Reach
+	if k <= MAX_PAIRS {
+		var g Family
+		g.Wp = c.Wp
+		g.Bp = c.Bp
+		g.Wall = gaps
+		g.WKing = c.Wk
+		g.BKing = c.Bk
+		g.WTake = c.Wk
+		g.BTake = c.Bk
+		g.WBish = c.Wb
+		g.BBish = c.Bb
+		if !familyLevel(c, &g, frozen) {
+			return 0
+		}
+		s.WCone = g.WCone
+		s.BCone = g.BCone
+		s.WKing = g.WKing
+		s.BKing = g.BKing
+		s.WBish = g.WBish
+		s.BBish = g.BBish
+		s.Boxed = 0
+		if ((south(gaps) | north(gaps)) & ^(g.WFixed | g.BFixed)) == 0 {
+			rest = ask & ^netLeaksTo(c, &s, ask)
+			if rest != 0 {
+				proven = familiesProve(c, &g, gaps, k, frozen, rest)
+			}
+		}
+		rest &^= proven
+	}
+	if rest != 0 && lockLevel(c, frozen, &s) {
+		proven |= rest & ^netLeaksTo(c, &s, rest)
+	}
+	return proven
+}
+
+// Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
+// another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
+// it only stands in the way.
+type Boxes struct {
+	Wx      uint64
+	Bx      uint64
+	WSteps  uint64
+	BSteps  uint64
+	WkHolds bool
+	BkHolds bool
+}
+
+// The squares these knights, rooks and queens step to, or 0 when one of them is not their own side's.
+func boxedSteps(knights uint64, rooks uint64, queens uint64, own uint64) uint64 {
+	straight := rooks | queens
+	steps := sideways(straight) | north(straight) | south(straight) | diagonal(queens)
+	if (steps & ^own) != 0 {
+		return 0
+	}
+	for knights != 0 {
+		steps |= knightFrom[bits.TrailingZeros64(knights)]
+		knights &= knights - 1
+	}
+	if (steps & ^own) != 0 {
+		return 0
+	}
+	return steps
+}
+
+// Of the bishops b, those that can never move and never be taken: every diagonal neighbour held for good,
+// and out of the enemy king's and bishops' reach.
+func stillBishops(b uint64, held uint64, enemyReach uint64) uint64 {
+	still := b & ^enemyReach
+	var last uint64
+	for still != last {
+		m := still
+		last = still
+		for m != 0 {
+			one := bit(bits.TrailingZeros64(m))
+			m &= m - 1
+			if (diagonal(one) & ^(held | last)) != 0 {
+				still &^= one
+			}
+		}
+	}
+	return still
+}
+
+// One level with boxed men: the bishops are in the cycle, as they decide which men stay boxed.
+func boxedLevel(c *Census, x *Boxes, frozen uint64, out *Reach) bool {
+	wp := c.Wp
+	bp := c.Bp
+	wk := c.Wk
+	bk := c.Bk
+	wx := x.Wx
+	bx := x.Bx
+	whiteFrozen := frozen == wk
+	blackFrozen := frozen == bk
+	var nearWhite uint64
+	if whiteFrozen {
+		nearWhite = zone(wk)
+	} else {
+		nearWhite = 0
+	}
+	var nearBlack uint64
+	if blackFrozen {
+		nearBlack = zone(bk)
+	} else {
+		nearBlack = 0
+	}
+	wCone := wp
+	bCone := bp
+	wFixed := wp
+	bFixed := bp
+	wKing := wk
+	bKing := bk
+	wBish := c.Wb
+	bBish := c.Bb
+	wTake := wk
+	bTake := bk
+	changed := true
+	for changed {
+		wBoxed := wx & ^(bKing | bBish)
+		bBoxed := bx & ^(wKing | wBish)
+		walls := frozen | wBoxed | bBoxed
+		wWall := (wp & ^bTake) | walls
+		bWall := (bp & ^wTake) | walls
+		wf := wFixed & wWall & south(bWall|wFixed)
+		bf := bFixed & bWall & north(wWall|bFixed)
+		wc := fillNorth(wCone, ^bWall)
+		bc := fillSouth(bCone, ^wWall)
+		wStill := stillBishops(c.Wb, wf|wBoxed, bKing|bBish)
+		bStill := stillBishops(c.Bb, bf|bBoxed, wKing|wBish)
+		w := wKing
+		b := bKing
+		wb := wBish
+		bb := bBish
+		open := ^(wf | bf)
+		wOpen := ^(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill)
+		bOpen := ^(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill)
+		// both kings' reaches in one loop, two steps a round: a processor works on the two at once
+		wEast := wOpen & ^FILE_A
+		wWest := wOpen & ^FILE_H
+		bEast := bOpen & ^FILE_A
+		bWest := bOpen & ^FILE_H
+		var wSeen uint64
+		var bSeen uint64
+		for ((w ^ wSeen) | (b ^ bSeen)) != 0 {
+			v := w | (w << 8) | (w >> 8)
+			u := b | (b << 8) | (b >> 8)
+			wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+			v = wSeen | (wSeen << 8) | (wSeen >> 8)
+			u = bSeen | (bSeen << 8) | (bSeen >> 8)
+			w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest)
+			b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest)
+		}
+		// and both sides' bishops
+		openEast := open & ^FILE_A
+		openWest := open & ^FILE_H
+		var wbSeen uint64
+		var bbSeen uint64
+		for ((wb ^ wbSeen) | (bb ^ bbSeen)) != 0 {
+			v := (wb << 8) | (wb >> 8)
+			u := (bb << 8) | (bb >> 8)
+			wbSeen = wb | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bbSeen = bb | ((u << 1) & openEast) | ((u >> 1) & openWest)
+			v = (wbSeen << 8) | (wbSeen >> 8)
+			u = (bbSeen << 8) | (bbSeen >> 8)
+			wb = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest)
+			bb = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest)
+		}
+		bt := takesSouth(bTake|b, bWall)
+		wt := takesNorth(wTake|w, wWall)
+		changed = wc != wCone || bc != bCone || wf != wFixed || bf != bFixed || w != wKing || b != bKing || wb != wBish || bb != bBish || bt != bTake || wt != wTake
+		wCone = wc
+		bCone = bc
+		wFixed = wf
+		bFixed = bf
+		wKing = w
+		bKing = b
+		wBish = wb
+		bBish = bb
+		wTake = wt
+		bTake = bt
+	}
+	wLast := wx & ^(bKing | bBish)
+	bLast := bx & ^(wKing | wBish)
+	if pawnsBreak(wCone, bCone) {
+		return false
+	}
+	if ((north(sideways(wCone)) & bx) | (south(sideways(bCone)) & wx)) != 0 {
+		return false // a pawn can take one
+	}
+	if (whiteFrozen && wKing != wk) || (blackFrozen && bKing != bk) {
+		return false
+	}
+	if ((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0 {
+		return false
+	}
+	var t4 uint64
+	if whiteFrozen && x.WkHolds {
+		t4 = wk
+	} else {
+		t4 = 0
+	}
+	// does every step square stay held?
+	wHeld := wFixed | wLast | stillBishops(c.Wb, wFixed|wLast, bKing|bBish) | t4
+	var t5 uint64
+	if blackFrozen && x.BkHolds {
+		t5 = bk
+	} else {
+		t5 = 0
+	}
+	bHeld := bFixed | bLast | stillBishops(c.Bb, bFixed|bLast, wKing|wBish) | t5
+	if ((x.WSteps & ^wHeld) | (x.BSteps & ^bHeld)) != 0 {
+		return false
+	}
+	out.WCone = wCone
+	out.BCone = bCone
+	out.WKing = wKing
+	out.BKing = bKing
+	out.WBish = wBish
+	out.BBish = bBish
+	out.Boxed = wx | bx
+	return true
+}
+
+// A quick look first: a rook or queen with a free square beside it. In a game that settles it nearly always.
+func rookOrQueenFree(b []uint64) bool {
+	w := b[WHITE|ROOK] | b[WHITE|QUEEN]
+	v := b[BLACK|ROOK] | b[BLACK|QUEEN]
+	return ((sideways(w) & ^b[WHITE]) | (sideways(v) & ^b[BLACK])) != 0
+}
+
+// The lock detector with knights, rooks or queens on the board: of the sides in ask, those it proves.
+func boxedTest(b []uint64, side int, castling int, ask int) int {
+	wk := b[WHITE|KING]
+	bk := b[BLACK|KING]
+	var none uint64
+	var x Boxes
+	x.Wx = b[WHITE|KNIGHT] | b[WHITE|ROOK] | b[WHITE|QUEEN]
+	x.Bx = b[BLACK|KNIGHT] | b[BLACK|ROOK] | b[BLACK|QUEEN]
+	// A frozen king may hold a step only without a castling right left, and not where a castling leaves
+	// it beside its rook (the tests are not asked after a castling).
+	x.WkHolds = (castling&3) == 0 && (b[WHITE|ROOK]&(((wk&bit(6))>>1)|((wk&bit(2))<<1))) == 0
+	x.BkHolds = (castling&12) == 0 && (b[BLACK|ROOK]&(((bk&bit(62))>>1)|((bk&bit(58))<<1))) == 0
+	var t6 uint64
+	if x.WkHolds {
+		t6 = none
+	} else {
+		t6 = wk
+	}
+	x.WSteps = boxedSteps(b[WHITE|KNIGHT], b[WHITE|ROOK], b[WHITE|QUEEN], b[WHITE] & ^t6)
+	if x.Wx != 0 && x.WSteps == 0 {
+		return 0
+	}
+	var t7 uint64
+	if x.BkHolds {
+		t7 = none
+	} else {
+		t7 = bk
+	}
+	x.BSteps = boxedSteps(b[BLACK|KNIGHT], b[BLACK|ROOK], b[BLACK|QUEEN], b[BLACK] & ^t7)
+	if x.Bx != 0 && x.BSteps == 0 {
+		return 0
+	}
+	var c Census
+	takeCensus(b, side, &c)
+	held := c.Wp | c.Bp | sideways(north(c.Wp)|south(c.Bp))
+	open := ask
+	var s Reach
+	for i := 0; i < 3; i++ {
+		if open == 0 {
+			break
+		}
+		var frozen uint64
+		if i == 0 {
+			frozen = 0
+		} else if i == 1 {
+			frozen = wk
+		} else {
+			frozen = bk
+		}
+		var own uint64
+		if i == 1 {
+			own = x.Wx | c.Wb
+		} else {
+			own = x.Bx | c.Bb
+		}
+		if frozen != 0 && (kingFrom[bits.TrailingZeros64(frozen)] & ^(held|own)) != 0 {
+			continue
+		}
+		if boxedLevel(&c, &x, frozen, &s) {
+			open = netLeaksTo(&c, &s, open)
+		}
+	}
+	return ask & ^open
+}
+
+// The stuck mater: with the side asked about to move, whatever it plays, the mater (kings and pawns only) has
+// no legal move at its next turn. Then the game ends there, and not with the mate of the side asked about.
+func materStuck(b []uint64, flagged int) bool {
+	mater := flagged ^ WHITE
+	white := flagged == WHITE
+	pawns := b[flagged|PAWN]
+	king := b[flagged|KING]
+	enemyPawns := b[mater|PAWN]
+	enemyKing := b[mater|KING]
+	occ := pawns | king | enemyPawns | enemyKing
+	up := ahead(pawns, white)
+	enemyUp := ahead(enemyPawns, !white)
+	if (enemyUp & ^occ) != 0 && (up & ^occ) != 0 {
+		return false
+	}
+	hits := pawnHits(pawns, white)
+	enemyHits := pawnHits(enemyPawns, !white)
+	if (hits & (enemyPawns | enemyKing)) != 0 {
+		return false // a capture is left
+	}
+	one := up & ^occ
+	var t8 uint64
+	if white {
+		t8 = RANK_3
+	} else {
+		t8 = RANK_6
+	}
+	two := ahead(one&t8, white) & ^occ
+	pushes := one | two
+	near := kingFrom[bits.TrailingZeros64(enemyKing)]
+	steps := kingFrom[bits.TrailingZeros64(king)] & ^pawns & ^enemyHits & ^near
+	check := (king & enemyHits) != 0
+	if check && steps == 0 {
+		return false // mated now
+	}
+	stays := pushes != 0 && !check // a pawn moves instead: the king stays
+	if steps == 0 && !stays {
+		return true // stalemate now
+	}
+	var covered uint64 // next to the king wherever it goes
+	if stays {
+		covered = kingFrom[bits.TrailingZeros64(king)]
+	} else {
+		covered = ALL
+	}
+	m := steps
+	for m != 0 {
+		covered &= kingFrom[bits.TrailingZeros64(m)]
+		m &= m - 1
+	}
+	var t9 uint64
+	if steps == 0 {
+		t9 = king
+	} else {
+		t9 = 0
+	}
+	if (enemyUp & ^(pawns | enemyPawns | enemyKing | t9)) != 0 {
+		return false // a pawn may be freed
+	}
+	if (enemyHits & pawns) != 0 {
+		return false // or take one
+	}
+	blocked := pawns & ahead(up&occ, !white) // these pawns keep their attacks
+	if (near & ^(enemyPawns | pawnHits(blocked, white) | covered)) != 0 {
+		return false
+	}
+	if (pushes & (enemyHits | near)) != 0 {
+		return false // a push opens a capture
+	}
+	return (two & sideways(enemyPawns)) == 0 // no en passant
+}
+
+// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
+// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+func forcedStep(b []uint64, side int, after []uint64) bool {
+	them := side ^ WHITE
+	white := side == WHITE
+	king := b[side|KING]
+	own := b[side|PAWN]
+	enemies := b[them|PAWN]
+	checking := pawnHits(king, white) & enemies
+	if checking == 0 {
+		return false
+	}
+	step := kingFrom[bits.TrailingZeros64(king)] & ^own & ^pawnHits(enemies, !white) & ^kingFrom[bits.TrailingZeros64(b[them|KING])]
+	if step == 0 || several(step) || (pawnHits(checking, !white)&own) != 0 {
+		return false
+	}
+	for i := 0; i < 16; i++ {
+		after[i] = b[i]
+	}
+	after[side|KING] = step
+	after[side] = (b[side] & ^king) | step
+	after[them|PAWN] = enemies & ^step
+	after[them] = b[them] & ^step
+	return true
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+func simpleTest(b []uint64, side int, ask int) int {
+	var c Census
+	takeCensus(b, side, &c)
+	held := c.Wp | c.Bp | sideways(north(c.Wp)|south(c.Bp))
+	gaps := north(c.Wp) & south(c.Bp) & ^(c.Wp | c.Bp)
+	var pairs int
+	if gaps == 0 {
+		pairs = 0
+	} else {
+		pairs = bits.OnesCount64(gaps)
+	}
+	open := ask
+	var s Reach
+	for i := 0; i < 3; i++ {
+		if open == 0 {
+			break
+		}
+		var frozen uint64
+		if i == 0 {
+			frozen = 0
+		} else if i == 1 {
+			frozen = c.Wk
+		} else {
+			frozen = c.Bk
+		}
+		if frozen != 0 && (kingFrom[bits.TrailingZeros64(frozen)] & ^held) != 0 {
+			continue
+		}
+		if pairs > 0 {
+			open &^= pairsLevel(&c, gaps, pairs, frozen, open)
+		} else {
+			if lockLevel(&c, frozen, &s) {
+				open = netLeaksTo(&c, &s, open)
+			}
+		}
+	}
+	if (open&askBit(side)) != 0 && (c.Wb|c.Bb) == 0 && materStuck(b, side) {
+		open &^= askBit(side)
+	}
+	return ask & ^open
+}
+
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+func lockBoard(b []uint64, side int, castling int, ask int) int {
+	bishops := b[WHITE|BISHOP] | b[BLACK|BISHOP]
+	simple := b[WHITE|PAWN] | b[BLACK|PAWN] | b[WHITE|KING] | b[BLACK|KING] | bishops
+	if (b[WHITE] | b[BLACK]) != simple {
+		if rookOrQueenFree(b) {
+			return 0
+		}
+		return boxedTest(b, side, castling, ask)
+	}
+	if bishops == 0 {
+		var after [16]uint64
+		if forcedStep(b, side, after[:]) {
+			return simpleTest(after[:], side^WHITE, ask)
+		}
+	}
+	return simpleTest(b, side, ask)
+}
+
+// ==== 6. The stuck mater and the stalemated side, move by move ====
+
+// With the side asked about to move and a mater of a king and pawns: does every legal move of that side
+// leave the mater without a legal move? Then the game ends at the mater's turn, and the side is never
+// mated. Decided on the bitboards; no position is searched. And the other way round, the stalemated side:
+// whatever the mater plays, the side asked about (a king and pawns) is stalemated.
+
+// Has the side `mover` (a king and pawns, to move) a legal move on the bitboards b? enPassant: the square
+// behind a double step just made (64: none). An en passant capture counts even where a pin along
+// the rank forbids it, so "none" is always right.
+func canMove(b []uint64, mover int, enPassant int) bool {
+	other := mover ^ WHITE
+	white := mover == WHITE
+	pawns := b[mover|PAWN]
+	king := b[mover|KING]
+	occ := b[WHITE] | b[BLACK]
+	k := bits.TrailingZeros64(king)
+	steps := kingFrom[k] & ^b[mover]
+	if steps != 0 && (steps & ^attacksOf(b, other, occ & ^king)) != 0 {
+		return true
+	}
+	if pawns == 0 {
+		return false
+	}
+	bishops := b[other|BISHOP] | b[other|QUEEN]
+	rooks := b[other|ROOK] | b[other|QUEEN]
+	checking := (pawnHits(king, white) & b[other|PAWN]) | (knightFrom[k] & b[other|KNIGHT]) | slidersOn(k, occ, bishops, rooks)
+	if several(checking) {
+		return false
+	}
+	var evade uint64
+	if checking == 0 {
+		evade = ALL
+	} else {
+		evade = squaresBetween(k, bits.TrailingZeros64(checking)) | checking
+	}
+	var pinned uint64
+	snipers := snipersOn(k, bishops, rooks)
+	for snipers != 0 {
+		onLine := squaresBetween(k, bits.TrailingZeros64(snipers)) & occ
+		snipers &= snipers - 1
+		if onLine != 0 && !several(onLine) {
+			pinned |= onLine & pawns
+		}
+	}
+	var passant uint64
+	if enPassant < 64 {
+		passant = bit(enPassant)
+	} else {
+		passant = 0
+	}
+	for pawns != 0 {
+		from := bits.TrailingZeros64(pawns)
+		pawn := bit(from)
+		one := ahead(pawn, white) & ^occ
+		var t10 uint64
+		if white {
+			t10 = RANK_3
+		} else {
+			t10 = RANK_6
+		}
+		two := ahead(one&t10, white) & ^occ
+		hits := pawnHits(pawn, white)
+		var line uint64
+		if (pinned & pawn) != 0 {
+			line = lineThrough(k, from)
+		} else {
+			line = ALL
+		}
+		capture := hits & passant & line
+		pawns &= pawns - 1
+		if ((one | two | (hits & b[other])) & line & evade) != 0 {
+			return true
+		}
+		// an en passant capture answers the check of the pawn it takes too
+		if capture != 0 && (checking == 0 || ((ahead(capture, !white)&checking)|(evade&capture)) != 0) {
 			return true
 		}
 	}
 	return false
 }
 
-// The step squares of one side's knights, rooks (and queens: o) and queens, and false when one of
-// them is not held by its own men (own).
-func boxSteps(knights, o, queens, own uint64) (uint64, bool) {
-	s := sideways(o) | north(o) | south(o) | diagonal(queens) | knight(knights)
-	return s, s&^own == 0
-}
-
-// The stuck mater: the flagged side is to move and, whatever it plays, the mater has no legal move
-// left (kings and pawns only): the game ends at the mater's turn.
-func stuckMater(p Pieces, white bool) bool {
-	if p.WhiteToMove != white || p.EnPassant {
-		return false
-	}
-	if p.WhiteBishops|p.BlackBishops|p.WhiteKnights|p.BlackKnights|p.WhiteRooks|p.BlackRooks|p.WhiteQueens|p.BlackQueens != 0 {
-		return false
-	}
-	fp, mp, fk, mk := p.WhitePawns, p.BlackPawns, p.WhiteKing, p.BlackKing
-	fwd, back, start := north, south, rank3 // ahead and behind, for the flagged side; its double steps' rank
-	if !white {
-		fp, mp, fk, mk = p.BlackPawns, p.WhitePawns, p.BlackKing, p.WhiteKing
-		fwd, back, start = south, north, rank6
-	}
-	occ := fp | mp | fk | mk
-	// A mater's pawn with an empty square ahead is never stuck; then only a stalemate now is left to
-	// find, which a flagged pawn's push rules out.
-	if back(mp)&^occ != 0 && fwd(fp)&^occ != 0 {
-		return false
-	}
-	fAttack, mAttack := sideways(fwd(fp)), sideways(back(mp))
-	if fAttack&(mp|mk) != 0 {
-		return false // 1. the flagged side has no capture
-	}
-	single := fwd(fp) &^ occ
-	double := fwd(single&start) &^ occ
-	pushes := single | double
-	near := steps(mk)
-	kingTo := steps(fk) &^ fp &^ mAttack &^ near // the flagged king's steps now
-	inCheck := fk&mAttack != 0
-	if inCheck && kingTo == 0 {
-		return false // mated now
-	}
-	stays := pushes != 0 && !inCheck // a pawn may move instead of the king
-	if kingTo == 0 && !stays {
-		return true // no move, no check: stalemate now
-	}
-	// The squares next to every square the flagged king may stand on after its move.
-	cover := ^uint64(0)
-	if stays {
-		cover = steps(fk)
-	}
-	for k := kingTo; k != 0; k &= k - 1 {
-		cover &= steps(k & -k)
-	}
-	// 2. the mater's pawns are blocked by men that stay, and attack no flagged pawn
-	blockers := fp | mp | mk
-	if kingTo == 0 {
-		blockers |= fk
-	}
-	if (back(mp)&^blockers)|(mAttack&fp) != 0 {
-		return false
-	}
-	// 3. every square next to the mater's king: its own pawn, attacked by a flagged pawn that cannot
-	//    move now, or next to the flagged king wherever it goes
-	still := fp & back(fwd(fp)&occ)
-	if near&^(mp|sideways(fwd(still))|cover) != 0 {
-		return false
-	}
-	// 4. no push lands where a mater's pawn attacks or next to its king, nor lets it take en passant
-	return (pushes&(mAttack|near))|(double&sideways(mp)) == 0
-}
-
-// The forced step: the side to move is in a pawn's check, with kings and pawns only, and its one
-// legal move is a step of its king. The position after it, and false when there is none.
-func forcedStep(p Pieces) (Pieces, bool) {
-	if p.EnPassant || p.WhiteBishops|p.BlackBishops|p.WhiteKnights|p.BlackKnights|p.WhiteRooks|p.BlackRooks|p.WhiteQueens|p.BlackQueens != 0 {
-		return p, false
-	}
-	var k, ek, own, enemy, checkers, attacked uint64
-	if p.WhiteToMove {
-		k, ek, own, enemy = p.WhiteKing, p.BlackKing, p.WhitePawns, p.BlackPawns
-		checkers, attacked = sideways(north(k))&enemy, sideways(south(enemy))
+// After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+// a legal move? With quiet, a move that gives check counts as one that leaves it a move.
+func leavesAMove(b []uint64, side int, from int, to int, kind int, now int, two bool, enPassant bool, quiet bool) bool {
+	mater := side ^ WHITE
+	var after [16]uint64
+	t := bit(to)
+	var taken uint64
+	if enPassant {
+		taken = ahead(t, mater == WHITE)
 	} else {
-		k, ek, own, enemy = p.BlackKing, p.WhiteKing, p.BlackPawns, p.WhitePawns
-		checkers, attacked = sideways(south(k))&enemy, sideways(north(enemy))
+		taken = t & b[mater]
 	}
-	if checkers == 0 {
-		return p, false
+	for i := 0; i < 16; i++ {
+		after[i] = b[i]
 	}
-	to := steps(k) &^ own &^ attacked &^ steps(ek)
-	if count(to) != 1 {
-		return p, false
-	}
-	takers := sideways(south(checkers)) & own
-	if !p.WhiteToMove {
-		takers = sideways(north(checkers)) & own
-	}
-	if takers != 0 {
-		return p, false // a pawn may take instead
-	}
-	q := p
-	q.EnPassant = false
-	if p.WhiteToMove {
-		q.WhiteKing, q.BlackPawns = to, p.BlackPawns&^to
+	after[side|kind] ^= bit(from)
+	after[side] ^= bit(from) | t
+	after[mater|PAWN] &^= taken
+	after[mater] &^= taken
+	after[side|now] |= t
+	var t11 int
+	if two {
+		t11 = (from + to) >> 1
 	} else {
-		q.BlackKing, q.WhitePawns = to, p.WhitePawns&^to
+		t11 = 64
 	}
-	q.WhiteToMove = !p.WhiteToMove
-	return q, true
+	if canMove(after[:], mater, t11) {
+		return true
+	}
+	return quiet && (attacksOf(after[:], side, after[WHITE]|after[BLACK])&after[mater|KING]) != 0
 }
 
-// ─── The stalemated flagged side ────────────────────────────────────────────────────────────
-// Men as 12 sets: White's pawns, knights, bishops, rooks, queens and king, then Black's.
-
-type men [12]uint64
-
-const (
-	pawn = iota
-	knightKind
-	bishop
-	rook
-	queen
-	king
-)
-
-var diagonals = [4][2]int{{1, 1}, {-1, 1}, {1, -1}, {-1, -1}}
-var lines = [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
-
-// A move: from, to, a pawn taken en passant, the square a double step passes, the kind and the kind after it.
-type move struct {
-	from, to, victim, passed uint64
-	kind, now                int
+// Does every legal move of `side`, to move, leave the other side (a king and pawns only) without one? With
+// quiet every move must be a stalemate, and there must be a move unless noneIsRight. No answer
+// (false) with a castling right of side's, or where no single move can mend what is open.
+var PIECE_KINDS = [4]uint8{
+	KNIGHT, BISHOP, ROOK, QUEEN,
 }
 
-// The squares from the square s in the direction (df, dr), up to the first man (included).
-func ray(s uint64, df, dr int, occ uint64) uint64 {
-	sq := bits.TrailingZeros64(s)
-	f, r, out := sq%8+df, sq/8+dr, uint64(0)
-	for f >= 0 && f < 8 && r >= 0 && r < 8 {
-		t := uint64(1) << (8*r + f)
-		out |= t
-		if occ&t != 0 {
-			break
-		}
-		f, r = f+df, r+dr
+func everyMoveSticks(b []uint64, side int, castling int, enPassant int, quiet bool, noneIsRight bool) bool {
+	mater := side ^ WHITE
+	white := side == WHITE
+	enemyPawns := b[mater|PAWN]
+	enemyKing := b[mater|KING]
+	own := b[side]
+	king := b[side|KING]
+	occ := b[WHITE] | b[BLACK]
+	if b[mater] != (enemyPawns | enemyKing) {
+		return false
 	}
-	return out
-}
-
-// Every man of side (0 White, 1 Black).
-func (m *men) of(side int) uint64 {
-	b := 6 * side
-	return m[b] | m[b+1] | m[b+2] | m[b+3] | m[b+4] | m[b+5]
-}
-
-func fwd(side int, s uint64) uint64 {
-	if side == 0 {
-		return north(s)
+	var t12 int
+	if white {
+		t12 = 3
+	} else {
+		t12 = 12
 	}
-	return south(s)
-}
-
-// Every square the men of side attack, the board occupied as occ.
-func (m *men) attacks(side int, occ uint64) uint64 {
-	b := 6 * side
-	a := sideways(fwd(side, m[b])) | knight(m[b+knightKind]) | steps(m[b+king])
-	for s := m[b+bishop] | m[b+queen]; s != 0; s &= s - 1 {
-		for _, d := range diagonals {
-			a |= ray(s&-s, d[0], d[1], occ)
-		}
+	if (castling & t12) != 0 {
+		return false
 	}
-	for s := m[b+rook] | m[b+queen]; s != 0; s &= s - 1 {
-		for _, d := range lines {
-			a |= ray(s&-s, d[0], d[1], occ)
-		}
+	enemyHits := pawnHits(enemyPawns, !white)
+	if !quiet && (several(ahead(enemyPawns, !white) & ^occ) || several(enemyHits&own)) {
+		return false
 	}
-	return a
-}
-
-// The legal moves of side, to move, which has a king, pawns and bishops only. A promotion is four
-// moves. ep: the square behind the other side's double step (0: none).
-func (m *men) legalMoves(side int, ep uint64) []move {
-	b, o := 6*side, 6*(1-side)
-	own, occ, k := m.of(side), m.of(0)|m.of(1), m[b+king]
-	them := m.of(1-side) &^ m[o+king]
-	var moves []move
-	for t := steps(k) &^ own &^ m.attacks(1-side, occ&^k); t != 0; t &= t - 1 {
-		moves = append(moves, move{k, t & -t, 0, 0, king, king})
+	checking := pawnHits(king, white) & enemyPawns
+	check := checking != 0
+	twice := several(checking)
+	any := false
+	if twice && !quiet {
+		return false
 	}
-	// checks on the king, and the men pinned to it (each may move along its line only)
-	checkers := (sideways(fwd(side, k)) & m[o+pawn]) | (knight(k) & m[o+knightKind])
-	block := ^uint64(0)
-	pins := map[uint64]uint64{}
-	for l, dirs := range [2][4][2]int{diagonals, lines} {
-		sliders := m[o+bishop] | m[o+queen]
-		if l == 1 {
-			sliders = m[o+rook] | m[o+queen]
-		}
-		for _, d := range dirs {
-			r := ray(k, d[0], d[1], occ)
-			first := r & occ
-			if first&sliders != 0 {
-				checkers |= first
-				block = r
-			} else if first&own != 0 {
-				if beyond := ray(first, d[0], d[1], occ); beyond&occ&sliders != 0 {
-					pins[first] = r | beyond
-				}
-			}
-		}
+	var allowed uint64 // in check: the king's steps, and taking the checking pawn
+	if !check {
+		allowed = ALL
+	} else if twice {
+		allowed = 0
+	} else {
+		allowed = checking
 	}
-	if count(checkers) >= 2 {
-		return moves
-	}
-	evade := ^uint64(0)
-	if checkers != 0 {
-		evade = checkers
-		if block != ^uint64(0) {
-			evade = block
-		}
-	}
-	lineOf := func(s uint64) uint64 {
-		if l, ok := pins[s]; ok {
-			return l
-		}
-		return ^uint64(0)
-	}
-	for s := m[b+bishop]; s != 0; s &= s - 1 {
-		from, to := s&-s, uint64(0)
-		for _, d := range diagonals {
-			to |= ray(from, d[0], d[1], occ)
-		}
-		for t := to &^ own &^ m[o+king] & evade & lineOf(from); t != 0; t &= t - 1 {
-			moves = append(moves, move{from, t & -t, 0, 0, bishop, bishop})
-		}
-	}
-	for s := m[b+pawn]; s != 0; s &= s - 1 {
-		from := s & -s
-		line := lineOf(from)
-		one := fwd(side, from) &^ occ
-		start := rank3
-		if side == 1 {
-			start = rank6
-		}
-		two := fwd(side, one&start) &^ occ
-		hit := sideways(fwd(side, from))
-		for t := (one | (hit & them)) & evade & line; t != 0; t &= t - 1 {
-			to := t & -t
-			if to&(rank1|rank8) != 0 {
-				for _, now := range []int{queen, rook, bishop, knightKind} {
-					moves = append(moves, move{from, to, 0, 0, pawn, now})
-				}
-			} else {
-				moves = append(moves, move{from, to, 0, 0, pawn, pawn})
-			}
-		}
-		for t := two & evade & line; t != 0; t &= t - 1 {
-			moves = append(moves, move{from, t & -t, 0, one, pawn, pawn})
-		}
-		if e := hit & ep & line; e != 0 {
-			victim := south(e)
-			if side == 1 {
-				victim = north(e)
-			}
-			if checkers == 0 || checkers&victim != 0 || e&evade != 0 {
-				moves = append(moves, move{from, e, victim, 0, pawn, pawn})
-			}
-		}
-	}
-	return moves
-}
-
-// The men after side plays mv.
-func (m *men) play(side int, mv move) men {
-	r := *m
-	o := 6 * (1 - side)
-	for i := o; i < o+6; i++ {
-		r[i] &^= mv.to | mv.victim
-	}
-	r[6*side+mv.kind] &^= mv.from
-	r[6*side+mv.now] |= mv.to
-	return r
-}
-
-// Has side, to move, no legal move, its king in no check?
-func (m *men) stalemated(side int, ep uint64) bool {
-	return m.attacks(1-side, m.of(0)|m.of(1))&m[6*side+king] == 0 && len(m.legalMoves(side, ep)) == 0
-}
-
-// Does every move of moves (side's) leave the other side stalemated?
-func (m *men) everyMoveStalemates(side int, moves []move) bool {
-	for _, mv := range moves {
-		r := m.play(side, mv)
-		if !r.stalemated(1-side, mv.passed) {
+	k := bits.TrailingZeros64(king)
+	targets := kingFrom[k] & ^own & ^enemyHits & ^kingFrom[bits.TrailingZeros64(enemyKing)]
+	for targets != 0 {
+		any = true
+		if leavesAMove(b, side, k, bits.TrailingZeros64(targets), KING, KING, false, false, quiet) {
 			return false
 		}
+		targets &= targets - 1
 	}
-	return true
+	for i := 0; i < 4; i++ {
+		kind := int(PIECE_KINDS[i])
+		pieces := b[side|kind]
+		for pieces != 0 {
+			from := bits.TrailingZeros64(pieces)
+			pieces &= pieces - 1
+			targets = 0
+			if kind == KNIGHT {
+				targets = knightFrom[from]
+			}
+			if kind == BISHOP || kind == QUEEN {
+				targets |= bishopFrom(from, occ)
+			}
+			if kind == ROOK || kind == QUEEN {
+				targets |= rookFrom(from, occ)
+			}
+			targets &= ^own & allowed
+			for targets != 0 {
+				any = true
+				if leavesAMove(b, side, from, bits.TrailingZeros64(targets), kind, kind, false, false, quiet) {
+					return false
+				}
+				targets &= targets - 1
+			}
+		}
+	}
+	var passant uint64
+	if enPassant == NO_SQUARE {
+		passant = 0
+	} else {
+		passant = bit(enPassant)
+	}
+	pawns := b[side|PAWN]
+	if check && (twice || (ahead(passant, !white)&checking) == 0) {
+		passant = 0
+	}
+	for pawns != 0 {
+		from := bits.TrailingZeros64(pawns)
+		hits := pawnHits(bit(from), white)
+		var one uint64
+		if check {
+			one = 0
+		} else {
+			one = ahead(bit(from), white) & ^occ
+		}
+		var t13 uint64
+		if white {
+			t13 = RANK_3
+		} else {
+			t13 = RANK_6
+		}
+		two := ahead(one&t13, white) & ^occ
+		pawns &= pawns - 1
+		targets = one | two | (hits & b[mater] & allowed) | (hits & passant)
+		for targets != 0 {
+			to := bits.TrailingZeros64(targets)
+			any = true
+			targets &= targets - 1
+			if to < 8 || to > 55 {
+				for i := 0; i < 4; i++ {
+					if leavesAMove(b, side, from, to, PAWN, int(PIECE_KINDS[i]), false, false, quiet) {
+						return false
+					}
+				}
+			} else if leavesAMove(b, side, from, to, PAWN, PAWN, (two&bit(to)) != 0, (hits&passant&bit(to)) != 0, quiet) {
+				return false
+			}
+		}
+	}
+	var t14 bool
+	if quiet {
+		t14 = noneIsRight
+	} else {
+		t14 = !check
+	}
+	return any || t14
 }
 
-// StalematedFlagged is the last rule, the stalemated flagged side: a king and pawns that, whatever
-// the mater (a king, pawns and bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
-// move: it has a legal move, and each one does that. With the flagged side to move: it has exactly
-// one legal move (a promotion is four), after which every move of the mater's, if it has any, does
-// that (with none, that one move ended the game). Not with an en passant right.
-func StalematedFlagged(p Pieces, white bool) bool {
-	m := men{p.WhitePawns, p.WhiteKnights, p.WhiteBishops, p.WhiteRooks, p.WhiteQueens, p.WhiteKing,
-		p.BlackPawns, p.BlackKnights, p.BlackBishops, p.BlackRooks, p.BlackQueens, p.BlackKing}
-	f := 1
+// The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
+// has none or more than one.
+func onlyMove(b []uint64, side int) int {
+	other := side ^ WHITE
+	move := -1
+	white := side == WHITE
+	pawns := b[side|PAWN]
+	king := b[side|KING]
+	occ := b[WHITE] | b[BLACK]
+	k := bits.TrailingZeros64(king)
+	steps := kingFrom[k] & ^b[side]
+	if steps != 0 {
+		steps &^= attacksOf(b, other, occ & ^king)
+	}
+	if several(steps) {
+		return -1
+	}
+	if steps != 0 {
+		move = k | (bits.TrailingZeros64(steps) << 6)
+	}
+	bishops := b[other|BISHOP] | b[other|QUEEN]
+	rooks := b[other|ROOK] | b[other|QUEEN]
+	checking := (pawnHits(king, white) & b[other|PAWN]) | (knightFrom[k] & b[other|KNIGHT]) | slidersOn(k, occ, bishops, rooks)
+	if several(checking) {
+		return move
+	}
+	var evade uint64
+	if checking == 0 {
+		evade = ALL
+	} else {
+		evade = squaresBetween(k, bits.TrailingZeros64(checking)) | checking
+	}
+	var pinned uint64
+	snipers := snipersOn(k, bishops, rooks)
+	for snipers != 0 {
+		onLine := squaresBetween(k, bits.TrailingZeros64(snipers)) & occ
+		snipers &= snipers - 1
+		if onLine != 0 && !several(onLine) {
+			pinned |= onLine & pawns
+		}
+	}
+	for pawns != 0 {
+		from := bits.TrailingZeros64(pawns)
+		pawn := bit(from)
+		one := ahead(pawn, white) & ^occ
+		var t15 uint64
+		if white {
+			t15 = RANK_3
+		} else {
+			t15 = RANK_6
+		}
+		two := ahead(one&t15, white) & ^occ
+		targets := (one | two | (pawnHits(pawn, white) & b[other])) & evade
+		pawns &= pawns - 1
+		if (pinned & pawn) != 0 {
+			targets &= lineThrough(k, from)
+		}
+		if targets == 0 {
+			continue
+		}
+		if move >= 0 || several(targets) || (targets&(RANK_1|RANK_8)) != 0 {
+			return -1 // a promotion is four moves
+		}
+		move = from | (bits.TrailingZeros64(targets) << 6)
+	}
+	return move
+}
+
+// The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
+// moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+// en passant right.
+func stalematedOn(b []uint64, side int, castling int, flagged int) bool {
+	mater := flagged ^ WHITE
+	if b[flagged] != (b[flagged|PAWN] | b[flagged|KING]) {
+		return false
+	}
+	if (b[mater|KNIGHT] | b[mater|ROOK] | b[mater|QUEEN]) != 0 {
+		return false
+	}
+	if side == mater {
+		return everyMoveSticks(b, mater, castling, NO_SQUARE, true, false)
+	}
+	move := onlyMove(b, flagged)
+	if move < 0 {
+		return false
+	}
+	from := move & 63
+	to := move >> 6
+	f := bit(from)
+	t := bit(to)
+	var after [16]uint64
+	for i := 0; i < 16; i++ {
+		after[i] = b[i]
+	}
+	after[mater|PAWN] &^= t
+	after[mater|BISHOP] &^= t
+	after[mater] &^= t
+	var t16 int
+	if (b[flagged|KING] & f) != 0 {
+		t16 = KING
+	} else {
+		t16 = PAWN
+	}
+	after[flagged|t16] ^= f | t
+	after[flagged] ^= f | t
+	two := (b[flagged|PAWN]&f) != 0 && (to == from+16 || from == to+16)
+	var t17 int
+	if two {
+		t17 = (from + to) >> 1
+	} else {
+		t17 = NO_SQUARE
+	}
+	return everyMoveSticks(after[:], mater, castling, t17, true, true)
+}
+
+// ==== 7. The answers ====
+
+// No game reaches a board without both kings, or with the two side by side.
+func kingsStand(p *Pieces) bool {
+	if p.WhiteKing == 0 || p.BlackKing == 0 || several(p.WhiteKing) || several(p.BlackKing) {
+		return false
+	}
+	return (zone(p.WhiteKing) & p.BlackKing) == 0
+}
+
+// The bitboards by colour and kind; [WHITE] and [BLACK]: all men of a side.
+func writeBoards(p *Pieces, b []uint64) {
+	b[WHITE|PAWN] = p.WhitePawns
+	b[BLACK|PAWN] = p.BlackPawns
+	b[WHITE|KING] = p.WhiteKing
+	b[BLACK|KING] = p.BlackKing
+	b[WHITE|BISHOP] = p.WhiteBishops
+	b[BLACK|BISHOP] = p.BlackBishops
+	b[WHITE|KNIGHT] = p.WhiteKnights
+	b[BLACK|KNIGHT] = p.BlackKnights
+	b[WHITE|ROOK] = p.WhiteRooks
+	b[BLACK|ROOK] = p.BlackRooks
+	b[WHITE|QUEEN] = p.WhiteQueens
+	b[BLACK|QUEEN] = p.BlackQueens
+	b[WHITE] = p.WhitePawns | p.WhiteKing | p.WhiteBishops | p.WhiteKnights | p.WhiteRooks | p.WhiteQueens
+	b[BLACK] = p.BlackPawns | p.BlackKing | p.BlackBishops | p.BlackKnights | p.BlackRooks | p.BlackQueens
+}
+
+// Of the sides in ask, those that the lock proves, and with `stalemates` those that the last rule proves, the
+// stalemated flagged side.
+func provenSides(p *Pieces, ask int, locks bool, stalemates bool) int {
+	if p.EnPassant || !kingsStand(p) {
+		return 0
+	}
+	var b [16]uint64
+	writeBoards(p, b[:])
+	var side int
+	if p.WhiteToMove {
+		side = WHITE
+	} else {
+		side = BLACK
+	}
+	var t18 int
+	if p.WhiteCastles {
+		t18 = 3
+	} else {
+		t18 = 0
+	}
+	var t19 int
+	if p.BlackCastles {
+		t19 = 12
+	} else {
+		t19 = 0
+	}
+	castling := t18 | t19
+	var proven int
+	if locks {
+		proven = lockBoard(b[:], side, castling, ask)
+	} else {
+		proven = 0
+	}
+	if stalemates {
+		if (ask & ^proven & ASK_WHITE) != 0 && stalematedOn(b[:], side, castling, WHITE) {
+			proven |= ASK_WHITE
+		}
+		if (ask & ^proven & ASK_BLACK) != 0 && stalematedOn(b[:], side, castling, BLACK) {
+			proven |= ASK_BLACK
+		}
+	}
+	return proven
+}
+
+// Can White (white = true) or Black never be mated, by the lock detector?
+func CannotBeMated(p *Pieces, white bool) bool {
+	var t20 int
 	if white {
-		f = 0
+		t20 = ASK_WHITE
+	} else {
+		t20 = ASK_BLACK
 	}
-	b, o := 6*f, 6*(1-f)
-	// no game reaches a board without a king, or with the two side by side
-	if m[king] == 0 || m[6+king] == 0 || steps(m[king])&m[6+king] != 0 {
+	return provenSides(p, t20, true, true) != 0
+}
+
+// Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position).
+func NeverMated(p *Pieces) int {
+	return provenSides(p, ASK_BOTH, true, true)
+}
+
+// Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+// stalemated flagged side.
+func Locked(p *Pieces, white bool) bool {
+	var t21 int
+	if white {
+		t21 = ASK_WHITE
+	} else {
+		t21 = ASK_BLACK
+	}
+	return provenSides(p, t21, true, false) != 0
+}
+
+func StalematedFlagged(p *Pieces, white bool) bool {
+	var t22 int
+	if white {
+		t22 = ASK_WHITE
+	} else {
+		t22 = ASK_BLACK
+	}
+	return provenSides(p, t22, false, true) != 0
+}
+
+// ==== 8. A FEN's pieces ====
+
+// The first byte of the text's next field from i on: past what is left of this one, and the spaces.
+func nextField(text []uint8, n int, i int) int {
+	for i < n && int(text[i]) != ' ' {
+		i++
+	}
+	for i < n && int(text[i]) == ' ' {
+		i++
+	}
+	return i
+}
+
+// A letter of the castling field: does it name a right whose king and rook stand in place?
+func rightStands(p *Pieces, c int, white bool) bool {
+	var king uint64
+	if white {
+		king = p.WhiteKing & RANK_1
+	} else {
+		king = p.BlackKing & RANK_8
+	}
+	var rooks uint64
+	if white {
+		rooks = p.WhiteRooks & RANK_1
+	} else {
+		rooks = p.BlackRooks & RANK_8
+	}
+	if king == 0 {
 		return false
 	}
-	if p.EnPassant || m[b+knightKind]|m[b+bishop]|m[b+rook]|m[b+queen] != 0 || m[o+knightKind]|m[o+rook]|m[o+queen] != 0 {
-		return false
+	var up int
+	if white {
+		up = c
+	} else {
+		up = c - 32
 	}
-	if p.WhiteToMove != white {
-		moves := m.legalMoves(1-f, 0)
-		return len(moves) > 0 && m.everyMoveStalemates(1-f, moves)
+	kingFile := bits.TrailingZeros64(king) & 7
+	for rooks != 0 {
+		file := bits.TrailingZeros64(rooks) & 7
+		rooks &= rooks - 1
+		if up == 'K' && file > kingFile {
+			return true
+		}
+		if up == 'Q' && file < kingFile {
+			return true
+		}
+		if up != 'K' && up != 'Q' && file == up-'A' && file != kingFile {
+			return true
+		}
 	}
-	only := m.legalMoves(f, 0)
-	if len(only) != 1 {
-		return false
+	return false
+}
+
+// For every byte that a FEN's men are written with: in the low four bits the set it goes to (P p K k B b N n R r Q q, 0 to
+// 11; anything unknown is a q; 12: a number, no man), above them how many squares it passes, less one.
+var FEN_MAN = [128]uint8{
+	11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+	11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 12, 28, 44, 60, 76, 92, 108,
+	124, 11, 11, 11, 11, 11, 11, 11, 11, 11, 4, 11, 11, 11, 11, 11, 11, 11, 11, 2, 11, 11, 6, 11, 0, 10, 8, 11, 11,
+	11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 5, 11, 11, 11, 11, 11, 11, 11, 11, 3, 11, 11, 7, 11, 1, 11,
+	9, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+}
+
+// The men of a FEN, given as its n bytes, into p, which is empty. Where its next field begins.
+func readBoard(p *Pieces, text []uint8, n int) int {
+	var sets [13]uint64
+	i := 0
+	sq := 56
+	end := 64
+	for k := 0; k < 13; k++ {
+		sets[k] = 0
 	}
-	q := m.play(f, only[0])
-	return q.everyMoveStalemates(1-f, q.legalMoves(1-f, only[0].passed))
+	for i < n && int(text[i]) != ' ' {
+		c := int(text[i])
+		i++
+		if c == '/' {
+			end -= 8
+			sq = end - 8
+			if end == 0 {
+				break
+			}
+			continue
+		}
+		var man int
+		if c < 128 {
+			man = int(FEN_MAN[c])
+		} else {
+			man = 11
+		}
+		if sq < end {
+			sets[man&15] |= bit(sq)
+		}
+		sq += (man >> 4) + 1
+	}
+	p.WhitePawns = sets[0]
+	p.BlackPawns = sets[1]
+	p.WhiteKing = sets[2]
+	p.BlackKing = sets[3]
+	p.WhiteBishops = sets[4]
+	p.BlackBishops = sets[5]
+	p.WhiteKnights = sets[6]
+	p.BlackKnights = sets[7]
+	p.WhiteRooks = sets[8]
+	p.BlackRooks = sets[9]
+	p.WhiteQueens = sets[10]
+	p.BlackQueens = sets[11]
+	return nextField(text, n, i)
+}
+
+// The fields after them, from i on: whose move it is, the castling rights and the en passant square, which counts only if
+// a pawn can capture onto it.
+func readFields(p *Pieces, text []uint8, n int, from int) {
+	white := from >= n || int(text[from]) != 'b'
+	i := nextField(text, n, from)
+	p.WhiteToMove = white
+	for i < n && int(text[i]) != ' ' {
+		c := int(text[i])
+		i++
+		if c >= 'A' && c <= 'Z' && rightStands(p, c, true) {
+			p.WhiteCastles = true
+		}
+		if c >= 'a' && c <= 'z' && rightStands(p, c, false) {
+			p.BlackCastles = true
+		}
+	}
+	i = nextField(text, n, i)
+	if i+1 >= n {
+		return
+	}
+	targetFile := int(text[i]) - 'a'
+	targetRank := int(text[i+1]) - '1'
+	if targetFile < 0 || targetFile > 7 || targetRank < 0 || targetRank > 7 {
+		return
+	}
+	target := bit(8*targetRank + targetFile)
+	var t23 uint64
+	if white {
+		t23 = sideways(south(target)) & p.WhitePawns
+	} else {
+		t23 = sideways(north(target)) & p.BlackPawns
+	}
+	p.EnPassant = t23 != 0
+}
+
+func readPieces(p *Pieces, text []uint8, n int) {
+	from := readBoard(p, text, n)
+	readFields(p, text, n, from)
+}
+
+// FromFen reads the pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+func FromFen(fen string) *Pieces {
+	p := new(Pieces)
+	readPieces(p, []byte(fen), len(fen))
+	return p
 }

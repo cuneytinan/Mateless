@@ -19,12 +19,12 @@ static bool can_move(const U64 *b, int mover, int en_passant) {
     if (pawns == 0) return false;
     U64 bishops = b[other | BISHOP] | b[other | QUEEN], rooks = b[other | ROOK] | b[other | QUEEN];
     U64 checking = (pawn_hits(king, white) & b[other | PAWN]) | (knight_from[k] & b[other | KNIGHT]) |
-                   (bishop_from(k, occ) & bishops) | (rook_from(k, occ) & rooks);
+                   sliders_on(k, occ, bishops, rooks);
     if (several(checking)) return false;
-    U64 evade = checking == 0 ? ALL : between[k << 6 | lsb(checking)] | checking;
-    U64 pinned = 0, snipers = (bishop_open[k] & bishops) | (rook_open[k] & rooks);
+    U64 evade = checking == 0 ? ALL : squares_between(k, lsb(checking)) | checking;
+    U64 pinned = 0, snipers = snipers_on(k, bishops, rooks);
     while (snipers != 0) {
-        U64 on_line = between[k << 6 | lsb(snipers)] & occ;
+        U64 on_line = squares_between(k, lsb(snipers)) & occ;
         snipers &= snipers - 1;
         if (on_line != 0 && !several(on_line)) pinned |= on_line & pawns;
     }
@@ -33,7 +33,7 @@ static bool can_move(const U64 *b, int mover, int en_passant) {
         int from = lsb(pawns);
         U64 pawn = bit(from), one = ahead(pawn, white) & ~occ;
         U64 two = ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ, hits = pawn_hits(pawn, white);
-        U64 line = (pinned & pawn) != 0 ? line_of[k << 6 | from] : ALL;
+        U64 line = (pinned & pawn) != 0 ? line_through(k, from) : ALL;
         U64 capture = hits & passant & line;
         pawns &= pawns - 1;
         if (((one | two | (hits & b[other])) & line & evade) != 0) return true;
@@ -139,12 +139,12 @@ static int only_move(const U64 *b, int side) {
     if (steps != 0) move = k | lsb(steps) << 6;
     U64 bishops = b[other | BISHOP] | b[other | QUEEN], rooks = b[other | ROOK] | b[other | QUEEN];
     U64 checking = (pawn_hits(king, white) & b[other | PAWN]) | (knight_from[k] & b[other | KNIGHT]) |
-                   (bishop_from(k, occ) & bishops) | (rook_from(k, occ) & rooks);
+                   sliders_on(k, occ, bishops, rooks);
     if (several(checking)) return move;
-    U64 evade = checking == 0 ? ALL : between[k << 6 | lsb(checking)] | checking;
-    U64 pinned = 0, snipers = (bishop_open[k] & bishops) | (rook_open[k] & rooks);
+    U64 evade = checking == 0 ? ALL : squares_between(k, lsb(checking)) | checking;
+    U64 pinned = 0, snipers = snipers_on(k, bishops, rooks);
     while (snipers != 0) {
-        U64 on_line = between[k << 6 | lsb(snipers)] & occ;
+        U64 on_line = squares_between(k, lsb(snipers)) & occ;
         snipers &= snipers - 1;
         if (on_line != 0 && !several(on_line)) pinned |= on_line & pawns;
     }
@@ -154,7 +154,7 @@ static int only_move(const U64 *b, int side) {
         U64 two = ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ;
         U64 targets = (one | two | (pawn_hits(pawn, white) & b[other])) & evade;
         pawns &= pawns - 1;
-        if ((pinned & pawn) != 0) targets &= line_of[k << 6 | from];
+        if ((pinned & pawn) != 0) targets &= line_through(k, from);
         if (targets == 0) continue;
         if (move >= 0 || several(targets) || (targets & (RANK_1 | RANK_8)) != 0) return -1;   /* a promotion is four moves */
         move = from | lsb(targets) << 6;
@@ -163,14 +163,13 @@ static int only_move(const U64 *b, int side) {
 }
 
 /* The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-   moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? */
-static bool stalemated_side(const Position *p, int flagged) {
-    const U64 *b = p->bb;
+   moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+   en passant right. */
+static bool stalemated_on(const U64 *b, int side, int castling, int flagged) {
     int mater = flagged ^ WHITE;
     if (b[flagged] != (b[flagged | PAWN] | b[flagged | KING])) return false;
     if ((b[mater | KNIGHT] | b[mater | ROOK] | b[mater | QUEEN]) != 0) return false;
-    if (p->en_passant != NO_SQUARE) return false;
-    if (p->side == mater) return every_move_sticks(b, mater, p->castling, NO_SQUARE, true, false);
+    if (side == mater) return every_move_sticks(b, mater, castling, NO_SQUARE, true, false);
     int move = only_move(b, flagged);
     if (move < 0) return false;
     int from = move & 63, to = move >> 6;
@@ -182,7 +181,10 @@ static bool stalemated_side(const Position *p, int flagged) {
     after[flagged | ((b[flagged | KING] & f) != 0 ? KING : PAWN)] ^= f | t;
     after[flagged] ^= f | t;
     bool two = (b[flagged | PAWN] & f) != 0 && (to == from + 16 || from == to + 16);
-    return every_move_sticks(after, mater, p->castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
+    return every_move_sticks(after, mater, castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
+}
+static bool stalemated_side(const Position *p, int flagged) {
+    return p->en_passant == NO_SQUARE && stalemated_on(p->bb, p->side, p->castling, flagged);
 }
 /* Of the sides in ask not yet in proven, those it proves, with proven. */
 static int stalemated_sides(const Position *p, int ask, int proven) {

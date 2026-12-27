@@ -4,6 +4,38 @@ Measured on a shared cloud machine (2 vCPU Xeon 2.8 GHz, Node 22, rustc 1.97, on
 separate runs move by ±5–10%, so ranges are given where runs differed. How the engine works is in
 [DESIGN.md](DESIGN.md).
 
+## One lock detector, and a quicker way in (27 December 2026)
+
+The arbiters in 23 languages and the site's engines were raced on the same work, and each took over what
+the other did faster. The lock detector is now written once, in `tools/arbiter/source/`: the arbiters, the
+detectors alone ([lock/](../lock/), [lock-full/](../lock-full/)) and the engines (`src/lock-core.js`,
+`rust/src/lock_core.rs`) are all written from it. Its floods take both sides' kings, and both sides'
+bishops, in one loop, two steps a round. A FEN is read character by character straight into the bitboards,
+and the checks that a game can reach it are made on them. A game asks only for the moves of the man that
+moves. The Rust tables are made by the compiler. One core of a 2-vCPU cloud machine, before and after;
+270,020 Lichess positions, 12,908 locks of `lock/positions.tsv` (19,933 of `lock-full/positions.tsv`) and
+the short games of the arbiters' tests:
+
+| | JavaScript | | Rust | |
+|---|---|---|---|---|
+| | before | after | before | after |
+| reading a FEN | 5.8 µs | 2.0 µs | 0.64 µs | 0.25 µs |
+| the lock detector on a lock, both sides | 242 ns | 176 ns | 66 ns | 59 ns |
+| the full version's | 467 ns | 320 ns | 104 ns | 104 ns |
+| a FEN read and one side proven | 6.3 µs | 2.9 µs | 1.35 µs | 0.56 µs |
+| a move of a game | 2.2 µs | 1.4 µs | 0.58 µs | 0.35 µs |
+| the full version's | 9.3 µs | 7.7 µs | 5.9 µs | 5.2 µs |
+
+In WebAssembly a FEN read and one side proven takes 1.4 µs instead of 2.6, and the modules are smaller
+(119 KB instead of 133, the full version's 198 instead of 242). The search and the moves cost what they did.
+
+No answer changed, and no node count: both versions were compared with the ones before on 10 million
+changed FENs in Rust and 5.5 million in JavaScript, the locks and a sample of the proofs in them, and on
+83,000 games. Three things are different on purpose. A halfmove clock above 1,000,000,000 is kept as that
+number (it was 4,294,967,295, from which the Rust engine could not count on). The Rust engine keeps a move
+number no higher than JavaScript's, 9,007,199,254,740,991. And a game refuses a square number outside 0–63,
+which could be taken for another move.
+
 ## A faster engine, with the same answers (26 December 2026)
 
 Two parts of the engine were written again, in JavaScript and in Rust (WebAssembly is the Rust one

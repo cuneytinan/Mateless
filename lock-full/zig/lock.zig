@@ -1,121 +1,27 @@
-//! Mateless's lock detector, full version, in its simplest form.
-//!
-//! Can a side never be mated? The lock detector answers yes when pawns, kings and bishops (and
-//! knights, rooks or queens boxed in by their own men) form a structure that no series of legal
-//! moves can open (FIDE 5.2.2 dead position, 6.9 flag fall). It reads bitboards and the side to
-//! move and searches nothing: only its last rule looks at moves, those of kings, pawns and bishops,
-//! two plies at most.
-//!
-//! The fast version (lock/zig/lock.zig in Mateless's repository) grows each king's reach, the pawns
-//! that can never move, and the squares where each side may take a pawn, until nothing changes; the
-//! structure leaks if a pawn can promote or capture, a bishop can reach a pawn's path, or the king
-//! asked about can reach a square the other side attacks without a sure flight. This version keeps
-//! all of it, tries each king frozen on its square too (a wall for both sides), and adds, each only
-//! where its situation is on the board:
-//!   - open pawn pairs: a white and a black pawn on one file with one empty square between them;
-//!     the reachable positions split into families by what the pair's pawns have done (neither
-//!     moved, the white one stepped into the gap, the black one did), up to 3 pairs;
-//!   - boxed knights, rooks and queens: a piece whose every step square holds one of its own men
-//!     that never moves, and that no enemy king or bishop reaches, never moves nor falls; such a man
-//!     is a fixed pawn, another boxed piece, a still bishop (every diagonal neighbour held so, and out
-//!     of the enemy king's and bishops' reach) or the piece's own frozen king (its side with no
-//!     castling right left and not standing where a castle leaves it beside its rook);
-//!   - twin bishops: two bishops of one side on one colour no longer fail it; the mating net leaves
-//!     out its second flight rule where they may hold both flights;
-//!   - the stalemate guard: a pawn the enemy king may take stays a wall if taking it always
-//!     stalemates its owner;
-//!   - the check seed: a king in a pawn's check starts its reach from the squares it can step to;
-//!   - the stuck mater: whatever the flagged side plays, the mater is left without a move;
-//!   - the forced step: a king in a pawn's check with one legal move, a step: the lock of the
-//!     position after it;
-//!   - the stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-//!     bishops) plays, is left without a legal move and out of check, now or after the one legal
-//!     move it has.
-//! A possible en passant capture fails it at once. Sound, not complete: a structure it passes can
-//! never be opened; one it fails may still be dead.
-//!
-//! Squares: a1 = 0, b1 = 1, ..., h8 = 63. A set of squares (a bitboard) is a `u64`.
+//! Mateless's lock detector, full version: which side can never be mated, whatever legal moves are played, because the
+//! pawns, kings and bishops are locked. On the standard library only; see ../README.md. A set of squares is a 64-bit
+//! integer, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
 
-const Set = u64;
-
-const file_a: Set = 0x0101010101010101;
-const file_h: Set = 0x8080808080808080;
-const rank_1: Set = 0x00000000000000FF;
-const rank_3: Set = 0x0000000000FF0000;
-const rank_6: Set = 0x0000FF0000000000;
-const rank_8: Set = 0xFF00000000000000;
-const dark: Set = 0xAA55AA55AA55AA55; // the dark squares; a1 is dark
-const max_pairs = 3; // the most open pairs the families are split on (3^3 = 27)
-
-fn north(s: Set) Set {
-    return s << 8;
+inline fn lsb(w: u64) i32 {
+    return @ctz(w);
 }
-fn south(s: Set) Set {
-    return s >> 8;
+inline fn count(w: u64) i32 {
+    return @popCount(w);
 }
-fn sideways(s: Set) Set {
-    return ((s << 1) & ~file_a) | ((s >> 1) & ~file_h);
+/// A square as an index, and as a shift.
+inline fn at(i: i32) usize {
+    return @intCast(i);
 }
-/// s and every square next to it
-fn zone(s: Set) Set {
-    const v = s | north(s) | south(s);
-    return v | sideways(v);
+inline fn by(i: i32) u6 {
+    return @intCast(i);
 }
-/// the squares next to s
-fn steps(s: Set) Set {
-    return zone(s) & ~s;
-}
-/// the squares diagonally next to s
-fn diagonal(s: Set) Set {
-    return sideways(north(s) | south(s));
-}
-/// the squares a knight on s goes to
-fn knight(s: Set) Set {
-    const one = sideways(s);
-    const two = ((s << 2) & ~(file_a | (file_a << 1))) | ((s >> 2) & ~(file_h | (file_h >> 1)));
-    return north(north(one)) | south(south(one)) | north(two) | south(two);
-}
-fn count(s: Set) u32 {
-    return @popCount(s);
-}
-/// the lowest square of s
-fn lowest(s: Set) Set {
-    return s & (0 -% s);
+inline fn wide(i: i32) u64 {
+    return @intCast(i);
 }
 
-/// Every square reachable from g by steps north through squares of p.
-fn fillNorth(g0: Set, p0: Set) Set {
-    var g = g0;
-    var p = p0;
-    g |= p & (g << 8);
-    p &= p << 8;
-    g |= p & (g << 16);
-    p &= p << 16;
-    return g | (p & (g << 32));
-}
+// ==== 1. What the lock detector reads ====
 
-/// Every square reachable from g by steps south through squares of p.
-fn fillSouth(g0: Set, p0: Set) Set {
-    var g = g0;
-    var p = p0;
-    g |= p & (g >> 8);
-    p &= p >> 8;
-    g |= p & (g >> 16);
-    p &= p >> 16;
-    return g | (p & (g >> 32));
-}
-
-/// Every square a king may reach from k through squares of m.
-fn flood(k0: Set, m: Set) Set {
-    var k = k0;
-    while (true) {
-        const a = k | (zone(k) & m);
-        if (a == k) return k;
-        k = a;
-    }
-}
-
-/// What the lock detector reads from a position.
+// What the lock detector reads from a position: sets of squares, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
 pub const Pieces = struct {
     white_pawns: u64 = 0,
     black_pawns: u64 = 0,
@@ -135,720 +41,1624 @@ pub const Pieces = struct {
     black_castles: bool = false,
 };
 
-/// What one level leaves for the mating net (and for the families after it).
-const Sets = struct { w_cone: Set, b_cone: Set, w_fixed: Set, b_fixed: Set, w_king: Set, b_king: Set, w_bish: Set, b_bish: Set, w_take: Set, b_take: Set };
+// ==== 2. Pieces, colours, squares ====
 
-/// The inputs of a level beyond the position: see `level`.
-const Level = struct {
-    family: bool = false, // wp, bp and start below are a family's
-    wp: Set = 0,
-    bp: Set = 0,
-    v: Set = 0,
-    start: [6]Set = .{ 0, 0, 0, 0, 0, 0 },
-    wx: Set = 0,
-    bx: Set = 0,
-    ws: Set = 0,
-    bs: Set = 0,
-    guard: bool = false,
+// A square is 0..63: a1 = 0, b1 = 1, ..., h8 = 63. A man is its colour | its kind; 0 is an empty square.
+const BLACK: i32 = 0;
+const WHITE: i32 = 8;
+const PAWN: i32 = 1;
+const KING: i32 = 2;
+const QUEEN: i32 = 3;
+const KNIGHT: i32 = 4;
+const ROOK: i32 = 5;
+const BISHOP: i32 = 6;
+const NO_SQUARE: i32 = -1;
+
+// ==== 3. Bitboards ====
+
+const ALL: u64 = 0xFFFFFFFFFFFFFFFF;
+const FILE_A: u64 = 0x0101010101010101;
+const FILE_H: u64 = 0x8080808080808080;
+const FILE_AB: u64 = 0x0303030303030303;
+const FILE_GH: u64 = 0xC0C0C0C0C0C0C0C0;
+const RANK_1: u64 = 0xFF;
+const RANK_3: u64 = 0x0000000000FF0000;
+const RANK_6: u64 = 0x0000FF0000000000;
+const RANK_8: u64 = 0xFF00000000000000;
+const DARK_SQUARES: u64 = 0xAA55AA55AA55AA55; // a1 is dark
+inline fn bit(sq: i32) u64 {
+    return wide(1) << by(sq);
+}
+
+inline fn several(w: u64) bool {
+    return (w & (w -% 1)) != 0;
+}
+
+// The two squares beside every square of the set.
+inline fn sideways(w: u64) u64 {
+    return ((w << 1) & ~FILE_A) | ((w >> 1) & ~FILE_H);
+}
+
+inline fn sideways2(w: u64) u64 {
+    return ((w << 2) & ~FILE_AB) | ((w >> 2) & ~FILE_GH);
+}
+
+inline fn north(w: u64) u64 {
+    return w << 8;
+}
+
+inline fn south(w: u64) u64 {
+    return w >> 8;
+}
+
+// Every square of the set and its eight neighbours.
+inline fn zone(w: u64) u64 {
+    const v: u64 = w | (w << 8) | (w >> 8);
+    return v | sideways(v);
+}
+
+// The four diagonal neighbours of every square of the set.
+inline fn diagonal(w: u64) u64 {
+    return sideways((w << 8) | (w >> 8));
+}
+
+// What pawns attack: White's north, Black's south.
+inline fn pawnHits(p: u64, white: bool) u64 {
+    return if (white) sideways(p << 8) else sideways(p >> 8);
+}
+
+// One step the way a side's pawns go.
+inline fn ahead(p: u64, white: bool) u64 {
+    return if (white) p << 8 else p >> 8;
+}
+
+// The squares a knight and a king step to.
+const knight_from = [_]u64{
+    0x0000000000020400, 0x0000000000050800, 0x00000000000A1100, 0x0000000000142200, 0x0000000000284400,
+    0x0000000000508800, 0x0000000000A01000, 0x0000000000402000, 0x0000000002040004, 0x0000000005080008,
+    0x000000000A110011, 0x0000000014220022, 0x0000000028440044, 0x0000000050880088, 0x00000000A0100010,
+    0x0000000040200020, 0x0000000204000402, 0x0000000508000805, 0x0000000A1100110A, 0x0000001422002214,
+    0x0000002844004428, 0x0000005088008850, 0x000000A0100010A0, 0x0000004020002040, 0x0000020400040200,
+    0x0000050800080500, 0x00000A1100110A00, 0x0000142200221400, 0x0000284400442800, 0x0000508800885000,
+    0x0000A0100010A000, 0x0000402000204000, 0x0002040004020000, 0x0005080008050000, 0x000A1100110A0000,
+    0x0014220022140000, 0x0028440044280000, 0x0050880088500000, 0x00A0100010A00000, 0x0040200020400000,
+    0x0204000402000000, 0x0508000805000000, 0x0A1100110A000000, 0x1422002214000000, 0x2844004428000000,
+    0x5088008850000000, 0xA0100010A0000000, 0x4020002040000000, 0x0400040200000000, 0x0800080500000000,
+    0x1100110A00000000, 0x2200221400000000, 0x4400442800000000, 0x8800885000000000, 0x100010A000000000,
+    0x2000204000000000, 0x0004020000000000, 0x0008050000000000, 0x00110A0000000000, 0x0022140000000000,
+    0x0044280000000000, 0x0088500000000000, 0x0010A00000000000, 0x0020400000000000,
+};
+const king_from = [_]u64{
+    0x0000000000000302, 0x0000000000000705, 0x0000000000000E0A, 0x0000000000001C14, 0x0000000000003828,
+    0x0000000000007050, 0x000000000000E0A0, 0x000000000000C040, 0x0000000000030203, 0x0000000000070507,
+    0x00000000000E0A0E, 0x00000000001C141C, 0x0000000000382838, 0x0000000000705070, 0x0000000000E0A0E0,
+    0x0000000000C040C0, 0x0000000003020300, 0x0000000007050700, 0x000000000E0A0E00, 0x000000001C141C00,
+    0x0000000038283800, 0x0000000070507000, 0x00000000E0A0E000, 0x00000000C040C000, 0x0000000302030000,
+    0x0000000705070000, 0x0000000E0A0E0000, 0x0000001C141C0000, 0x0000003828380000, 0x0000007050700000,
+    0x000000E0A0E00000, 0x000000C040C00000, 0x0000030203000000, 0x0000070507000000, 0x00000E0A0E000000,
+    0x00001C141C000000, 0x0000382838000000, 0x0000705070000000, 0x0000E0A0E0000000, 0x0000C040C0000000,
+    0x0003020300000000, 0x0007050700000000, 0x000E0A0E00000000, 0x001C141C00000000, 0x0038283800000000,
+    0x0070507000000000, 0x00E0A0E000000000, 0x00C040C000000000, 0x0302030000000000, 0x0705070000000000,
+    0x0E0A0E0000000000, 0x1C141C0000000000, 0x3828380000000000, 0x7050700000000000, 0xE0A0E00000000000,
+    0xC040C00000000000, 0x0203000000000000, 0x0507000000000000, 0x0A0E000000000000, 0x141C000000000000,
+    0x2838000000000000, 0x5070000000000000, 0xA0E0000000000000, 0x40C0000000000000,
 };
 
-/// What the families of the open pairs say at one level.
-const Family = enum {
-    lock, // none of them leaks to the king asked about
-    refuted, // family A (no pair's pawn has moved) leaks to it
-    none, // another family leaks
-};
-
-/// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
-pub fn fromFen(fen: []const u8) Pieces {
-    var p: Pieces = .{};
-    var rank: u6 = 7;
-    var file: u6 = 0;
-    var c: usize = 0;
-    while (c < fen.len and fen[c] != ' ') : (c += 1) {
-        if (fen[c] == '/') {
-            rank -= 1;
-            file = 0;
-            continue;
-        }
-        if (fen[c] >= '1' and fen[c] <= '8') {
-            file += @intCast(fen[c] - '0');
-            continue;
-        }
-        const sq = @as(Set, 1) << (8 * rank + file);
-        file +%= 1;
-        switch (fen[c]) {
-            'P' => p.white_pawns |= sq,
-            'p' => p.black_pawns |= sq,
-            'K' => p.white_king |= sq,
-            'k' => p.black_king |= sq,
-            'B' => p.white_bishops |= sq,
-            'b' => p.black_bishops |= sq,
-            'N' => p.white_knights |= sq,
-            'n' => p.black_knights |= sq,
-            'R' => p.white_rooks |= sq,
-            'r' => p.black_rooks |= sq,
-            'Q' => p.white_queens |= sq,
-            else => p.black_queens |= sq, // q
-        }
+// Every square bishops (rooks) on the squares of `from` attack, with the board occupied as occ.
+fn bishopsSee(from: u64, occ: u64) u64 {
+    const open: u64 = ~occ;
+    var seen: u64 = 0;
+    var ne: u64 = from;
+    var nw: u64 = from;
+    var se: u64 = from;
+    var sw: u64 = from;
+    while ((ne | nw | se | sw) != 0) {
+        ne = (ne << 9) & ~FILE_A;
+        nw = (nw << 7) & ~FILE_H;
+        se = (se >> 7) & ~FILE_A;
+        sw = (sw >> 9) & ~FILE_H;
+        seen |= ne | nw | se | sw;
+        ne &= open;
+        nw &= open;
+        se &= open;
+        sw &= open;
     }
-    while (c < fen.len and fen[c] == ' ') c += 1;
-    p.white_to_move = c == fen.len or fen[c] != 'b';
-    while (c < fen.len and fen[c] != ' ') c += 1; // past the side to move
-    while (c < fen.len and fen[c] == ' ') c += 1;
-    while (c < fen.len and fen[c] != ' ') : (c += 1) { // the castling rights
-        const white = fen[c] >= 'A' and fen[c] <= 'Z';
-        const up = fen[c] & ~@as(u8, 0x20);
-        const home = if (white) rank_1 else rank_8;
-        const king = (if (white) p.white_king else p.black_king) & home;
-        const rooks = (if (white) p.white_rooks else p.black_rooks) & home;
-        if (fen[c] == '-' or king == 0) continue; // a right without its king in place does not count
-        const kf = @ctz(king) % 8;
-        var ok = false;
-        var r = rooks;
-        while (r != 0) : (r &= r - 1) {
-            const f = @ctz(r) % 8;
-            if ((up == 'K' and f > kf) or (up == 'Q' and f < kf) or (up != 'K' and up != 'Q' and up >= 'A' and f == up - 'A' and f != kf)) ok = true;
-        }
-        if (white) p.white_castles = p.white_castles or ok else p.black_castles = p.black_castles or ok;
+    return seen;
+}
+
+fn rooksSee(from: u64, occ: u64) u64 {
+    const open: u64 = ~occ;
+    var seen: u64 = 0;
+    var n: u64 = from;
+    var s: u64 = from;
+    var e: u64 = from;
+    var w: u64 = from;
+    while ((n | s | e | w) != 0) {
+        n = n << 8;
+        s = s >> 8;
+        e = (e << 1) & ~FILE_A;
+        w = (w >> 1) & ~FILE_H;
+        seen |= n | s | e | w;
+        n &= open;
+        s &= open;
+        e &= open;
+        w &= open;
     }
-    while (c < fen.len and fen[c] == ' ') c += 1;
-    if (c + 1 < fen.len and fen[c] >= 'a' and fen[c] <= 'h' and fen[c + 1] >= '1' and fen[c + 1] <= '8') {
-        const target = @as(Set, 1) << @intCast((fen[c] - 'a') + 8 * (fen[c + 1] - '1'));
-        p.en_passant = if (p.white_to_move)
-            (sideways(south(target)) & p.white_pawns) != 0
-        else
-            (sideways(north(target)) & p.black_pawns) != 0;
+    return seen;
+}
+
+fn bishopFrom(sq: i32, occ: u64) u64 {
+    return bishopsSee(bit(sq), occ);
+}
+
+fn rookFrom(sq: i32, occ: u64) u64 {
+    return rooksSee(bit(sq), occ);
+}
+
+// Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+fn slidersOn(sq: i32, occ: u64, bishops: u64, rooks: u64) u64 {
+    var seen: u64 = 0;
+    if (bishops != 0) {
+        seen = bishopFrom(sq, occ) & bishops;
     }
-    return p;
-}
-
-/// Can White (white = true) or Black never be mated, by the lock detector?
-pub fn cannotBeMated(p: Pieces, white: bool) bool {
-    return locked(p, white) or stalematedFlagged(p, white);
-}
-
-/// The lock: no series of legal moves opens the structure for the side asked about.
-pub fn locked(p: Pieces, white: bool) bool {
-    if (forcedStep(p)) |after| return locked(after, white);
-    const wx = p.white_knights | p.white_rooks | p.white_queens;
-    const bx = p.black_knights | p.black_rooks | p.black_queens;
-    if ((wx | bx) != 0) return boxedLock(p, white, wx, bx);
-    if (p.en_passant) return false;
-    const gaps = north(p.white_pawns) & south(p.black_pawns) & ~(p.white_pawns | p.black_pawns);
-    var lv: [3]Set = undefined;
-    for (lv[0..levels(p, 0, 0, &lv)]) |frozen| {
-        if (gaps != 0) {
-            switch (families(p, gaps, frozen, white)) {
-                .lock => return true,
-                .refuted => continue, // family A, the level with more walls, leaked: the level leaks too
-                .none => {},
-            }
-        }
-        if (level(p, frozen, .{ .guard = true })) |s| {
-            if (!netLeaks(p, s, white, 0)) return true;
-        }
+    if (rooks != 0) {
+        seen |= rookFrom(sq, occ) & rooks;
     }
-    return stuckMater(p, white);
+    return seen;
 }
 
-/// The levels: both kings free (0), then each king frozen on its square (a wall for both sides)
-/// when every square around it is held or attacked by a pawn (or holds one of its own pieces, w_own
-/// or b_own, where boxed pieces are on the board). Their number.
-fn levels(p: Pieces, w_own: Set, b_own: Set, out: *[3]Set) usize {
-    const held = p.white_pawns | p.black_pawns | sideways(north(p.white_pawns) | south(p.black_pawns));
-    var n: usize = 0;
-    out[n] = 0;
-    n += 1;
-    for ([2]Set{ p.white_king, p.black_king }, [2]Set{ w_own, b_own }) |king, own| {
-        if ((steps(king) & ~(held | own)) == 0) {
-            out[n] = king;
-            n += 1;
-        }
+fn snipersOn(sq: i32, bishops: u64, rooks: u64) u64 {
+    return slidersOn(sq, 0, bishops, rooks);
+}
+
+// The squares strictly between a and b on one line, and the whole line through them.
+fn squaresBetween(a: i32, b: i32) u64 {
+    const slant: u64 = bishopFrom(a, bit(b));
+    if ((slant & bit(b)) != 0) {
+        return slant & bishopFrom(b, bit(a));
     }
-    return n;
+    return rookFrom(a, bit(b)) & rookFrom(b, bit(a));
 }
 
-/// May this side's king hold a boxed piece's step square (when frozen)? Not with a castling right
-/// left (a castling rook may stand beside its king, in Chess960, and castling moves it), and not
-/// where a castle leaves it beside its rook (g1 with a rook on f1, c1 with one on d1; g8, f8, c8,
-/// d8): a castle leaves the halfmove clock as it is, so the lock is not asked after one.
-fn kingWall(p: Pieces, white: bool) bool {
-    const king = if (white) p.white_king else p.black_king;
-    const rooks = if (white) p.white_rooks else p.black_rooks;
-    const g: Set = if (white) 1 << 6 else 1 << 62;
-    const c: Set = if (white) 1 << 2 else 1 << 58;
-    return !(if (white) p.white_castles else p.black_castles) and (rooks & (((king & g) >> 1) | ((king & c) << 1))) == 0;
+fn lineThrough(a: i32, b: i32) u64 {
+    const slant: u64 = bishopFrom(a, 0);
+    return (if ((slant & bit(b)) != 0) slant & bishopFrom(b, 0) else rookFrom(a, 0) & rookFrom(b, 0)) | bit(a) | bit(b);
 }
 
-/// The still bishops among b: every diagonal neighbour held for good (held: fixed pawns and boxed
-/// pieces of their colour) or by another still bishop, and out of the enemy king's and bishops'
-/// reach. Such a bishop never moves and is never taken (a pawn taking it fails the bishop contact
-/// test). The largest such set.
-fn stillBishops(b: Set, held: Set, reach: Set) Set {
-    var s = b & ~reach;
-    while (true) {
-        var n: Set = 0;
-        var m = s;
-        while (m != 0) : (m &= m - 1) {
-            const q = lowest(m);
-            if ((diagonal(q) & ~(held | s)) == 0) n |= q;
-        }
-        if (n == s) return s;
-        s = n;
+// ==== 4. Attacks ====
+
+// Every square colour `by` attacks, or defends, with the board occupied as occ.
+fn attacksOf(bb: []const u64, by_2: i32, occ: u64) u64 {
+    var a: u64 = pawnHits(bb[at(by_2 | PAWN)], by_2 == WHITE) | king_from[at(lsb(bb[at(by_2 | KING)]))];
+    const n: u64 = bb[at(by_2 | KNIGHT)];
+    if (n != 0) {
+        const one: u64 = sideways(n);
+        const two: u64 = sideways2(n);
+        a |= (one << 16) | (one >> 16) | (two << 8) | (two >> 8);
     }
-}
-
-/// The check seed: the side to move is in a pawn's check, so its king must step now, to a square it
-/// can step to (not its own pawn, not a square an enemy pawn attacks, not next to the enemy king);
-/// its reach starts there. Not when it has no such square (that may be a mate now), when one of its
-/// pawns can take a checking pawn, or with a bishop on the board. The kings' starting sets.
-fn checkSeed(p: Pieces) [2]Set {
-    const wp, const bp, const wk, const bk = .{ p.white_pawns, p.black_pawns, p.white_king, p.black_king };
-    const white = p.white_to_move;
-    if ((p.white_bishops | p.black_bishops) != 0) return .{ wk, bk };
-    const k = if (white) wk else bk;
-    const own = if (white) wp else bp;
-    const checkers = if (white) sideways(north(k)) & bp else sideways(south(k)) & wp;
-    if (checkers == 0) return .{ wk, bk };
-    const attacked = if (white) sideways(south(bp)) else sideways(north(wp));
-    const to = steps(k) & ~own & ~attacked & ~steps(if (white) bk else wk);
-    const takers = (if (white) sideways(south(checkers)) else sideways(north(checkers))) & own;
-    if (to == 0 or takers != 0) return .{ wk, bk };
-    return if (white) .{ to, bk } else .{ wk, to };
-}
-
-/// Does a diagonal line from the square king, stopped by block, meet a square of o?
-fn rayMeets(king: Set, block: Set, o: Set) bool {
-    const sq: i32 = @ctz(king);
-    const dirs = [4][2]i32{ .{ -1, -1 }, .{ 1, -1 }, .{ -1, 1 }, .{ 1, 1 } };
-    for (dirs) |d| {
-        var f = (sq & 7) + d[0];
-        var r = (sq >> 3) + d[1];
-        while (f >= 0 and f < 8 and r >= 0 and r < 8) : ({
-            f += d[0];
-            r += d[1];
-        }) {
-            const s = @as(Set, 1) << @intCast(8 * r + f);
-            if ((o & s) != 0) return true;
-            if ((block & s) != 0) break;
-        }
+    const r: u64 = bb[at(by_2 | ROOK)] | bb[at(by_2 | QUEEN)];
+    const b: u64 = bb[at(by_2 | BISHOP)] | bb[at(by_2 | QUEEN)];
+    if (r != 0) {
+        a |= rooksSee(r, occ);
     }
-    return false;
-}
-
-/// The stalemate guard: of the owner's fixed pawns cand (which the enemy king may take), those whose
-/// capture always stalemates the owner. The owner must have nothing else that moves (every other
-/// pawn fixed; no bishop, which the caller sees to). reach: where the owner's king may stand; shut:
-/// squares it can never step to (own fixed pawns, squares the enemy's fixed pawns attack);
-/// enemy_king: the enemy king's reach; block: squares a bishop's line never crosses.
-fn stalemateGuard(cand: Set, own: Set, own_fixed: Set, reach: Set, shut: Set, enemy_king: Set, enemy_bishops: bool, block: Set) Set {
-    if ((own & ~own_fixed) != 0) return 0;
-    var guard: Set = 0;
-    var c = cand;
-    while (c != 0) : (c &= c - 1) {
-        const pawn = lowest(c);
-        const near = steps(pawn);
-        const from = near & enemy_king; // where the enemy king takes from
-        const x = shut | near | pawn; // after the capture, the owner's king may not step there
-        var held = true;
-        var k = reach & ~(near | pawn); // the owner's king, not defending the pawn
-        while (k != 0) : (k &= k - 1) {
-            const king = lowest(k);
-            if ((steps(king) & ~x) != 0 or (enemy_bishops and rayMeets(king, block | pawn, from))) {
-                held = false; // it has a square to step to, or the capture uncovers a check
-                break;
-            }
-        }
-        if (held) guard |= pawn;
-    }
-    return guard;
-}
-
-/// One level: the fixed point of the walls, the pawns that can never move, the kings' reaches, the
-/// squares where each side may take a pawn, the pawns' cones and the bishops' reaches. The sets the
-/// mating net reads, or null when the structure leaks whichever side is asked about.
-/// o.family: o.wp, bp are the pawns (a family has a pair's pawn moved into its gap) and o.start
-/// where the kings' reaches, capture squares and bishops' reaches start; o.v: walls for both sides
-/// (the gaps of a family's pairs that stay); o.wx, bx, ws, bs: the boxed pieces' candidates and
-/// their step squares; o.guard: the stalemate guard and the check seed (plain levels only).
-fn level(p: Pieces, frozen: Set, o: Level) ?Sets {
-    const wp = if (o.family) o.wp else p.white_pawns;
-    const bp = if (o.family) o.bp else p.black_pawns;
-    const wk, const bk, const wx, const bx, const v = .{ p.white_king, p.black_king, o.wx, o.bx, o.v | frozen };
-    const frozen_white = (frozen & wk) != 0;
-    const frozen_black = !frozen_white and frozen != 0;
-    const near_frozen_black: Set = if (frozen_black) zone(bk) else 0;
-    const near_frozen_white: Set = if (frozen_white) zone(wk) else 0;
-    const seed: [2]Set = if (o.guard and frozen == 0) checkSeed(p) else .{ wk, bk };
-    const start: [6]Set = if (o.family) o.start else .{ seed[0], seed[1], seed[0], seed[1], p.white_bishops, p.black_bishops };
-    var w_king, var b_king, var w_take, var b_take, var w_bish, var b_bish = start;
-    var w_cone, var b_cone, var w_fixed, var b_fixed = .{ wp, bp, wp, bp };
-    var w_guard: Set = if (o.guard) ~@as(Set, 0) else 0; // nothing is taken yet
-    var b_guard: Set = w_guard;
-    while (true) {
-        // Boxed: the pieces no enemy king or bishop reaches. Walls: pawns the other side can never
-        // take (or whose capture stalemates their owner), the frozen king, the gaps, boxed pieces.
-        const boxed = (wx & ~(b_king | b_bish)) | (bx & ~(w_king | w_bish));
-        const w_wall = (wp & ~(b_take & ~w_guard)) | v | boxed;
-        const b_wall = (bp & ~(w_take & ~b_guard)) | v | boxed;
-        const nw_fixed = w_fixed & w_wall & south(b_wall | w_fixed);
-        const nb_fixed = b_fixed & b_wall & north(w_wall | b_fixed);
-        const nw_cone = fillNorth(w_cone, ~b_wall);
-        const nb_cone = fillSouth(b_cone, ~w_wall);
-        // The kings: never onto a fixed pawn, a square it attacks, or next to the frozen king; with
-        // boxed pieces on the board, never onto its own boxed pieces and still bishops either.
-        const b_hit = sideways(south(nb_fixed));
-        const w_hit = sideways(north(nw_fixed));
-        const w_still = if ((wx | bx) != 0) stillBishops(p.white_bishops, nw_fixed | (wx & boxed), b_king | b_bish) else 0;
-        const b_still = if ((wx | bx) != 0) stillBishops(p.black_bishops, nb_fixed | (bx & boxed), w_king | w_bish) else 0;
-        const nw_king = flood(w_king, ~(nw_fixed | b_hit | near_frozen_black | (wx & boxed) | w_still));
-        const nb_king = flood(b_king, ~(nb_fixed | w_hit | near_frozen_white | (bx & boxed) | b_still));
-        var nw_bish = w_bish;
-        var nb_bish = b_bish;
-        const open = ~(nw_fixed | nb_fixed);
-        while (true) {
-            const a = nw_bish | (diagonal(nw_bish) & open);
-            const d = nb_bish | (diagonal(nb_bish) & open);
-            if (a == nw_bish and d == nb_bish) break;
-            nw_bish = a;
-            nb_bish = d;
-        }
-        // A side may take a pawn where its king goes, and on any square a pawn may walk into.
-        var t = b_take | nb_king;
-        const nb_take = t | south(fillSouth(t & ~b_wall, ~b_wall));
-        t = w_take | nw_king;
-        const nw_take = t | north(fillNorth(t & ~w_wall, ~w_wall));
-        var nw_guard = w_guard;
-        var nb_guard = b_guard;
-        if (o.guard) {
-            const block = nw_fixed | nb_fixed;
-            const w_has_b = p.white_bishops != 0;
-            const b_has_b = p.black_bishops != 0;
-            nw_guard = if (w_has_b) 0 else stalemateGuard(wp & nb_take & nw_fixed, wp, nw_fixed, nw_king, nw_fixed | b_hit, nb_king, b_has_b, block);
-            nb_guard = if (b_has_b) 0 else stalemateGuard(bp & nw_take & nb_fixed, bp, nb_fixed, nb_king, nb_fixed | w_hit, nw_king, w_has_b, block);
-        }
-        const changed = nw_cone != w_cone or nb_cone != b_cone or nw_fixed != w_fixed or nb_fixed != b_fixed or
-            nw_king != w_king or nb_king != b_king or nw_bish != w_bish or nb_bish != b_bish or
-            nw_take != w_take or nb_take != b_take or nw_guard != w_guard or nb_guard != b_guard;
-        w_cone = nw_cone;
-        b_cone = nb_cone;
-        w_fixed = nw_fixed;
-        b_fixed = nb_fixed;
-        w_king = nw_king;
-        b_king = nb_king;
-        w_bish = nw_bish;
-        b_bish = nb_bish;
-        w_take = nw_take;
-        b_take = nb_take;
-        w_guard = nw_guard;
-        b_guard = nb_guard;
-        if (!changed) break;
-    }
-    const boxed = (wx & ~(b_king | b_bish)) | (bx & ~(w_king | w_bish));
-    if (((w_cone & rank_8) | (b_cone & rank_1)) != 0) return null; // a pawn can promote
-    if (((north(sideways(w_cone)) & (b_cone | bx)) | (south(sideways(b_cone)) & wx)) != 0) return null; // a pawn can capture
-    if ((frozen_white and w_king != wk) or (frozen_black and b_king != bk)) return null; // the frozen king can move
-    if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) return null; // a bishop meets a pawn's path
-    // A piece may step: a step square not held by a fixed pawn, a boxed piece or a still bishop of
-    // its colour, or by its frozen king (where the king may be a wall).
-    const w_still = if ((wx | bx) != 0) stillBishops(p.white_bishops, w_fixed | (wx & boxed), b_king | b_bish) else 0;
-    const b_still = if ((wx | bx) != 0) stillBishops(p.black_bishops, b_fixed | (bx & boxed), w_king | w_bish) else 0;
-    const w_kw = if (frozen_white and kingWall(p, true)) wk else 0;
-    const b_kw = if (frozen_black and kingWall(p, false)) bk else 0;
-    if (((o.ws & ~(w_fixed | (wx & boxed) | w_still | w_kw)) | (o.bs & ~(b_fixed | (bx & boxed) | b_still | b_kw))) != 0) return null;
-    if ((w_guard | b_guard) != 0) {
-        // A king that takes a guarded pawn ends the game: for the mating net, the kings' reaches
-        // again, now stopping at the enemy's guarded pawns.
-        w_king = flood(seed[0], ~(w_fixed | sideways(south(b_fixed)) | near_frozen_black | (bp & b_guard)));
-        b_king = flood(seed[1], ~(b_fixed | sideways(north(w_fixed)) | near_frozen_white | (wp & w_guard)));
-    }
-    return .{ .w_cone = w_cone, .b_cone = b_cone, .w_fixed = w_fixed, .b_fixed = b_fixed, .w_king = w_king, .b_king = b_king, .w_bish = w_bish, .b_bish = b_bish, .w_take = w_take, .b_take = b_take };
-}
-
-/// The mating net: can the other side's pawns and bishops catch the king asked about? occ: squares
-/// that stand occupied for good besides (the boxed pieces').
-fn netLeaks(p: Pieces, s: Sets, white: bool, occ: Set) bool {
-    var attack: Set = undefined;
-    var reach: Set = undefined;
-    var free: Set = undefined;
-    var spare: Set = undefined;
-    var twins: Set = undefined;
-    if (white) {
-        attack = diagonal(s.b_bish) | sideways(south(s.b_cone));
-        reach = s.w_king;
-        free = ~(s.w_cone | occ | zone(s.b_king) | attack); // never occupied, attacked or next to the mater
-        spare = free & ~s.w_bish; // ... nor reached by the king's own bishops
-        twins = p.white_bishops;
-    } else {
-        attack = diagonal(s.w_bish) | sideways(north(s.w_cone));
-        reach = s.b_king;
-        free = ~(s.b_cone | occ | zone(s.w_king) | attack);
-        spare = free & ~s.b_bish;
-        twins = p.black_bishops;
-    }
-    // A king next to a spare square, or with free squares beside it both ways, always has a flight.
-    // The second rule counts on at most one of the king's own bishops on the colour of those two
-    // squares (the colour opposite the king's): not on the king squares where it has two or more.
-    const no_pair: Set = (if (count(twins & dark) > 1) ~dark else 0) | (if (count(twins & ~dark) > 1) dark else 0);
-    const flight = sideways(spare) | north(spare) | south(spare) |
-        ((north(free) | south(free)) & sideways(free) & ~no_pair);
-    return (attack & reach & ~flight) != 0;
-}
-
-/// The families of the open pairs at one level.
-fn families(p: Pieces, gaps: Set, frozen: Set, white: bool) Family {
-    var pairs: [max_pairs][3]Set = undefined; // per pair: the gap, the white pawn below it, the black pawn above it
-    var k: usize = 0;
-    var g = gaps;
-    while (g != 0) : (g &= g - 1) {
-        if (k == max_pairs) return .none;
-        const gap = lowest(g);
-        pairs[k] = .{ gap, south(gap), north(gap) };
-        k += 1;
-    }
-    var n: usize = 1;
-    for (0..k) |_| n *= 3;
-    var sets: [27]Sets = undefined;
-    for (0..n) |f| {
-        // Family f: digit i (base 3) says what pair i's pawns have done: 0 neither, 1 the white one
-        // stepped into the gap, 2 the black one did. Its sets start from those of the family it is
-        // reached from (the same with pair i's pawns in place), minus the gap.
-        var o: Level = .{ .family = true, .wp = p.white_pawns, .bp = p.black_pawns };
-        if (f == 0) o.start = .{ p.white_king, p.black_king, p.white_king, p.black_king, p.white_bishops, p.black_bishops };
-        var q = f;
-        var pow: usize = 1;
-        for (0..k) |i| {
-            const d = q % 3;
-            const gap = pairs[i][0];
-            if (d == 0) {
-                o.v |= gap; // the gap stays: a wall for both sides' pawns
-            } else {
-                if (d == 1) o.wp = (o.wp & ~pairs[i][1]) | gap else o.bp = (o.bp & ~pairs[i][2]) | gap;
-                const r = sets[f - d * pow];
-                o.start[0] |= r.w_king & ~gap;
-                o.start[1] |= r.b_king & ~gap;
-                o.start[2] |= r.w_take;
-                o.start[3] |= r.b_take;
-                o.start[4] |= r.w_bish & ~gap;
-                o.start[5] |= r.b_bish & ~gap;
-            }
-            q /= 3;
-            pow *= 3;
-        }
-        const s = level(p, frozen, o) orelse return if (f == 0) .refuted else .none;
-        // The pairs that stay: both pawns must never move.
-        q = f;
-        for (0..k) |i| {
-            if (q % 3 == 0 and ((pairs[i][1] & ~s.w_fixed) | (pairs[i][2] & ~s.b_fixed)) != 0) return .none;
-            q /= 3;
-        }
-        if (netLeaks(p, s, white, 0)) return if (f == 0) .refuted else .none;
-        sets[f] = s;
-    }
-    return .lock;
-}
-
-/// The step squares of one side's knights, rooks (and queens: o) and queens.
-fn boxSteps(knights: Set, o: Set, queens: Set) Set {
-    return sideways(o) | north(o) | south(o) | diagonal(queens) | knight(knights);
-}
-
-/// With knights, rooks or queens on the board: every one of them must be boxed in by its own pawns
-/// and pieces (bishops and the king among them: the level checks that they never move); then the
-/// levels, with the boxed pieces as walls and no flight onto their squares.
-fn boxedLock(p: Pieces, white: bool, wx: Set, bx: Set) bool {
-    const ws = boxSteps(p.white_knights, p.white_rooks | p.white_queens, p.white_queens);
-    const bs = boxSteps(p.black_knights, p.black_rooks | p.black_queens, p.black_queens);
-    const w_own = p.white_pawns | wx | p.white_bishops | (if (kingWall(p, true)) p.white_king else 0);
-    const b_own = p.black_pawns | bx | p.black_bishops | (if (kingWall(p, false)) p.black_king else 0);
-    if ((ws & ~w_own) != 0 or (bs & ~b_own) != 0 or p.en_passant) return false;
-    var lv: [3]Set = undefined;
-    for (lv[0..levels(p, wx | p.white_bishops, bx | p.black_bishops, &lv)]) |frozen| {
-        if (level(p, frozen, .{ .wx = wx, .bx = bx, .ws = ws, .bs = bs })) |s| {
-            if (!netLeaks(p, s, white, wx | bx)) return true;
-        }
-    }
-    return false;
-}
-
-/// Ahead, for the flagged side (White's pawns go north).
-fn fwd(white: bool, s: Set) Set {
-    return if (white) north(s) else south(s);
-}
-/// Behind, for the flagged side.
-fn back(white: bool, s: Set) Set {
-    return if (white) south(s) else north(s);
-}
-
-/// The stuck mater: the flagged side is to move and, whatever it plays, the mater has no legal move
-/// left (kings and pawns only): the game ends at the mater's turn.
-fn stuckMater(p: Pieces, white: bool) bool {
-    if (p.white_to_move != white or p.en_passant) return false;
-    if ((p.white_bishops | p.black_bishops | p.white_knights | p.black_knights | p.white_rooks |
-        p.black_rooks | p.white_queens | p.black_queens) != 0) return false;
-    const fp = if (white) p.white_pawns else p.black_pawns;
-    const mp = if (white) p.black_pawns else p.white_pawns;
-    const fk = if (white) p.white_king else p.black_king;
-    const mk = if (white) p.black_king else p.white_king;
-    const occ = fp | mp | fk | mk;
-    // A mater's pawn with an empty square ahead is never stuck; then only a stalemate now is left to
-    // find, which a flagged pawn's push rules out.
-    if ((back(white, mp) & ~occ) != 0 and (fwd(white, fp) & ~occ) != 0) return false;
-    const f_attack = sideways(fwd(white, fp));
-    const m_attack = sideways(back(white, mp));
-    if ((f_attack & (mp | mk)) != 0) return false; // 1. the flagged side has no capture
-    const single = fwd(white, fp) & ~occ;
-    const double = fwd(white, single & (if (white) rank_3 else rank_6)) & ~occ;
-    const pushes = single | double;
-    const near = steps(mk);
-    const king_to = steps(fk) & ~fp & ~m_attack & ~near; // the flagged king's steps now
-    const in_check = (fk & m_attack) != 0;
-    if (in_check and king_to == 0) return false; // mated now
-    const stays = pushes != 0 and !in_check; // a pawn may move instead of the king
-    if (king_to == 0 and !stays) return true; // no move, no check: stalemate now
-    // The squares next to every square the flagged king may stand on after its move.
-    var cover: Set = if (stays) steps(fk) else ~@as(Set, 0);
-    var k = king_to;
-    while (k != 0) : (k &= k - 1) cover &= steps(lowest(k));
-    // 2. the mater's pawns are blocked by men that stay, and attack no flagged pawn
-    const blockers = fp | mp | mk | (if (king_to == 0) fk else 0);
-    if (((back(white, mp) & ~blockers) | (m_attack & fp)) != 0) return false;
-    // 3. every square next to the mater's king: its own pawn, attacked by a flagged pawn that cannot
-    //    move now, or next to the flagged king wherever it goes
-    const still = fp & back(white, fwd(white, fp) & occ);
-    if ((near & ~(mp | sideways(fwd(white, still)) | cover)) != 0) return false;
-    // 4. no push lands where a mater's pawn attacks or next to its king, nor lets it take en passant
-    return ((pushes & (m_attack | near)) | (double & sideways(mp))) == 0;
-}
-
-/// The forced step: the side to move is in a pawn's check, with kings and pawns only, and its one
-/// legal move is a step of its king. The position after it, or null.
-fn forcedStep(p: Pieces) ?Pieces {
-    if (p.en_passant or (p.white_bishops | p.black_bishops | p.white_knights | p.black_knights |
-        p.white_rooks | p.black_rooks | p.white_queens | p.black_queens) != 0) return null;
-    const white = p.white_to_move;
-    const k = if (white) p.white_king else p.black_king;
-    const ek = if (white) p.black_king else p.white_king;
-    const own = if (white) p.white_pawns else p.black_pawns;
-    const enemy = if (white) p.black_pawns else p.white_pawns;
-    const checkers = (if (white) sideways(north(k)) else sideways(south(k))) & enemy;
-    if (checkers == 0) return null;
-    const attacked = if (white) sideways(south(enemy)) else sideways(north(enemy));
-    const to = steps(k) & ~own & ~attacked & ~steps(ek);
-    if (count(to) != 1) return null;
-    if (((if (white) sideways(south(checkers)) else sideways(north(checkers))) & own) != 0) return null; // a pawn may take instead
-    var q = p;
-    q.white_to_move = !white;
-    q.en_passant = false;
-    if (white) {
-        q.white_king = to;
-        q.black_pawns &= ~to;
-    } else {
-        q.black_king = to;
-        q.white_pawns &= ~to;
-    }
-    return q;
-}
-
-// ─── The stalemated flagged side ────────────────────────────────────────────────────────────
-// Men as 12 sets: White's pawns, knights, bishops, rooks, queens and king, then Black's.
-const Men = [12]Set;
-const kind_pawn = 0;
-const kind_knight = 1;
-const kind_bishop = 2;
-const kind_rook = 3;
-const kind_queen = 4;
-const kind_king = 5;
-const diagonal_steps = [4][2]i32{ .{ 1, 1 }, .{ -1, 1 }, .{ 1, -1 }, .{ -1, -1 } };
-const line_steps = [4][2]i32{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } };
-
-/// A move: from, to, a pawn taken en passant, the square a double step passes, the kind and the
-/// kind after it.
-const Move = struct { from: Set, to: Set, victim: Set = 0, passed: Set = 0, kind: usize, now: usize };
-
-/// The legal moves of one side (at most 256).
-const MoveList = struct {
-    n: usize = 0,
-    list: [256]Move = undefined,
-    fn add(self: *MoveList, mv: Move) void {
-        self.list[self.n] = mv;
-        self.n += 1;
-    }
-};
-
-/// The squares from the square s in the direction (df, dr), up to the first man (included).
-fn rayFrom(s: Set, df: i32, dr: i32, occ: Set) Set {
-    const sq: i32 = @intCast(@ctz(s));
-    var f = @mod(sq, 8) + df;
-    var r = @divTrunc(sq, 8) + dr;
-    var out: Set = 0;
-    while (f >= 0 and f < 8 and r >= 0 and r < 8) {
-        const t = @as(Set, 1) << @intCast(8 * r + f);
-        out |= t;
-        if ((occ & t) != 0) break;
-        f += df;
-        r += dr;
-    }
-    return out;
-}
-
-/// Every man of side (0 White, 1 Black).
-fn menOf(m: Men, side: usize) Set {
-    const b = 6 * side;
-    return m[b] | m[b + 1] | m[b + 2] | m[b + 3] | m[b + 4] | m[b + 5];
-}
-
-/// Ahead for side (White's pawns go north).
-fn onward(side: usize, s: Set) Set {
-    return if (side == 0) north(s) else south(s);
-}
-
-/// Every square the men of side attack, the board occupied as occ.
-fn attacksOf(m: Men, side: usize, occ: Set) Set {
-    const b = 6 * side;
-    var a = sideways(onward(side, m[b])) | knight(m[b + kind_knight]) | steps(m[b + kind_king]);
-    var s = m[b + kind_bishop] | m[b + kind_queen];
-    while (s != 0) : (s &= s - 1) {
-        for (diagonal_steps) |d| a |= rayFrom(lowest(s), d[0], d[1], occ);
-    }
-    s = m[b + kind_rook] | m[b + kind_queen];
-    while (s != 0) : (s &= s - 1) {
-        for (line_steps) |d| a |= rayFrom(lowest(s), d[0], d[1], occ);
+    if (b != 0) {
+        a |= bishopsSee(b, occ);
     }
     return a;
 }
 
-/// The legal moves of side, to move, which has a king, pawns and bishops only, into moves. A
-/// promotion is four moves. ep: the square behind the other side's double step (0: none).
-fn legalMoves(m: Men, side: usize, ep: Set, moves: *MoveList) void {
-    moves.n = 0;
-    const b = 6 * side;
-    const o = 6 * (1 - side);
-    const own = menOf(m, side);
-    const occ = menOf(m, 0) | menOf(m, 1);
-    const k = m[b + kind_king];
-    const them = menOf(m, 1 - side) & ~m[o + kind_king];
-    var t = steps(k) & ~own & ~attacksOf(m, 1 - side, occ & ~k);
-    while (t != 0) : (t &= t - 1) moves.add(.{ .from = k, .to = lowest(t), .kind = kind_king, .now = kind_king });
-    // checks on the king, and the men pinned to it (each may move along its line only)
-    var checkers = (sideways(onward(side, k)) & m[o + kind_pawn]) | (knight(k) & m[o + kind_knight]);
-    var block: Set = ~@as(Set, 0);
-    var pinned: [8]Set = undefined;
-    var pin_line: [8]Set = undefined;
-    var pins: usize = 0;
-    for (0..2) |l| {
-        const sliders = if (l == 0) m[o + kind_bishop] | m[o + kind_queen] else m[o + kind_rook] | m[o + kind_queen];
-        for (if (l == 0) diagonal_steps else line_steps) |d| {
-            const r = rayFrom(k, d[0], d[1], occ);
-            const first = r & occ;
-            if ((first & sliders) != 0) {
-                checkers |= first;
-                block = r;
-            } else if ((first & own) != 0) {
-                const beyond = rayFrom(first, d[0], d[1], occ);
-                if ((beyond & occ & sliders) != 0) {
-                    pinned[pins] = first;
-                    pin_line[pins] = r | beyond;
-                    pins += 1;
-                }
+// ==== 5. The static tests: the sides that can never be mated ====
+
+// The side asked about is the one that is to be proven unable to be mated (the flagged side); the
+// other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
+// these bits.
+const ASK_WHITE: i32 = 1;
+const ASK_BLACK: i32 = 2;
+const ASK_BOTH: i32 = 3;
+inline fn askBit(colour: i32) i32 {
+    return if (colour == WHITE) ASK_WHITE else ASK_BLACK;
+}
+
+// The lock detector: pawns, kings and bishops that no series of legal moves can open. It reads the
+// bitboards, the side to move and the en passant square; it plays no move.
+
+// What it reads of a position: the pawns, kings and bishops, whose move it is, and for each side the
+// squares where its king's second flight rule does not count (its twin bishops may stand there).
+const Census = struct {
+    wp: u64,
+    bp: u64,
+    wk: u64,
+    bk: u64,
+    wb: u64,
+    bb: u64,
+    w_twin: u64,
+    b_twin: u64,
+    side: i32,
+};
+
+// What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
+// and the squares that boxed men hold.
+const Reach = struct {
+    w_cone: u64,
+    b_cone: u64,
+    w_king: u64,
+    b_king: u64,
+    w_bish: u64,
+    b_bish: u64,
+    boxed: u64,
+};
+
+// Every square reachable from g by steps north (south) through squares of p, in three shifts.
+inline fn fillNorth(g: u64, p: u64) u64 {
+    const a: u64 = g | (p & (g << 8));
+    const q: u64 = p & (p << 8);
+    const b: u64 = a | (q & (a << 16));
+    const r: u64 = q & (q << 16);
+    return b | (r & (b << 32));
+}
+
+inline fn fillSouth(g: u64, p: u64) u64 {
+    const a: u64 = g | (p & (g >> 8));
+    const q: u64 = p & (p >> 8);
+    const b: u64 = a | (q & (a >> 16));
+    const r: u64 = q & (q >> 16);
+    return b | (r & (b >> 32));
+}
+
+// The squares a man of either side can take on: its king's reach, and on along the pawns' files.
+inline fn takesSouth(t: u64, wall: u64) u64 {
+    return t | south(fillSouth(t & ~wall, ~wall));
+}
+
+inline fn takesNorth(t: u64, wall: u64) u64 {
+    return t | north(fillNorth(t & ~wall, ~wall));
+}
+
+// Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
+// at most one; the king squares where it may not be used.
+inline fn twinSquares(b: u64) u64 {
+    const dark: u64 = b & DARK_SQUARES;
+    const light: u64 = b & ~DARK_SQUARES;
+    return (if (several(dark)) ~DARK_SQUARES else 0) | (if (several(light)) DARK_SQUARES else 0);
+}
+
+inline fn takeCensus(b: []const u64, side: i32, c: *Census) void {
+    c.side = side;
+    c.wp = b[at(WHITE | PAWN)];
+    c.bp = b[at(BLACK | PAWN)];
+    c.wk = b[at(WHITE | KING)];
+    c.bk = b[at(BLACK | KING)];
+    c.wb = b[at(WHITE | BISHOP)];
+    c.bb = b[at(BLACK | BISHOP)];
+    c.w_twin = twinSquares(c.wb);
+    c.b_twin = twinSquares(c.bb);
+}
+
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+inline fn netCatches(hits: u64, king: u64, bishops: u64, cone: u64, mater: u64, boxed: u64, twins: u64) bool {
+    const free: u64 = ~(cone | boxed | zone(mater) | hits);
+    const spare: u64 = free & ~bishops;
+    const two: u64 = (north(free) | south(free)) & sideways(free) & ~twins;
+    return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0;
+}
+
+// Of the sides in ask, those whose king the net can catch.
+fn netLeaksTo(c: *const Census, s: *const Reach, ask: i32) i32 {
+    var leaks: i32 = 0;
+    if ((ask & ASK_WHITE) != 0) {
+        const hits: u64 = diagonal(s.b_bish) | sideways(south(s.b_cone));
+        if (netCatches(hits, s.w_king, s.w_bish, s.w_cone, s.b_king, s.boxed, c.w_twin)) {
+            leaks |= ASK_WHITE;
+        }
+    }
+    if ((ask & ASK_BLACK) != 0) {
+        const hits_2: u64 = diagonal(s.w_bish) | sideways(north(s.w_cone));
+        if (netCatches(hits_2, s.b_king, s.b_bish, s.b_cone, s.w_king, s.boxed, c.b_twin)) {
+            leaks |= ASK_BLACK;
+        }
+    }
+    return leaks;
+}
+
+// Can a pawn promote, or a pawn capture a pawn?
+inline fn pawnsBreak(w_cone: u64, b_cone: u64) bool {
+    return ((w_cone & RANK_8) | (b_cone & RANK_1) | (north(sideways(w_cone)) & b_cone)) != 0;
+}
+
+// The frozen king. A king whose every step is held by the pawns may be tried as a wall: `frozen` is its
+// square (0: none), and the level fails if it can move after all.
+
+// The stalemate guard. A pawn the enemy king may take leaves the wall. It need not when taking it always
+// ends the game: wherever the owner's king may stand, it defends the pawn or has no step left once the
+// enemy king stands there, and the owner has nothing else that moves. Of the owner's fixed pawns
+// `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
+// squares it can never step to; block: squares a bishop's line never crosses.
+fn diagonalMeets(from: i32, block: u64, squares: u64) bool {
+    return (bishopFrom(from, block) & squares) != 0;
+}
+
+fn stalemateGuard(taken_in: u64, reach: u64, shut: u64, enemy_king: u64, enemy_bishops: bool, block: u64) u64 {
+    var taken = taken_in;
+    var guard: u64 = 0;
+    while (taken != 0) {
+        const sq: i32 = lsb(taken);
+        const pawn: u64 = bit(sq);
+        const near: u64 = king_from[at(sq)];
+        const from: u64 = near & enemy_king;
+        var kings: u64 = reach & ~(near | pawn);
+        const closed: u64 = shut | near | pawn;
+        var held: bool = true;
+        taken &= taken -% 1;
+        while (kings != 0 and held) {
+            const k: i32 = lsb(kings);
+            kings &= kings -% 1;
+            if ((king_from[at(k)] & ~closed) != 0) {
+                held = false;
+            } else if (enemy_bishops and diagonalMeets(k, block | pawn, from)) {
+                held = false;
             }
         }
-    }
-    if (count(checkers) >= 2) return;
-    const evade: Set = if (checkers == 0) ~@as(Set, 0) else if (block != ~@as(Set, 0)) block else checkers;
-    var s = m[b + kind_bishop];
-    while (s != 0) : (s &= s - 1) {
-        const from = lowest(s);
-        var line: Set = ~@as(Set, 0);
-        for (pinned[0..pins], pin_line[0..pins]) |man, pl| {
-            if (man == from) line = pl;
-        }
-        var to: Set = 0;
-        for (diagonal_steps) |d| to |= rayFrom(from, d[0], d[1], occ);
-        t = to & ~own & ~m[o + kind_king] & evade & line;
-        while (t != 0) : (t &= t - 1) moves.add(.{ .from = from, .to = lowest(t), .kind = kind_bishop, .now = kind_bishop });
-    }
-    s = m[b + kind_pawn];
-    while (s != 0) : (s &= s - 1) {
-        const from = lowest(s);
-        var line: Set = ~@as(Set, 0);
-        for (pinned[0..pins], pin_line[0..pins]) |man, pl| {
-            if (man == from) line = pl;
-        }
-        const one = onward(side, from) & ~occ;
-        const two = onward(side, one & (if (side == 0) rank_3 else rank_6)) & ~occ;
-        const hit = sideways(onward(side, from));
-        t = (one | (hit & them)) & evade & line;
-        while (t != 0) : (t &= t - 1) {
-            const to = lowest(t);
-            if ((to & (rank_1 | rank_8)) != 0) {
-                for ([_]usize{ kind_queen, kind_rook, kind_bishop, kind_knight }) |now| moves.add(.{ .from = from, .to = to, .kind = kind_pawn, .now = now });
-            } else moves.add(.{ .from = from, .to = to, .kind = kind_pawn, .now = kind_pawn });
-        }
-        t = two & evade & line;
-        while (t != 0) : (t &= t - 1) moves.add(.{ .from = from, .to = lowest(t), .passed = one, .kind = kind_pawn, .now = kind_pawn });
-        const e = hit & ep & line;
-        if (e != 0) {
-            const victim = if (side == 0) south(e) else north(e);
-            if (checkers == 0 or (checkers & victim) != 0 or (e & evade) != 0)
-                moves.add(.{ .from = from, .to = e, .victim = victim, .kind = kind_pawn, .now = kind_pawn });
+        if (held) {
+            guard |= pawn;
         }
     }
+    return guard;
 }
 
-/// The men after side plays mv.
-fn playMove(m: Men, side: usize, mv: Move) Men {
-    var r = m;
-    const o = 6 * (1 - side);
-    for (o..o + 6) |i| r[i] &= ~(mv.to | mv.victim);
-    r[6 * side + mv.kind] &= ~mv.from;
-    r[6 * side + mv.now] |= mv.to;
-    return r;
-}
-
-/// Has side, to move, no legal move, its king in no check?
-fn stalemated(m: Men, side: usize, ep: Set) bool {
-    if ((attacksOf(m, 1 - side, menOf(m, 0) | menOf(m, 1)) & m[6 * side + kind_king]) != 0) return false;
-    var moves: MoveList = .{};
-    legalMoves(m, side, ep, &moves);
-    return moves.n == 0;
-}
-
-/// Does every move of moves (side's) leave the other side stalemated?
-fn everyMoveStalemates(m: Men, side: usize, moves: *const MoveList) bool {
-    for (moves.list[0..moves.n]) |mv| {
-        if (!stalemated(playMove(m, side, mv), 1 - side, mv.passed)) return false;
+// The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
+// squares it can step to: those, or its own square when the rule does not apply (no step at all, a
+// pawn that can take the checking one, a bishop on the board).
+fn checkSeed(c: *const Census) u64 {
+    const white: bool = c.side == WHITE;
+    const king: u64 = if (white) c.wk else c.bk;
+    const enemy: u64 = if (white) c.bk else c.wk;
+    const own: u64 = if (white) c.wp else c.bp;
+    const pawns: u64 = if (white) c.bp else c.wp;
+    if ((c.wb | c.bb) != 0) {
+        return king;
     }
+    const checking: u64 = pawnHits(king, white) & pawns;
+    if (checking == 0) {
+        return king;
+    }
+    const steps: u64 = king_from[at(lsb(king))] & ~own & ~pawnHits(pawns, !white) & ~king_from[at(lsb(enemy))];
+    if (steps == 0 or (pawnHits(checking, !white) & own) != 0) {
+        return king;
+    }
+    return steps;
+}
+
+// One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// structure leaks whichever side is asked about, otherwise the sets the net reads.
+fn lockLevel(c: *const Census, frozen: u64, out: *Reach) bool {
+    const wp: u64 = c.wp;
+    const bp: u64 = c.bp;
+    const wk: u64 = c.wk;
+    const bk: u64 = c.bk;
+    const white_frozen: bool = frozen == wk;
+    const black_frozen: bool = frozen == bk;
+    if (pawnsBreak(fillNorth(wp, ~((bp & ~wk) | frozen)), fillSouth(bp, ~((wp & ~bk) | frozen)))) {
+        return false;
+    }
+    const near_white: u64 = if (white_frozen) zone(wk) else 0;
+    const near_black: u64 = if (black_frozen) zone(bk) else 0;
+    const w_seed: u64 = if (frozen == 0 and c.side == WHITE) checkSeed(c) else wk;
+    const b_seed: u64 = if (frozen == 0 and c.side == BLACK) checkSeed(c) else bk;
+    var w_fixed: u64 = wp;
+    var b_fixed: u64 = bp;
+    var w_king: u64 = w_seed;
+    var b_king: u64 = b_seed;
+    var w_take: u64 = w_seed;
+    var b_take: u64 = b_seed;
+    var w_wall: u64 = ALL;
+    var b_wall: u64 = ALL;
+    var w_guard: u64 = ALL;
+    var b_guard: u64 = ALL;
+    var changed: bool = true;
+    while (changed) {
+        const w_wall_before: u64 = w_wall;
+        const b_wall_before: u64 = b_wall;
+        w_wall = (wp & ~(b_take & ~w_guard)) | frozen;
+        b_wall = (bp & ~(w_take & ~b_guard)) | frozen;
+        const wf: u64 = w_fixed & w_wall & south(b_wall | w_fixed);
+        const bf: u64 = b_fixed & b_wall & north(w_wall | b_fixed);
+        if (w_wall == w_wall_before and b_wall == b_wall_before and wf == w_fixed and bf == b_fixed) {
+            break;
+        }
+        const b_hits: u64 = sideways(south(bf));
+        const w_hits: u64 = sideways(north(wf));
+        var w: u64 = w_king;
+        var b: u64 = b_king;
+        const w_open: u64 = ~(wf | b_hits | near_black);
+        const b_open: u64 = ~(bf | w_hits | near_white);
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        const w_east: u64 = w_open & ~FILE_A;
+        const w_west: u64 = w_open & ~FILE_H;
+        const b_east: u64 = b_open & ~FILE_A;
+        const b_west: u64 = b_open & ~FILE_H;
+        var w_seen: u64 = 0;
+        var b_seen: u64 = 0;
+        while (((w ^ w_seen) | (b ^ b_seen)) != 0) {
+            var v: u64 = w | (w << 8) | (w >> 8);
+            var u: u64 = b | (b << 8) | (b >> 8);
+            w_seen = w | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b_seen = b | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+            v = w_seen | (w_seen << 8) | (w_seen >> 8);
+            u = b_seen | (b_seen << 8) | (b_seen >> 8);
+            w = w_seen | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b = b_seen | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+        }
+        if ((white_frozen and w != wk) or (black_frozen and b != bk)) {
+            return false; // the frozen king can move
+        }
+        const bt: u64 = takesSouth(b_take | b, b_wall);
+        const wt: u64 = takesNorth(w_take | w, w_wall);
+        const block: u64 = wf | bf;
+        const w_taken: u64 = wp & bt & wf;
+        const b_taken: u64 = bp & wt & bf;
+        var wg: u64 = 0;
+        var bg: u64 = 0;
+        if (c.wb == 0 and w_taken != 0 and wp == wf) {
+            wg = stalemateGuard(w_taken, w, wf | b_hits, b, c.bb != 0, block);
+        }
+        if (c.bb == 0 and b_taken != 0 and bp == bf) {
+            bg = stalemateGuard(b_taken, b, bf | w_hits, w, c.wb != 0, block);
+        }
+        changed = wg != w_guard or bg != b_guard or wf != w_fixed or bf != b_fixed or w != w_king or b != b_king or bt != b_take or wt != w_take;
+        w_fixed = wf;
+        b_fixed = bf;
+        w_king = w;
+        b_king = b;
+        w_take = wt;
+        b_take = bt;
+        w_guard = wg;
+        b_guard = bg;
+    }
+    if ((w_guard | b_guard) != 0) { // a king that takes a guarded pawn ends the game: its reach stops there
+        const w_open_2: u64 = ~(w_fixed | sideways(south(b_fixed)) | near_black | (bp & b_guard));
+        const b_open_2: u64 = ~(b_fixed | sideways(north(w_fixed)) | near_white | (wp & w_guard));
+        w_king = w_seed;
+        b_king = b_seed;
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        const w_east_2: u64 = w_open_2 & ~FILE_A;
+        const w_west_2: u64 = w_open_2 & ~FILE_H;
+        const b_east_2: u64 = b_open_2 & ~FILE_A;
+        const b_west_2: u64 = b_open_2 & ~FILE_H;
+        var w_seen_2: u64 = 0;
+        var b_seen_2: u64 = 0;
+        while (((w_king ^ w_seen_2) | (b_king ^ b_seen_2)) != 0) {
+            var v_2: u64 = w_king | (w_king << 8) | (w_king >> 8);
+            var u_2: u64 = b_king | (b_king << 8) | (b_king >> 8);
+            w_seen_2 = w_king | (v_2 & w_open_2) | ((v_2 << 1) & w_east_2) | ((v_2 >> 1) & w_west_2);
+            b_seen_2 = b_king | (u_2 & b_open_2) | ((u_2 << 1) & b_east_2) | ((u_2 >> 1) & b_west_2);
+            v_2 = w_seen_2 | (w_seen_2 << 8) | (w_seen_2 >> 8);
+            u_2 = b_seen_2 | (b_seen_2 << 8) | (b_seen_2 >> 8);
+            w_king = w_seen_2 | (v_2 & w_open_2) | ((v_2 << 1) & w_east_2) | ((v_2 >> 1) & w_west_2);
+            b_king = b_seen_2 | (u_2 & b_open_2) | ((u_2 << 1) & b_east_2) | ((u_2 >> 1) & b_west_2);
+        }
+    }
+    const w_cone: u64 = fillNorth(wp, ~b_wall);
+    const b_cone: u64 = fillSouth(bp, ~w_wall);
+    var w_bish: u64 = c.wb;
+    var b_bish: u64 = c.bb;
+    if (pawnsBreak(w_cone, b_cone)) {
+        return false;
+    }
+    if ((w_bish | b_bish) != 0) {
+        const open: u64 = ~(w_fixed | b_fixed);
+        // and both sides' bishops
+        const open_east: u64 = open & ~FILE_A;
+        const open_west: u64 = open & ~FILE_H;
+        var wb_seen: u64 = 0;
+        var bb_seen: u64 = 0;
+        while (((w_bish ^ wb_seen) | (b_bish ^ bb_seen)) != 0) {
+            var v_3: u64 = (w_bish << 8) | (w_bish >> 8);
+            var u_3: u64 = (b_bish << 8) | (b_bish >> 8);
+            wb_seen = w_bish | ((v_3 << 1) & open_east) | ((v_3 >> 1) & open_west);
+            bb_seen = b_bish | ((u_3 << 1) & open_east) | ((u_3 >> 1) & open_west);
+            v_3 = (wb_seen << 8) | (wb_seen >> 8);
+            u_3 = (bb_seen << 8) | (bb_seen >> 8);
+            w_bish = wb_seen | ((v_3 << 1) & open_east) | ((v_3 >> 1) & open_west);
+            b_bish = bb_seen | ((u_3 << 1) & open_east) | ((u_3 >> 1) & open_west);
+        }
+        if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) {
+            return false; // a bishop meets a pawn's path
+        }
+    }
+    out.w_cone = w_cone;
+    out.b_cone = b_cone;
+    out.w_king = w_king;
+    out.b_king = b_king;
+    out.w_bish = w_bish;
+    out.b_bish = b_bish;
+    out.boxed = 0;
     return true;
 }
 
-/// The stalemated flagged side: a king and pawns that, whatever the mater (a king, pawns and
-/// bishops) plays, is left without a legal move and out of check, a stalemate. With the mater to
-/// move: it has a legal move, and each one does that. With the flagged side to move: it has
-/// exactly one legal move (a promotion is four), after which every move of the mater's, if it has
-/// any, does that (with none, that one move ended the game). Not with an en passant right.
-pub fn stalematedFlagged(p: Pieces, white: bool) bool {
-    const m: Men = .{
-        p.white_pawns, p.white_knights, p.white_bishops, p.white_rooks, p.white_queens, p.white_king,
-        p.black_pawns, p.black_knights, p.black_bishops, p.black_rooks, p.black_queens, p.black_king,
-    };
-    const f: usize = if (white) 0 else 1;
-    const b = 6 * f;
-    const o = 6 * (1 - f);
-    // no game reaches a board without a king, or with the two side by side
-    if (m[kind_king] == 0 or m[6 + kind_king] == 0 or steps(m[kind_king]) & m[6 + kind_king] != 0) return false;
-    if (p.en_passant or (m[b + kind_knight] | m[b + kind_bishop] | m[b + kind_rook] | m[b + kind_queen]) != 0 or
-        (m[o + kind_knight] | m[o + kind_rook] | m[o + kind_queen]) != 0) return false;
-    var moves: MoveList = .{};
-    if (p.white_to_move != white) {
-        legalMoves(m, 1 - f, 0, &moves);
-        return moves.n > 0 and everyMoveStalemates(m, 1 - f, &moves);
+// Open pawn pairs. A white pawn and a black pawn on one file with one empty square, the gap, between
+// them: the reachable positions fall into three families by what the pair has done: A, neither has
+// moved (both held, the gap a wall for the pawns); B, the white pawn stands in the gap; C, the black
+// one does. With k pairs there are 3^k families, each started from the ones a step before it.
+const MAX_PAIRS: i32 = 3;
+
+// A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
+// squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
+const Family = struct {
+    wp: u64,
+    bp: u64,
+    wall: u64,
+    w_king: u64,
+    b_king: u64,
+    w_take: u64,
+    b_take: u64,
+    w_bish: u64,
+    b_bish: u64,
+    w_cone: u64,
+    b_cone: u64,
+    w_fixed: u64,
+    b_fixed: u64,
+};
+
+// lockLevel on a family, in place.
+fn familyLevel(c: *const Census, g: *Family, frozen: u64) bool {
+    const wp: u64 = g.wp;
+    const bp: u64 = g.bp;
+    const wk: u64 = c.wk;
+    const bk: u64 = c.bk;
+    const wall: u64 = g.wall | frozen;
+    const white_frozen: bool = frozen == wk;
+    const black_frozen: bool = frozen == bk;
+    const near_white: u64 = if (white_frozen) zone(wk) else 0;
+    const near_black: u64 = if (black_frozen) zone(bk) else 0;
+    if (pawnsBreak(fillNorth(wp, ~((bp & ~g.w_take) | wall)), fillSouth(bp, ~((wp & ~g.b_take) | wall)))) {
+        return false;
     }
-    legalMoves(m, f, 0, &moves);
-    if (moves.n != 1) return false;
-    const q = playMove(m, f, moves.list[0]);
-    var answers: MoveList = .{};
-    legalMoves(q, 1 - f, moves.list[0].passed, &answers);
-    return everyMoveStalemates(q, 1 - f, &answers);
+    var w_fixed: u64 = wp;
+    var b_fixed: u64 = bp;
+    var w_king: u64 = g.w_king;
+    var b_king: u64 = g.b_king;
+    var w_take: u64 = g.w_take;
+    var b_take: u64 = g.b_take;
+    var w_wall: u64 = ALL;
+    var b_wall: u64 = ALL;
+    var changed: bool = true;
+    while (changed) {
+        const w_wall_before: u64 = w_wall;
+        const b_wall_before: u64 = b_wall;
+        w_wall = (wp & ~b_take) | wall;
+        b_wall = (bp & ~w_take) | wall;
+        const wf: u64 = w_fixed & w_wall & south(b_wall | w_fixed);
+        const bf: u64 = b_fixed & b_wall & north(w_wall | b_fixed);
+        if (w_wall == w_wall_before and b_wall == b_wall_before and wf == w_fixed and bf == b_fixed) {
+            break;
+        }
+        var w: u64 = w_king;
+        var b: u64 = b_king;
+        const w_open: u64 = ~(wf | sideways(south(bf)) | near_black);
+        const b_open: u64 = ~(bf | sideways(north(wf)) | near_white);
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        const w_east: u64 = w_open & ~FILE_A;
+        const w_west: u64 = w_open & ~FILE_H;
+        const b_east: u64 = b_open & ~FILE_A;
+        const b_west: u64 = b_open & ~FILE_H;
+        var w_seen: u64 = 0;
+        var b_seen: u64 = 0;
+        while (((w ^ w_seen) | (b ^ b_seen)) != 0) {
+            var v: u64 = w | (w << 8) | (w >> 8);
+            var u: u64 = b | (b << 8) | (b >> 8);
+            w_seen = w | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b_seen = b | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+            v = w_seen | (w_seen << 8) | (w_seen >> 8);
+            u = b_seen | (b_seen << 8) | (b_seen >> 8);
+            w = w_seen | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b = b_seen | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+        }
+        if ((white_frozen and w != wk) or (black_frozen and b != bk)) {
+            return false;
+        }
+        const bt: u64 = takesSouth(b_take | b, b_wall);
+        const wt: u64 = takesNorth(w_take | w, w_wall);
+        changed = wf != w_fixed or bf != b_fixed or w != w_king or b != b_king or bt != b_take or wt != w_take;
+        w_fixed = wf;
+        b_fixed = bf;
+        w_king = w;
+        b_king = b;
+        w_take = wt;
+        b_take = bt;
+    }
+    const w_cone: u64 = fillNorth(wp, ~b_wall);
+    const b_cone: u64 = fillSouth(bp, ~w_wall);
+    var w_bish: u64 = g.w_bish;
+    var b_bish: u64 = g.b_bish;
+    if (pawnsBreak(w_cone, b_cone)) {
+        return false;
+    }
+    if ((w_bish | b_bish) != 0) {
+        const open: u64 = ~(w_fixed | b_fixed);
+        // and both sides' bishops
+        const open_east: u64 = open & ~FILE_A;
+        const open_west: u64 = open & ~FILE_H;
+        var wb_seen: u64 = 0;
+        var bb_seen: u64 = 0;
+        while (((w_bish ^ wb_seen) | (b_bish ^ bb_seen)) != 0) {
+            var v_2: u64 = (w_bish << 8) | (w_bish >> 8);
+            var u_2: u64 = (b_bish << 8) | (b_bish >> 8);
+            wb_seen = w_bish | ((v_2 << 1) & open_east) | ((v_2 >> 1) & open_west);
+            bb_seen = b_bish | ((u_2 << 1) & open_east) | ((u_2 >> 1) & open_west);
+            v_2 = (wb_seen << 8) | (wb_seen >> 8);
+            u_2 = (bb_seen << 8) | (bb_seen >> 8);
+            w_bish = wb_seen | ((v_2 << 1) & open_east) | ((v_2 >> 1) & open_west);
+            b_bish = bb_seen | ((u_2 << 1) & open_east) | ((u_2 >> 1) & open_west);
+        }
+        if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) {
+            return false;
+        }
+    }
+    g.w_king = w_king;
+    g.b_king = b_king;
+    g.w_take = w_take;
+    g.b_take = b_take;
+    g.w_bish = w_bish;
+    g.b_bish = b_bish;
+    g.w_cone = w_cone;
+    g.b_cone = b_cone;
+    g.w_fixed = w_fixed;
+    g.b_fixed = b_fixed;
+    return true;
+}
+
+// A family's level and nets: of the sides in ask, those it does not leak to. held: the pawns of the pairs
+// that have not moved; they must be fixed.
+fn familyProves(c: *const Census, g: *Family, frozen: u64, held: u64, ask: i32) i32 {
+    if (!familyLevel(c, g, frozen)) {
+        return 0;
+    }
+    if ((held & ~(g.w_fixed | g.b_fixed)) != 0) {
+        return 0;
+    }
+    var s: Reach = undefined;
+    s.w_cone = g.w_cone;
+    s.b_cone = g.b_cone;
+    s.w_king = g.w_king;
+    s.b_king = g.b_king;
+    s.w_bish = g.w_bish;
+    s.b_bish = g.b_bish;
+    s.boxed = 0;
+    return ask & ~netLeaksTo(c, &s, ask);
+}
+
+// The other families, after A: of the sides in ask, those that none leaks to. first: family A at its end.
+const POWER_OF_3 = [_]u8{
+    1, 3, 9, 27,
+};
+fn familiesProve(c: *const Census, first: *const Family, gaps_in: u64, k: i32, frozen: u64, ask_in: i32) i32 {
+    var gaps = gaps_in;
+    var ask = ask_in;
+    var sets: [162]u64 = undefined; // of each family at its end: the kings' reaches, the takeable squares, the bishops' reaches
+    var gap: [3]u64 = undefined;
+    var i: i32 = 0;
+    while (i < k) : (i += 1) {
+        gap[at(i)] = bit(lsb(gaps));
+        gaps &= gaps -% 1;
+    }
+    sets[0] = first.w_king;
+    sets[1] = first.b_king;
+    sets[2] = first.w_take;
+    sets[3] = first.b_take;
+    sets[4] = first.w_bish;
+    sets[5] = first.b_bish;
+    var f: i32 = 1;
+    while (f < @as(i32, POWER_OF_3[at(k)])) : (f += 1) {
+        if (ask == 0) {
+            return 0;
+        }
+        var g: Family = undefined;
+        g.wp = c.wp;
+        g.bp = c.bp;
+        g.wall = 0;
+        g.w_king = 0;
+        g.b_king = 0;
+        g.w_take = 0;
+        g.b_take = 0;
+        g.w_bish = 0;
+        g.b_bish = 0;
+        var held: u64 = 0;
+        var rest: i32 = f;
+        var i_2: i32 = 0;
+        while (i_2 < k) : (i_2 += 1) {
+            const state: i32 = @rem(rest, 3);
+            const pawn: u64 = if (state == 1) south(gap[at(i_2)]) else north(gap[at(i_2)]);
+            rest = @divTrunc(rest, 3);
+            if (state == 0) {
+                g.wall |= gap[at(i_2)];
+                held |= south(gap[at(i_2)]) | north(gap[at(i_2)]);
+                continue;
+            }
+            if (state == 1) {
+                g.wp = (g.wp & ~pawn) | gap[at(i_2)];
+            } else {
+                g.bp = (g.bp & ~pawn) | gap[at(i_2)];
+            }
+            const from: i32 = 6 * (f - state * @as(i32, POWER_OF_3[at(i_2)]));
+            g.w_king |= sets[at(from)] & ~gap[at(i_2)];
+            g.b_king |= sets[at(from + 1)] & ~gap[at(i_2)];
+            g.w_take |= sets[at(from + 2)];
+            g.b_take |= sets[at(from + 3)];
+            g.w_bish |= sets[at(from + 4)] & ~gap[at(i_2)];
+            g.b_bish |= sets[at(from + 5)] & ~gap[at(i_2)];
+        }
+        ask = familyProves(c, &g, frozen, held, ask);
+        sets[at(6 * f)] = g.w_king;
+        sets[at(6 * f + 1)] = g.b_king;
+        sets[at(6 * f + 2)] = g.w_take;
+        sets[at(6 * f + 3)] = g.b_take;
+        sets[at(6 * f + 4)] = g.w_bish;
+        sets[at(6 * f + 5)] = g.b_bish;
+    }
+    return ask;
+}
+
+// A level with open pairs: the families first, then the level itself for the sides family A did not leak
+// to (it has fewer walls than A, so it leaks wherever A does). Of the sides in ask, those proven.
+fn pairsLevel(c: *const Census, gaps: u64, k: i32, frozen: u64, ask: i32) i32 {
+    var rest: i32 = ask;
+    var proven: i32 = 0;
+    var s: Reach = undefined;
+    if (k <= MAX_PAIRS) {
+        var g: Family = undefined;
+        g.wp = c.wp;
+        g.bp = c.bp;
+        g.wall = gaps;
+        g.w_king = c.wk;
+        g.b_king = c.bk;
+        g.w_take = c.wk;
+        g.b_take = c.bk;
+        g.w_bish = c.wb;
+        g.b_bish = c.bb;
+        if (!familyLevel(c, &g, frozen)) {
+            return 0;
+        }
+        s.w_cone = g.w_cone;
+        s.b_cone = g.b_cone;
+        s.w_king = g.w_king;
+        s.b_king = g.b_king;
+        s.w_bish = g.w_bish;
+        s.b_bish = g.b_bish;
+        s.boxed = 0;
+        if (((south(gaps) | north(gaps)) & ~(g.w_fixed | g.b_fixed)) == 0) {
+            rest = ask & ~netLeaksTo(c, &s, ask);
+            if (rest != 0) {
+                proven = familiesProve(c, &g, gaps, k, frozen, rest);
+            }
+        }
+        rest &= ~proven;
+    }
+    if (rest != 0 and lockLevel(c, frozen, &s)) {
+        proven |= rest & ~netLeaksTo(c, &s, rest);
+    }
+    return proven;
+}
+
+// Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
+// another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
+// it only stands in the way.
+const Boxes = struct {
+    wx: u64,
+    bx: u64,
+    w_steps: u64,
+    b_steps: u64,
+    wk_holds: bool,
+    bk_holds: bool,
+};
+
+// The squares these knights, rooks and queens step to, or 0 when one of them is not their own side's.
+fn boxedSteps(knights_in: u64, rooks: u64, queens: u64, own: u64) u64 {
+    var knights = knights_in;
+    const straight: u64 = rooks | queens;
+    var steps: u64 = sideways(straight) | north(straight) | south(straight) | diagonal(queens);
+    if ((steps & ~own) != 0) {
+        return 0;
+    }
+    while (knights != 0) {
+        steps |= knight_from[at(lsb(knights))];
+        knights &= knights -% 1;
+    }
+    return if ((steps & ~own) != 0) 0 else steps;
+}
+
+// Of the bishops b, those that can never move and never be taken: every diagonal neighbour held for good,
+// and out of the enemy king's and bishops' reach.
+fn stillBishops(b: u64, held: u64, enemy_reach: u64) u64 {
+    var still: u64 = b & ~enemy_reach;
+    var last: u64 = 0;
+    while (still != last) {
+        var m: u64 = still;
+        last = still;
+        while (m != 0) {
+            const one: u64 = bit(lsb(m));
+            m &= m -% 1;
+            if ((diagonal(one) & ~(held | last)) != 0) {
+                still &= ~one;
+            }
+        }
+    }
+    return still;
+}
+
+// One level with boxed men: the bishops are in the cycle, as they decide which men stay boxed.
+fn boxedLevel(c: *const Census, x: *const Boxes, frozen: u64, out: *Reach) bool {
+    const wp: u64 = c.wp;
+    const bp: u64 = c.bp;
+    const wk: u64 = c.wk;
+    const bk: u64 = c.bk;
+    const wx: u64 = x.wx;
+    const bx: u64 = x.bx;
+    const white_frozen: bool = frozen == wk;
+    const black_frozen: bool = frozen == bk;
+    const near_white: u64 = if (white_frozen) zone(wk) else 0;
+    const near_black: u64 = if (black_frozen) zone(bk) else 0;
+    var w_cone: u64 = wp;
+    var b_cone: u64 = bp;
+    var w_fixed: u64 = wp;
+    var b_fixed: u64 = bp;
+    var w_king: u64 = wk;
+    var b_king: u64 = bk;
+    var w_bish: u64 = c.wb;
+    var b_bish: u64 = c.bb;
+    var w_take: u64 = wk;
+    var b_take: u64 = bk;
+    var changed: bool = true;
+    while (changed) {
+        const w_boxed: u64 = wx & ~(b_king | b_bish);
+        const b_boxed: u64 = bx & ~(w_king | w_bish);
+        const walls: u64 = frozen | w_boxed | b_boxed;
+        const w_wall: u64 = (wp & ~b_take) | walls;
+        const b_wall: u64 = (bp & ~w_take) | walls;
+        const wf: u64 = w_fixed & w_wall & south(b_wall | w_fixed);
+        const bf: u64 = b_fixed & b_wall & north(w_wall | b_fixed);
+        const wc: u64 = fillNorth(w_cone, ~b_wall);
+        const bc: u64 = fillSouth(b_cone, ~w_wall);
+        const w_still: u64 = stillBishops(c.wb, wf | w_boxed, b_king | b_bish);
+        const b_still: u64 = stillBishops(c.bb, bf | b_boxed, w_king | w_bish);
+        var w: u64 = w_king;
+        var b: u64 = b_king;
+        var wb: u64 = w_bish;
+        var bb: u64 = b_bish;
+        const open: u64 = ~(wf | bf);
+        const w_open: u64 = ~(wf | sideways(south(bf)) | near_black | w_boxed | w_still);
+        const b_open: u64 = ~(bf | sideways(north(wf)) | near_white | b_boxed | b_still);
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        const w_east: u64 = w_open & ~FILE_A;
+        const w_west: u64 = w_open & ~FILE_H;
+        const b_east: u64 = b_open & ~FILE_A;
+        const b_west: u64 = b_open & ~FILE_H;
+        var w_seen: u64 = 0;
+        var b_seen: u64 = 0;
+        while (((w ^ w_seen) | (b ^ b_seen)) != 0) {
+            var v: u64 = w | (w << 8) | (w >> 8);
+            var u: u64 = b | (b << 8) | (b >> 8);
+            w_seen = w | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b_seen = b | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+            v = w_seen | (w_seen << 8) | (w_seen >> 8);
+            u = b_seen | (b_seen << 8) | (b_seen >> 8);
+            w = w_seen | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west);
+            b = b_seen | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west);
+        }
+        // and both sides' bishops
+        const open_east: u64 = open & ~FILE_A;
+        const open_west: u64 = open & ~FILE_H;
+        var wb_seen: u64 = 0;
+        var bb_seen: u64 = 0;
+        while (((wb ^ wb_seen) | (bb ^ bb_seen)) != 0) {
+            var v_2: u64 = (wb << 8) | (wb >> 8);
+            var u_2: u64 = (bb << 8) | (bb >> 8);
+            wb_seen = wb | ((v_2 << 1) & open_east) | ((v_2 >> 1) & open_west);
+            bb_seen = bb | ((u_2 << 1) & open_east) | ((u_2 >> 1) & open_west);
+            v_2 = (wb_seen << 8) | (wb_seen >> 8);
+            u_2 = (bb_seen << 8) | (bb_seen >> 8);
+            wb = wb_seen | ((v_2 << 1) & open_east) | ((v_2 >> 1) & open_west);
+            bb = bb_seen | ((u_2 << 1) & open_east) | ((u_2 >> 1) & open_west);
+        }
+        const bt: u64 = takesSouth(b_take | b, b_wall);
+        const wt: u64 = takesNorth(w_take | w, w_wall);
+        changed = wc != w_cone or bc != b_cone or wf != w_fixed or bf != b_fixed or w != w_king or b != b_king or wb != w_bish or bb != b_bish or bt != b_take or wt != w_take;
+        w_cone = wc;
+        b_cone = bc;
+        w_fixed = wf;
+        b_fixed = bf;
+        w_king = w;
+        b_king = b;
+        w_bish = wb;
+        b_bish = bb;
+        w_take = wt;
+        b_take = bt;
+    }
+    const w_last: u64 = wx & ~(b_king | b_bish);
+    const b_last: u64 = bx & ~(w_king | w_bish);
+    if (pawnsBreak(w_cone, b_cone)) {
+        return false;
+    }
+    if (((north(sideways(w_cone)) & bx) | (south(sideways(b_cone)) & wx)) != 0) {
+        return false; // a pawn can take one
+    }
+    if ((white_frozen and w_king != wk) or (black_frozen and b_king != bk)) {
+        return false;
+    }
+    if (((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0) {
+        return false;
+    }
+    // does every step square stay held?
+    const w_held: u64 = w_fixed | w_last | stillBishops(c.wb, w_fixed | w_last, b_king | b_bish) | (if (white_frozen and x.wk_holds) wk else 0);
+    const b_held: u64 = b_fixed | b_last | stillBishops(c.bb, b_fixed | b_last, w_king | w_bish) | (if (black_frozen and x.bk_holds) bk else 0);
+    if (((x.w_steps & ~w_held) | (x.b_steps & ~b_held)) != 0) {
+        return false;
+    }
+    out.w_cone = w_cone;
+    out.b_cone = b_cone;
+    out.w_king = w_king;
+    out.b_king = b_king;
+    out.w_bish = w_bish;
+    out.b_bish = b_bish;
+    out.boxed = wx | bx;
+    return true;
+}
+
+// A quick look first: a rook or queen with a free square beside it. In a game that settles it nearly always.
+fn rookOrQueenFree(b: []const u64) bool {
+    const w: u64 = b[at(WHITE | ROOK)] | b[at(WHITE | QUEEN)];
+    const v: u64 = b[at(BLACK | ROOK)] | b[at(BLACK | QUEEN)];
+    return ((sideways(w) & ~b[at(WHITE)]) | (sideways(v) & ~b[at(BLACK)])) != 0;
+}
+
+// The lock detector with knights, rooks or queens on the board: of the sides in ask, those it proves.
+fn boxedTest(b: []const u64, side: i32, castling: i32, ask: i32) i32 {
+    const wk: u64 = b[at(WHITE | KING)];
+    const bk: u64 = b[at(BLACK | KING)];
+    const none: u64 = 0;
+    var x: Boxes = undefined;
+    x.wx = b[at(WHITE | KNIGHT)] | b[at(WHITE | ROOK)] | b[at(WHITE | QUEEN)];
+    x.bx = b[at(BLACK | KNIGHT)] | b[at(BLACK | ROOK)] | b[at(BLACK | QUEEN)];
+    // A frozen king may hold a step only without a castling right left, and not where a castling leaves
+    // it beside its rook (the tests are not asked after a castling).
+    x.wk_holds = (castling & 3) == 0 and (b[at(WHITE | ROOK)] & (((wk & bit(6)) >> 1) | ((wk & bit(2)) << 1))) == 0;
+    x.bk_holds = (castling & 12) == 0 and (b[at(BLACK | ROOK)] & (((bk & bit(62)) >> 1) | ((bk & bit(58)) << 1))) == 0;
+    x.w_steps = boxedSteps(b[at(WHITE | KNIGHT)], b[at(WHITE | ROOK)], b[at(WHITE | QUEEN)], b[at(WHITE)] & ~(if (x.wk_holds) none else wk));
+    if (x.wx != 0 and x.w_steps == 0) {
+        return 0;
+    }
+    x.b_steps = boxedSteps(b[at(BLACK | KNIGHT)], b[at(BLACK | ROOK)], b[at(BLACK | QUEEN)], b[at(BLACK)] & ~(if (x.bk_holds) none else bk));
+    if (x.bx != 0 and x.b_steps == 0) {
+        return 0;
+    }
+    var c: Census = undefined;
+    takeCensus(b, side, &c);
+    const held: u64 = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
+    var open: i32 = ask;
+    var s: Reach = undefined;
+    var i: i32 = 0;
+    while (i < 3) : (i += 1) {
+        if (open == 0) {
+            break;
+        }
+        const frozen: u64 = if (i == 0) 0 else if (i == 1) wk else bk;
+        const own: u64 = if (i == 1) x.wx | c.wb else x.bx | c.bb;
+        if (frozen != 0 and (king_from[at(lsb(frozen))] & ~(held | own)) != 0) {
+            continue;
+        }
+        if (boxedLevel(&c, &x, frozen, &s)) {
+            open = netLeaksTo(&c, &s, open);
+        }
+    }
+    return ask & ~open;
+}
+
+// The stuck mater: with the side asked about to move, whatever it plays, the mater (kings and pawns only) has
+// no legal move at its next turn. Then the game ends there, and not with the mate of the side asked about.
+fn materStuck(b: []const u64, flagged: i32) bool {
+    const mater: i32 = flagged ^ WHITE;
+    const white: bool = flagged == WHITE;
+    const pawns: u64 = b[at(flagged | PAWN)];
+    const king: u64 = b[at(flagged | KING)];
+    const enemy_pawns: u64 = b[at(mater | PAWN)];
+    const enemy_king: u64 = b[at(mater | KING)];
+    const occ: u64 = pawns | king | enemy_pawns | enemy_king;
+    const up: u64 = ahead(pawns, white);
+    const enemy_up: u64 = ahead(enemy_pawns, !white);
+    if ((enemy_up & ~occ) != 0 and (up & ~occ) != 0) {
+        return false;
+    }
+    const hits: u64 = pawnHits(pawns, white);
+    const enemy_hits: u64 = pawnHits(enemy_pawns, !white);
+    if ((hits & (enemy_pawns | enemy_king)) != 0) {
+        return false; // a capture is left
+    }
+    const one: u64 = up & ~occ;
+    const two: u64 = ahead(one & (if (white) RANK_3 else RANK_6), white) & ~occ;
+    const pushes: u64 = one | two;
+    const near: u64 = king_from[at(lsb(enemy_king))];
+    const steps: u64 = king_from[at(lsb(king))] & ~pawns & ~enemy_hits & ~near;
+    const check: bool = (king & enemy_hits) != 0;
+    if (check and steps == 0) {
+        return false; // mated now
+    }
+    const stays: bool = pushes != 0 and !check; // a pawn moves instead: the king stays
+    if (steps == 0 and !stays) {
+        return true; // stalemate now
+    }
+    var covered: u64 = if (stays) king_from[at(lsb(king))] else ALL; // next to the king wherever it goes
+    var m: u64 = steps;
+    while (m != 0) {
+        covered &= king_from[at(lsb(m))];
+        m &= m -% 1;
+    }
+    if ((enemy_up & ~(pawns | enemy_pawns | enemy_king | (if (steps == 0) king else 0))) != 0) {
+        return false; // a pawn may be freed
+    }
+    if ((enemy_hits & pawns) != 0) {
+        return false; // or take one
+    }
+    const blocked: u64 = pawns & ahead(up & occ, !white); // these pawns keep their attacks
+    if ((near & ~(enemy_pawns | pawnHits(blocked, white) | covered)) != 0) {
+        return false;
+    }
+    if ((pushes & (enemy_hits | near)) != 0) {
+        return false; // a push opens a capture
+    }
+    return (two & sideways(enemy_pawns)) == 0; // no en passant
+}
+
+// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
+// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+fn forcedStep(b: []const u64, side: i32, after: []u64) bool {
+    const them: i32 = side ^ WHITE;
+    const white: bool = side == WHITE;
+    const king: u64 = b[at(side | KING)];
+    const own: u64 = b[at(side | PAWN)];
+    const enemies: u64 = b[at(them | PAWN)];
+    const checking: u64 = pawnHits(king, white) & enemies;
+    if (checking == 0) {
+        return false;
+    }
+    const step: u64 = king_from[at(lsb(king))] & ~own & ~pawnHits(enemies, !white) & ~king_from[at(lsb(b[at(them | KING)]))];
+    if (step == 0 or several(step) or (pawnHits(checking, !white) & own) != 0) {
+        return false;
+    }
+    var i: i32 = 0;
+    while (i < 16) : (i += 1) {
+        after[at(i)] = b[at(i)];
+    }
+    after[at(side | KING)] = step;
+    after[at(side)] = (b[at(side)] & ~king) | step;
+    after[at(them | PAWN)] = enemies & ~step;
+    after[at(them)] = b[at(them)] & ~step;
+    return true;
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+fn simpleTest(b: []const u64, side: i32, ask: i32) i32 {
+    var c: Census = undefined;
+    takeCensus(b, side, &c);
+    const held: u64 = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
+    const gaps: u64 = north(c.wp) & south(c.bp) & ~(c.wp | c.bp);
+    const pairs: i32 = if (gaps == 0) 0 else count(gaps);
+    var open: i32 = ask;
+    var s: Reach = undefined;
+    var i: i32 = 0;
+    while (i < 3) : (i += 1) {
+        if (open == 0) {
+            break;
+        }
+        const frozen: u64 = if (i == 0) 0 else if (i == 1) c.wk else c.bk;
+        if (frozen != 0 and (king_from[at(lsb(frozen))] & ~held) != 0) {
+            continue;
+        }
+        if (pairs > 0) {
+            open &= ~pairsLevel(&c, gaps, pairs, frozen, open);
+        } else {
+            if (lockLevel(&c, frozen, &s)) {
+                open = netLeaksTo(&c, &s, open);
+            }
+        }
+    }
+    if ((open & askBit(side)) != 0 and (c.wb | c.bb) == 0 and materStuck(b, side)) {
+        open &= ~askBit(side);
+    }
+    return ask & ~open;
+}
+
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+fn lockBoard(b: []const u64, side: i32, castling: i32, ask: i32) i32 {
+    const bishops: u64 = b[at(WHITE | BISHOP)] | b[at(BLACK | BISHOP)];
+    const simple: u64 = b[at(WHITE | PAWN)] | b[at(BLACK | PAWN)] | b[at(WHITE | KING)] | b[at(BLACK | KING)] | bishops;
+    if ((b[at(WHITE)] | b[at(BLACK)]) != simple) {
+        return if (rookOrQueenFree(b)) 0 else boxedTest(b, side, castling, ask);
+    }
+    if (bishops == 0) {
+        var after: [16]u64 = undefined;
+        if (forcedStep(b, side, &after)) {
+            return simpleTest(&after, side ^ WHITE, ask);
+        }
+    }
+    return simpleTest(b, side, ask);
+}
+
+// ==== 6. The stuck mater and the stalemated side, move by move ====
+
+// With the side asked about to move and a mater of a king and pawns: does every legal move of that side
+// leave the mater without a legal move? Then the game ends at the mater's turn, and the side is never
+// mated. Decided on the bitboards; no position is searched. And the other way round, the stalemated side:
+// whatever the mater plays, the side asked about (a king and pawns) is stalemated.
+
+// Has the side `mover` (a king and pawns, to move) a legal move on the bitboards b? en_passant: the square
+// behind a double step just made (64: none). An en passant capture counts even where a pin along
+// the rank forbids it, so "none" is always right.
+fn canMove(b: []const u64, mover: i32, en_passant: i32) bool {
+    const other: i32 = mover ^ WHITE;
+    const white: bool = mover == WHITE;
+    var pawns: u64 = b[at(mover | PAWN)];
+    const king: u64 = b[at(mover | KING)];
+    const occ: u64 = b[at(WHITE)] | b[at(BLACK)];
+    const k: i32 = lsb(king);
+    const steps: u64 = king_from[at(k)] & ~b[at(mover)];
+    if (steps != 0 and (steps & ~attacksOf(b, other, occ & ~king)) != 0) {
+        return true;
+    }
+    if (pawns == 0) {
+        return false;
+    }
+    const bishops: u64 = b[at(other | BISHOP)] | b[at(other | QUEEN)];
+    const rooks: u64 = b[at(other | ROOK)] | b[at(other | QUEEN)];
+    const checking: u64 = (pawnHits(king, white) & b[at(other | PAWN)]) | (knight_from[at(k)] & b[at(other | KNIGHT)]) | slidersOn(k, occ, bishops, rooks);
+    if (several(checking)) {
+        return false;
+    }
+    const evade: u64 = if (checking == 0) ALL else squaresBetween(k, lsb(checking)) | checking;
+    var pinned: u64 = 0;
+    var snipers: u64 = snipersOn(k, bishops, rooks);
+    while (snipers != 0) {
+        const on_line: u64 = squaresBetween(k, lsb(snipers)) & occ;
+        snipers &= snipers -% 1;
+        if (on_line != 0 and !several(on_line)) {
+            pinned |= on_line & pawns;
+        }
+    }
+    const passant: u64 = if (en_passant < 64) bit(en_passant) else 0;
+    while (pawns != 0) {
+        const from: i32 = lsb(pawns);
+        const pawn: u64 = bit(from);
+        const one: u64 = ahead(pawn, white) & ~occ;
+        const two: u64 = ahead(one & (if (white) RANK_3 else RANK_6), white) & ~occ;
+        const hits: u64 = pawnHits(pawn, white);
+        const line: u64 = if ((pinned & pawn) != 0) lineThrough(k, from) else ALL;
+        const capture: u64 = hits & passant & line;
+        pawns &= pawns -% 1;
+        if (((one | two | (hits & b[at(other)])) & line & evade) != 0) {
+            return true;
+        }
+        // an en passant capture answers the check of the pawn it takes too
+        if (capture != 0 and (checking == 0 or ((ahead(capture, !white) & checking) | (evade & capture)) != 0)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+// a legal move? With quiet, a move that gives check counts as one that leaves it a move.
+fn leavesAMove(b: []const u64, side: i32, from: i32, to: i32, kind: i32, now: i32, two: bool, en_passant: bool, quiet: bool) bool {
+    const mater: i32 = side ^ WHITE;
+    var after: [16]u64 = undefined;
+    const t: u64 = bit(to);
+    const taken: u64 = if (en_passant) ahead(t, mater == WHITE) else t & b[at(mater)];
+    var i: i32 = 0;
+    while (i < 16) : (i += 1) {
+        after[at(i)] = b[at(i)];
+    }
+    after[at(side | kind)] ^= bit(from);
+    after[at(side)] ^= bit(from) | t;
+    after[at(mater | PAWN)] &= ~taken;
+    after[at(mater)] &= ~taken;
+    after[at(side | now)] |= t;
+    if (canMove(&after, mater, if (two) (from + to) >> 1 else 64)) {
+        return true;
+    }
+    return quiet and (attacksOf(&after, side, after[at(WHITE)] | after[at(BLACK)]) & after[at(mater | KING)]) != 0;
+}
+
+// Does every legal move of `side`, to move, leave the other side (a king and pawns only) without one? With
+// quiet every move must be a stalemate, and there must be a move unless none_is_right. No answer
+// (false) with a castling right of side's, or where no single move can mend what is open.
+const PIECE_KINDS = [_]u8{
+    KNIGHT, BISHOP, ROOK, QUEEN,
+};
+fn everyMoveSticks(b: []const u64, side: i32, castling: i32, en_passant: i32, quiet: bool, none_is_right: bool) bool {
+    const mater: i32 = side ^ WHITE;
+    const white: bool = side == WHITE;
+    const enemy_pawns: u64 = b[at(mater | PAWN)];
+    const enemy_king: u64 = b[at(mater | KING)];
+    const own: u64 = b[at(side)];
+    const king: u64 = b[at(side | KING)];
+    const occ: u64 = b[at(WHITE)] | b[at(BLACK)];
+    if (b[at(mater)] != (enemy_pawns | enemy_king)) {
+        return false;
+    }
+    if ((castling & @as(i32, if (white) 3 else 12)) != 0) {
+        return false;
+    }
+    const enemy_hits: u64 = pawnHits(enemy_pawns, !white);
+    if (!quiet and (several(ahead(enemy_pawns, !white) & ~occ) or several(enemy_hits & own))) {
+        return false;
+    }
+    const checking: u64 = pawnHits(king, white) & enemy_pawns;
+    const check: bool = checking != 0;
+    const twice: bool = several(checking);
+    var any: bool = false;
+    if (twice and !quiet) {
+        return false;
+    }
+    // in check: the king's steps, and taking the checking pawn
+    const allowed: u64 = if (!check) ALL else if (twice) 0 else checking;
+    const k: i32 = lsb(king);
+    var targets: u64 = king_from[at(k)] & ~own & ~enemy_hits & ~king_from[at(lsb(enemy_king))];
+    while (targets != 0) {
+        any = true;
+        if (leavesAMove(b, side, k, lsb(targets), KING, KING, false, false, quiet)) {
+            return false;
+        }
+        targets &= targets -% 1;
+    }
+    var i: i32 = 0;
+    while (i < 4) : (i += 1) {
+        const kind: i32 = @as(i32, PIECE_KINDS[at(i)]);
+        var pieces: u64 = b[at(side | kind)];
+        while (pieces != 0) {
+            const from: i32 = lsb(pieces);
+            pieces &= pieces -% 1;
+            targets = 0;
+            if (kind == KNIGHT) {
+                targets = knight_from[at(from)];
+            }
+            if (kind == BISHOP or kind == QUEEN) {
+                targets |= bishopFrom(from, occ);
+            }
+            if (kind == ROOK or kind == QUEEN) {
+                targets |= rookFrom(from, occ);
+            }
+            targets &= ~own & allowed;
+            while (targets != 0) {
+                any = true;
+                if (leavesAMove(b, side, from, lsb(targets), kind, kind, false, false, quiet)) {
+                    return false;
+                }
+                targets &= targets -% 1;
+            }
+        }
+    }
+    var passant: u64 = if (en_passant == NO_SQUARE) 0 else bit(en_passant);
+    var pawns: u64 = b[at(side | PAWN)];
+    if (check and (twice or (ahead(passant, !white) & checking) == 0)) {
+        passant = 0;
+    }
+    while (pawns != 0) {
+        const from_2: i32 = lsb(pawns);
+        const hits: u64 = pawnHits(bit(from_2), white);
+        const one: u64 = if (check) 0 else ahead(bit(from_2), white) & ~occ;
+        const two: u64 = ahead(one & (if (white) RANK_3 else RANK_6), white) & ~occ;
+        pawns &= pawns -% 1;
+        targets = one | two | (hits & b[at(mater)] & allowed) | (hits & passant);
+        while (targets != 0) {
+            const to: i32 = lsb(targets);
+            any = true;
+            targets &= targets -% 1;
+            if (to < 8 or to > 55) {
+                var i_2: i32 = 0;
+                while (i_2 < 4) : (i_2 += 1) {
+                    if (leavesAMove(b, side, from_2, to, PAWN, @as(i32, PIECE_KINDS[at(i_2)]), false, false, quiet)) {
+                        return false;
+                    }
+                }
+            } else if (leavesAMove(b, side, from_2, to, PAWN, PAWN, (two & bit(to)) != 0, (hits & passant & bit(to)) != 0, quiet)) {
+                return false;
+            }
+        }
+    }
+    return any or (if (quiet) none_is_right else !check);
+}
+
+// The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
+// has none or more than one.
+fn onlyMove(b: []const u64, side: i32) i32 {
+    const other: i32 = side ^ WHITE;
+    var move: i32 = -1;
+    const white: bool = side == WHITE;
+    var pawns: u64 = b[at(side | PAWN)];
+    const king: u64 = b[at(side | KING)];
+    const occ: u64 = b[at(WHITE)] | b[at(BLACK)];
+    const k: i32 = lsb(king);
+    var steps: u64 = king_from[at(k)] & ~b[at(side)];
+    if (steps != 0) {
+        steps &= ~attacksOf(b, other, occ & ~king);
+    }
+    if (several(steps)) {
+        return -1;
+    }
+    if (steps != 0) {
+        move = k | (lsb(steps) << 6);
+    }
+    const bishops: u64 = b[at(other | BISHOP)] | b[at(other | QUEEN)];
+    const rooks: u64 = b[at(other | ROOK)] | b[at(other | QUEEN)];
+    const checking: u64 = (pawnHits(king, white) & b[at(other | PAWN)]) | (knight_from[at(k)] & b[at(other | KNIGHT)]) | slidersOn(k, occ, bishops, rooks);
+    if (several(checking)) {
+        return move;
+    }
+    const evade: u64 = if (checking == 0) ALL else squaresBetween(k, lsb(checking)) | checking;
+    var pinned: u64 = 0;
+    var snipers: u64 = snipersOn(k, bishops, rooks);
+    while (snipers != 0) {
+        const on_line: u64 = squaresBetween(k, lsb(snipers)) & occ;
+        snipers &= snipers -% 1;
+        if (on_line != 0 and !several(on_line)) {
+            pinned |= on_line & pawns;
+        }
+    }
+    while (pawns != 0) {
+        const from: i32 = lsb(pawns);
+        const pawn: u64 = bit(from);
+        const one: u64 = ahead(pawn, white) & ~occ;
+        const two: u64 = ahead(one & (if (white) RANK_3 else RANK_6), white) & ~occ;
+        var targets: u64 = (one | two | (pawnHits(pawn, white) & b[at(other)])) & evade;
+        pawns &= pawns -% 1;
+        if ((pinned & pawn) != 0) {
+            targets &= lineThrough(k, from);
+        }
+        if (targets == 0) {
+            continue;
+        }
+        if (move >= 0 or several(targets) or (targets & (RANK_1 | RANK_8)) != 0) {
+            return -1; // a promotion is four moves
+        }
+        move = from | (lsb(targets) << 6);
+    }
+    return move;
+}
+
+// The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
+// moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+// en passant right.
+fn stalematedOn(b: []const u64, side: i32, castling: i32, flagged: i32) bool {
+    const mater: i32 = flagged ^ WHITE;
+    if (b[at(flagged)] != (b[at(flagged | PAWN)] | b[at(flagged | KING)])) {
+        return false;
+    }
+    if ((b[at(mater | KNIGHT)] | b[at(mater | ROOK)] | b[at(mater | QUEEN)]) != 0) {
+        return false;
+    }
+    if (side == mater) {
+        return everyMoveSticks(b, mater, castling, NO_SQUARE, true, false);
+    }
+    const move: i32 = onlyMove(b, flagged);
+    if (move < 0) {
+        return false;
+    }
+    const from: i32 = move & 63;
+    const to: i32 = move >> 6;
+    const f: u64 = bit(from);
+    const t: u64 = bit(to);
+    var after: [16]u64 = undefined;
+    var i: i32 = 0;
+    while (i < 16) : (i += 1) {
+        after[at(i)] = b[at(i)];
+    }
+    after[at(mater | PAWN)] &= ~t;
+    after[at(mater | BISHOP)] &= ~t;
+    after[at(mater)] &= ~t;
+    after[at(flagged | (if ((b[at(flagged | KING)] & f) != 0) KING else PAWN))] ^= f | t;
+    after[at(flagged)] ^= f | t;
+    const two: bool = (b[at(flagged | PAWN)] & f) != 0 and (to == from + 16 or from == to + 16);
+    return everyMoveSticks(&after, mater, castling, if (two) (from + to) >> 1 else NO_SQUARE, true, true);
+}
+
+// ==== 7. The answers ====
+
+// No game reaches a board without both kings, or with the two side by side.
+fn kingsStand(p: Pieces) bool {
+    if (p.white_king == 0 or p.black_king == 0 or several(p.white_king) or several(p.black_king)) {
+        return false;
+    }
+    return (zone(p.white_king) & p.black_king) == 0;
+}
+
+// The bitboards by colour and kind; [WHITE] and [BLACK]: all men of a side.
+fn writeBoards(p: Pieces, b: []u64) void {
+    b[at(WHITE | PAWN)] = p.white_pawns;
+    b[at(BLACK | PAWN)] = p.black_pawns;
+    b[at(WHITE | KING)] = p.white_king;
+    b[at(BLACK | KING)] = p.black_king;
+    b[at(WHITE | BISHOP)] = p.white_bishops;
+    b[at(BLACK | BISHOP)] = p.black_bishops;
+    b[at(WHITE | KNIGHT)] = p.white_knights;
+    b[at(BLACK | KNIGHT)] = p.black_knights;
+    b[at(WHITE | ROOK)] = p.white_rooks;
+    b[at(BLACK | ROOK)] = p.black_rooks;
+    b[at(WHITE | QUEEN)] = p.white_queens;
+    b[at(BLACK | QUEEN)] = p.black_queens;
+    b[at(WHITE)] = p.white_pawns | p.white_king | p.white_bishops | p.white_knights | p.white_rooks | p.white_queens;
+    b[at(BLACK)] = p.black_pawns | p.black_king | p.black_bishops | p.black_knights | p.black_rooks | p.black_queens;
+}
+
+// Of the sides in ask, those that the lock proves, and with `stalemates` those that the last rule proves, the
+// stalemated flagged side.
+fn provenSides(p: Pieces, ask: i32, locks: bool, stalemates: bool) i32 {
+    if (p.en_passant or !kingsStand(p)) {
+        return 0;
+    }
+    var b: [16]u64 = undefined;
+    writeBoards(p, &b);
+    const side: i32 = if (p.white_to_move) WHITE else BLACK;
+    const castling: i32 = @as(i32, if (p.white_castles) 3 else 0) | @as(i32, if (p.black_castles) 12 else 0);
+    var proven: i32 = if (locks) lockBoard(&b, side, castling, ask) else 0;
+    if (stalemates) {
+        if ((ask & ~proven & ASK_WHITE) != 0 and stalematedOn(&b, side, castling, WHITE)) {
+            proven |= ASK_WHITE;
+        }
+        if ((ask & ~proven & ASK_BLACK) != 0 and stalematedOn(&b, side, castling, BLACK)) {
+            proven |= ASK_BLACK;
+        }
+    }
+    return proven;
+}
+
+// Can White (white = true) or Black never be mated, by the lock detector?
+pub fn cannotBeMated(p: Pieces, white: bool) bool {
+    return provenSides(p, if (white) ASK_WHITE else ASK_BLACK, true, true) != 0;
+}
+
+// Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position).
+pub fn neverMated(p: Pieces) i32 {
+    return provenSides(p, ASK_BOTH, true, true);
+}
+
+// Its two halves, for a program that asks them at different times: the lock, and the last rule, the
+// stalemated flagged side.
+pub fn locked(p: Pieces, white: bool) bool {
+    return provenSides(p, if (white) ASK_WHITE else ASK_BLACK, true, false) != 0;
+}
+
+pub fn stalematedFlagged(p: Pieces, white: bool) bool {
+    return provenSides(p, if (white) ASK_WHITE else ASK_BLACK, false, true) != 0;
+}
+
+// ==== 8. A FEN's pieces ====
+
+// The first byte of the text's next field from i on: past what is left of this one, and the spaces.
+fn nextField(text: []const u8, n: i32, i_in: i32) i32 {
+    var i = i_in;
+    while (i < n and @as(i32, text[at(i)]) != ' ') {
+        i += 1;
+    }
+    while (i < n and @as(i32, text[at(i)]) == ' ') {
+        i += 1;
+    }
+    return i;
+}
+
+// A letter of the castling field: does it name a right whose king and rook stand in place?
+fn rightStands(p: Pieces, c: i32, white: bool) bool {
+    const king: u64 = if (white) p.white_king & RANK_1 else p.black_king & RANK_8;
+    var rooks: u64 = if (white) p.white_rooks & RANK_1 else p.black_rooks & RANK_8;
+    if (king == 0) {
+        return false;
+    }
+    const up: i32 = if (white) c else c - 32;
+    const king_file: i32 = lsb(king) & 7;
+    while (rooks != 0) {
+        const file: i32 = lsb(rooks) & 7;
+        rooks &= rooks -% 1;
+        if (up == 'K' and file > king_file) {
+            return true;
+        }
+        if (up == 'Q' and file < king_file) {
+            return true;
+        }
+        if (up != 'K' and up != 'Q' and file == up - 'A' and file != king_file) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// For every byte that a FEN's men are written with: in the low four bits the set it goes to (P p K k B b N n R r Q q, 0 to
+// 11; anything unknown is a q; 12: a number, no man), above them how many squares it passes, less one.
+const FEN_MAN = [_]u8{
+    11,  11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+    11,  11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 12, 28, 44, 60, 76, 92, 108,
+    124, 11, 11, 11, 11, 11, 11, 11, 11, 11, 4,  11, 11, 11, 11, 11, 11, 11, 11, 2,  11, 11, 6,  11, 0,  10, 8,  11,
+    11,  11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 5,  11, 11, 11, 11, 11, 11, 11, 11, 3,  11, 11, 7,  11,
+    1,   11, 9,  11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+};
+
+// The men of a FEN, given as its n bytes, into p, which is empty. Where its next field begins.
+fn readBoard(p: *Pieces, text: []const u8, n: i32) i32 {
+    var sets: [13]u64 = undefined;
+    var i: i32 = 0;
+    var sq: i32 = 56;
+    var end: i32 = 64;
+    var k: i32 = 0;
+    while (k < 13) : (k += 1) {
+        sets[at(k)] = 0;
+    }
+    while (i < n and @as(i32, text[at(i)]) != ' ') {
+        const c: i32 = @as(i32, text[at(i)]);
+        i += 1;
+        if (c == '/') {
+            end -= 8;
+            sq = end - 8;
+            if (end == 0) {
+                break;
+            }
+            continue;
+        }
+        const man: i32 = if (c < 128) @as(i32, FEN_MAN[at(c)]) else 11;
+        if (sq < end) {
+            sets[at(man & 15)] |= bit(sq);
+        }
+        sq += (man >> 4) + 1;
+    }
+    p.white_pawns = sets[0];
+    p.black_pawns = sets[1];
+    p.white_king = sets[2];
+    p.black_king = sets[3];
+    p.white_bishops = sets[4];
+    p.black_bishops = sets[5];
+    p.white_knights = sets[6];
+    p.black_knights = sets[7];
+    p.white_rooks = sets[8];
+    p.black_rooks = sets[9];
+    p.white_queens = sets[10];
+    p.black_queens = sets[11];
+    return nextField(text, n, i);
+}
+
+// The fields after them, from i on: whose move it is, the castling rights and the en passant square, which counts only if
+// a pawn can capture onto it.
+fn readFields(p: *Pieces, text: []const u8, n: i32, from: i32) void {
+    const white: bool = from >= n or @as(i32, text[at(from)]) != 'b';
+    var i: i32 = nextField(text, n, from);
+    p.white_to_move = white;
+    while (i < n and @as(i32, text[at(i)]) != ' ') {
+        const c: i32 = @as(i32, text[at(i)]);
+        i += 1;
+        if (c >= 'A' and c <= 'Z' and rightStands(p.*, c, true)) {
+            p.white_castles = true;
+        }
+        if (c >= 'a' and c <= 'z' and rightStands(p.*, c, false)) {
+            p.black_castles = true;
+        }
+    }
+    i = nextField(text, n, i);
+    if (i + 1 >= n) {
+        return;
+    }
+    const target_file: i32 = @as(i32, text[at(i)]) - 'a';
+    const target_rank: i32 = @as(i32, text[at(i + 1)]) - '1';
+    if (target_file < 0 or target_file > 7 or target_rank < 0 or target_rank > 7) {
+        return;
+    }
+    const target: u64 = bit(8 * target_rank + target_file);
+    p.en_passant = (if (white) sideways(south(target)) & p.white_pawns else sideways(north(target)) & p.black_pawns) != 0;
+}
+
+fn readPieces(p: *Pieces, text: []const u8, n: i32) void {
+    const from: i32 = readBoard(p, text, n);
+    readFields(p, text, n, from);
+}
+
+/// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+pub fn fromFen(fen: []const u8) Pieces {
+    var p: Pieces = .{};
+    readPieces(&p, fen, @intCast(@min(fen.len, 1000)));
+    return p;
 }

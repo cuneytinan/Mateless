@@ -334,7 +334,7 @@ private fun attacksOf(bb: LongArray, by_: Int, occ: Long): Long {
     return a
 }
 
-// Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+// Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 private fun enPassantLegal(p: Position, from: Int, to: Int): Boolean {
     val us = p.side
     val them = us xor WHITE
@@ -495,7 +495,7 @@ private fun targetsOf(p: Position, from: Int, c: Context): Long {
     return (rookFrom(from, occupied(p)) or bishopFrom(from, occupied(p))) and allowed
 }
 
-// The flags of the move from . to of a man of this kind.
+// The flags of the move from -> to of a man of this kind.
 private fun flagsOf(p: Position, kind: Int, from: Int, to: Int): Int {
     if (kind == PAWN) {
         if (to == p.enPassant) {
@@ -1001,31 +1001,6 @@ private fun fillSouth(g: Long, p: Long): Long {
     return b or (r and (b ushr 32))
 }
 
-// The king's reach from k through the squares of m.
-private fun fillKing(k: Long, m: Long): Long {
-    val notA = m and FILE_A.inv()
-    val notH = m and FILE_H.inv()
-    var last = 0L
-    var w = k
-    while (w != last) {
-        val v = w or (w shl 8) or (w ushr 8)
-        last = w
-        w = w or (v and m) or ((v shl 1) and notA) or ((v ushr 1) and notH)
-    }
-    return w
-}
-
-// The bishops' reach from b through the squares of m.
-private fun fillBishops(b: Long, m: Long): Long {
-    var last = 0L
-    var w = b
-    while (w != last) {
-        last = w
-        w = w or (diagonal(w) and m)
-    }
-    return w
-}
-
 // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 private fun takesSouth(t: Long, wall: Long): Long {
     return t or south(fillSouth(t and wall.inv(), wall.inv()))
@@ -1054,25 +1029,30 @@ private fun takeCensus(b: LongArray, c: Census) {
     c.bTwin = twinSquares(c.bb)
 }
 
-// The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-private fun netLeaks(c: Census, s: Reach, flagged: Int): Boolean {
-    val white = flagged == WHITE
-    val hits = if (white) diagonal(s.bBish) or sideways(south(s.bCone)) else diagonal(s.wBish) or sideways(north(s.wCone))
-    val king = if (white) s.wKing else s.bKing
-    val free = ((if (white) s.wCone else s.bCone) or s.boxed or zone(if (white) s.bKing else s.wKing) or hits).inv()
-    val spare = free and (if (white) s.wBish else s.bBish).inv()
-    val two = (north(free) or south(free)) and sideways(free) and (if (white) c.wTwin else c.bTwin).inv()
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+private fun netCatches(hits: Long, king: Long, bishops: Long, cone: Long, mater: Long, boxed: Long, twins: Long): Boolean {
+    val free = (cone or boxed or zone(mater) or hits).inv()
+    val spare = free and bishops.inv()
+    val two = (north(free) or south(free)) and sideways(free) and twins.inv()
     return (hits and king and (sideways(spare) or north(spare) or south(spare) or two).inv()) != 0L
 }
 
 // Of the sides in ask, those whose king the net can catch.
 private fun netLeaksTo(c: Census, s: Reach, ask: Int): Int {
     var leaks = 0
-    if ((ask and ASK_WHITE) != 0 && netLeaks(c, s, WHITE)) {
-        leaks = leaks or ASK_WHITE
+    if ((ask and ASK_WHITE) != 0) {
+        val hits = diagonal(s.bBish) or sideways(south(s.bCone))
+        if (netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin)) {
+            leaks = leaks or ASK_WHITE
+        }
     }
-    if ((ask and ASK_BLACK) != 0 && netLeaks(c, s, BLACK)) {
-        leaks = leaks or ASK_BLACK
+    if ((ask and ASK_BLACK) != 0) {
+        val hits = diagonal(s.wBish) or sideways(north(s.wCone))
+        if (netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin)) {
+            leaks = leaks or ASK_BLACK
+        }
     }
     return leaks
 }
@@ -1082,8 +1062,8 @@ private fun pawnsBreak(wCone: Long, bCone: Long): Boolean {
     return ((wCone and RANK_8) or (bCone and RANK_1) or (north(sideways(wCone)) and bCone)) != 0L
 }
 
-// One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-// . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 // structure leaks whichever side is asked about, otherwise the sets the net reads.
 private fun lockLevel(c: Census, out_: Reach): Boolean {
     val wp = c.wp
@@ -1110,8 +1090,27 @@ private fun lockLevel(c: Census, out_: Reach): Boolean {
         if (wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed) {
             break
         }
-        val w = fillKing(wKing, (wf or sideways(south(bf))).inv())
-        val b = fillKing(bKing, (bf or sideways(north(wf))).inv())
+        var w = wKing
+        var b = bKing
+        val wOpen = (wf or sideways(south(bf))).inv()
+        val bOpen = (bf or sideways(north(wf))).inv()
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        val wEast = wOpen and FILE_A.inv()
+        val wWest = wOpen and FILE_H.inv()
+        val bEast = bOpen and FILE_A.inv()
+        val bWest = bOpen and FILE_H.inv()
+        var wSeen = 0L
+        var bSeen = 0L
+        while (((w xor wSeen) or (b xor bSeen)) != 0L) {
+            var v = w or (w shl 8) or (w ushr 8)
+            var u = b or (b shl 8) or (b ushr 8)
+            wSeen = w or (v and wOpen) or ((v shl 1) and wEast) or ((v ushr 1) and wWest)
+            bSeen = b or (u and bOpen) or ((u shl 1) and bEast) or ((u ushr 1) and bWest)
+            v = wSeen or (wSeen shl 8) or (wSeen ushr 8)
+            u = bSeen or (bSeen shl 8) or (bSeen ushr 8)
+            w = wSeen or (v and wOpen) or ((v shl 1) and wEast) or ((v ushr 1) and wWest)
+            b = bSeen or (u and bOpen) or ((u shl 1) and bEast) or ((u ushr 1) and bWest)
+        }
         val bt = takesSouth(bTake or b, bWall)
         val wt = takesNorth(wTake or w, wWall)
         changed = wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake
@@ -1130,8 +1129,22 @@ private fun lockLevel(c: Census, out_: Reach): Boolean {
         return false
     }
     if ((wBish or bBish) != 0L) {
-        wBish = fillBishops(wBish, (wFixed or bFixed).inv())
-        bBish = fillBishops(bBish, (wFixed or bFixed).inv())
+        val open_ = (wFixed or bFixed).inv()
+        // and both sides' bishops
+        val openEast = open_ and FILE_A.inv()
+        val openWest = open_ and FILE_H.inv()
+        var wbSeen = 0L
+        var bbSeen = 0L
+        while (((wBish xor wbSeen) or (bBish xor bbSeen)) != 0L) {
+            var v = (wBish shl 8) or (wBish ushr 8)
+            var u = (bBish shl 8) or (bBish ushr 8)
+            wbSeen = wBish or ((v shl 1) and openEast) or ((v ushr 1) and openWest)
+            bbSeen = bBish or ((u shl 1) and openEast) or ((u ushr 1) and openWest)
+            v = (wbSeen shl 8) or (wbSeen ushr 8)
+            u = (bbSeen shl 8) or (bbSeen ushr 8)
+            wBish = wbSeen or ((v shl 1) and openEast) or ((v ushr 1) and openWest)
+            bBish = bbSeen or ((u shl 1) and openEast) or ((u ushr 1) and openWest)
+        }
         if (((diagonal(wBish) and bCone) or (diagonal(bBish) and wCone)) != 0L) {
             return false   // a bishop meets a pawn's path
         }
@@ -1146,18 +1159,9 @@ private fun lockLevel(c: Census, out_: Reach): Boolean {
     return true
 }
 
-// Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-// square, no two bishops of one side on one colour.
-private fun lockTest(p: Position, ask: Int): Int {
-    if (p.enPassant != NO_SQUARE) {
-        return 0
-    }
-    val pieces = men(p, WHITE or KNIGHT) or men(p, WHITE or ROOK) or men(p, WHITE or QUEEN) or men(p, BLACK or KNIGHT) or men(p, BLACK or ROOK) or men(p, BLACK or QUEEN)
-    if (pieces != 0L) {
-        return 0
-    }
-    val c = Census()
-    takeCensus(p.bb, c)
+// Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+// bishops of one side on one colour.
+private fun lockCensus(c: Census, ask: Int): Int {
     if ((c.wTwin or c.bTwin) != 0L) {
         return 0
     }
@@ -1166,6 +1170,21 @@ private fun lockTest(p: Position, ask: Int): Int {
         return 0
     }
     return ask and netLeaksTo(c, s, ask).inv()
+}
+
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+private fun lockBoard(b: LongArray, ask: Int): Int {
+    val pieces = b[WHITE or KNIGHT] or b[WHITE or ROOK] or b[WHITE or QUEEN] or b[BLACK or KNIGHT] or b[BLACK or ROOK] or b[BLACK or QUEEN]
+    if (pieces != 0L) {
+        return 0
+    }
+    val c = Census()
+    takeCensus(b, c)
+    return lockCensus(c, ask)
+}
+
+private fun lockTest(p: Position, ask: Int): Int {
+    return if (p.enPassant != NO_SQUARE) 0 else lockBoard(p.bb, ask)
 }
 
 // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1521,12 +1540,16 @@ private fun materialProblem(p: Position): Int {
     val fewest = IntArray(9)   // [j]: the fewest file changes for the pawns so far, from the first j starting files
     for (i in 0 until 2) {
         val us = if (i == 0) WHITE else BLACK
+        val pawns = men(p, us or PAWN)
         var pawnFile = FILE_A
+        if ((north(fillNorth(pawns, ALL)) and pawns) == 0L) {
+            continue   // no two on one file: each may have stayed on its own
+        }
         for (j in 0 until 9) {
             fewest[j] = 0
         }
         for (file in 0 until 8) {
-            val n = java.lang.Long.bitCount(men(p, us or PAWN) and pawnFile)
+            val n = java.lang.Long.bitCount(pawns and pawnFile)
             pawnFile = pawnFile shl 1
             for (one in 0 until n) {
                 var left = fewest[0]

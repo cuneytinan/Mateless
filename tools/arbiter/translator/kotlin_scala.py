@@ -101,7 +101,7 @@ class Kotlin(Jvm):
         if abs(s.step)>1: r+=f' step {abs(s.step)}'
         l.open_(f'for ({v} in {r})'); l.body(s.body); l.close_()
     def d_enum(l,d):
-        for n,v,_ in d['items']: l.w(f'const val {n} = {v}')
+        for n,v,_ in d['items']: l.w(f'{"private " if l.u.lock else ""}const val {n} = {v}')
     def d_global(l,g):
         vis='' if g.name in('REASON_NAMES','RESULT_NAMES') else 'private '
         if g.init is None: l.w(f'private val {g.out} = {l.tname(g.ty)}({g.n})')
@@ -112,7 +112,7 @@ class Kotlin(Jvm):
             l.w(f'{vis}val {g.out} = {f}('); tables(l,q); l.w(')')
         else: l.w(f'private {"const val" if g.const else "var"} {g.out} = {l.lit(g.init,g.ty)}')
     def d_struct(l,s):
-        l.w(f'class {s["name"]} {{'); l.level+=1
+        l.w(f'{"private " if l.u.lock and s["name"]!="Pieces" else ""}class {s["name"]} {{'); l.level+=1
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); n=l.field(f['name']); t=l.tname(f['ty'])
             if f['n'] and is_struct(f['ty'][1]): l.w(f'val {n} = arrayOf({", ".join([f["ty"][1][1]+"()"]*f["n"])})')
@@ -205,14 +205,14 @@ class Scala(Struct_,Jvm):
         if go: l.w(f'var {l.var(go)} = true')
         l.open_(f'while ({l.var(go)+" && " if go else ""}{v} {s.rel} {l.side(s.b,"cmp")})'); l.body(s.body); l.w(l.IND+f'{v} {"+=" if s.step>0 else "-="} {abs(s.step)}'); l.close_()
     def d_enum(l,d):
-        for n,v,_ in d['items']: l.w(f'final val {n} = {v}')
+        for n,v,_ in d['items']: l.w(f'{"private " if l.u.lock else ""}final val {n} = {v}')
     def d_global(l,g):
         vis='' if g.name in('REASON_NAMES','RESULT_NAMES') else 'private '
         if g.init is None: l.w(f'private val {g.out} = new {l.tname(g.ty)}({g.n})')
         elif isinstance(g.init,list): l.w(f'{vis}val {g.out}: {l.tname(g.ty)} = Array('); tables(l,items(l,g)); l.w(')')
         else: l.w(f'private {"final val" if g.const else "var"} {g.out} = {l.lit(g.init,g.ty)}')
     def d_struct(l,s):
-        l.w(f'final class {s["name"]} {{'); l.level+=1
+        l.w(f'{"private " if l.u.lock and s["name"]!="Pieces" else ""}final class {s["name"]} {{'); l.level+=1
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); n=l.field(f['name']); t=l.tname(f['ty'])
             if f['n'] and is_struct(f['ty'][1]): l.w(f'val {n} = Array({", ".join(["new "+f["ty"][1][1]]*f["n"])})')
@@ -261,6 +261,34 @@ SC_TAIL='''
   }
 }
 '''
+def make_lock(v):
+    full=v=='lock-full'; head=''.join('// '+x+'\n' for x in about(full))
+    l=Kotlin(Unit(full,True)); l.level=1; b=l.run().rstrip()
+    write('kotlin',v,'Lock.kt',head+f'''object Lock {{
+
+{b}
+
+    /** The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. */
+    fun fromFen(fen: String): Pieces {{
+        val p = Pieces()
+        readPieces(p, fen.toByteArray(Charsets.ISO_8859_1), fen.length)
+        return p
+    }}
+}}
+''')
+    l=Scala(Unit(full,True)); l.level=1; b=l.run().rstrip()
+    write('scala',v,'Lock.scala',head+f'''object Lock {{
+
+{b}
+
+  /** The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. */
+  def fromFen(fen: String): Pieces = {{
+    val p = new Pieces
+    readPieces(p, fen.getBytes("ISO-8859-1"), fen.length)
+    p
+  }}
+}}
+''')
 def make(v):
     full=v=='full'; k=['seen','drawn','ruleSeen','ruleDead'] if full else ['seen']; F=', full version' if full else ''
     l=Kotlin(Unit(full)); b=l.run()

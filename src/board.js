@@ -78,7 +78,7 @@ export const RANK_8 = 0xff000000 | 0;        // in the hi word
 export const DARK_SQUARES = 0xaa55aa55 | 0;  // the same pattern in both words; a1 is dark
 
 /** The single-square sets: SQ_LO[sq] | SQ_HI[sq] is the bit of sq, one of the two is 0. */
-const SQ_LO = new Int32Array(64), SQ_HI = new Int32Array(64);
+export const SQ_LO = new Int32Array(64), SQ_HI = new Int32Array(64);
 for (let sq = 0; sq < 64; sq++) { if (sq < 32) SQ_LO[sq] = 1 << sq; else SQ_HI[sq] = 1 << (sq - 32); }
 
 /** Both horizontal neighbours of every square of one word. */
@@ -124,15 +124,15 @@ function stepTable(steps) {
   }
   return table;
 }
-const KNIGHT_STEPS = stepTable([[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]);
+export const KNIGHT_STEPS = stepTable([[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]);
 export const KING_STEPS = stepTable([[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]);
 /** The squares a pawn of each colour attacks from each square. */
-const WHITE_PAWN_ATTACKS = stepTable([[-1, 1], [1, 1]]);
-const BLACK_PAWN_ATTACKS = stepTable([[-1, -1], [1, -1]]);
+export const WHITE_PAWN_ATTACKS = stepTable([[-1, 1], [1, 1]]);
+export const BLACK_PAWN_ATTACKS = stepTable([[-1, -1], [1, -1]]);
 
 /** BETWEEN[2 * (64 * a + b)] (and + 1): the squares strictly between a and b when they share a
     rank, file or diagonal; empty otherwise. LINE: the whole line through a and b, edge to edge. */
-const BETWEEN = new Int32Array(64 * 64 * 2), LINE = new Int32Array(64 * 64 * 2);
+export const BETWEEN = new Int32Array(64 * 64 * 2), LINE = new Int32Array(64 * 64 * 2);
 for (let a = 0; a < 64; a++) {
   for (let b = 0; b < 64; b++) {
     const df = fileOf(b) - fileOf(a), dr = rankOf(b) - rankOf(a);
@@ -277,12 +277,12 @@ const R_MASK_LO = ROOK_TABLE.maskLo, R_MASK_HI = ROOK_TABLE.maskHi, R_MAGIC_LO =
 const B_MASK_LO = BISHOP_TABLE.maskLo, B_MASK_HI = BISHOP_TABLE.maskHi, B_MAGIC_LO = BISHOP_TABLE.magicLo,
       B_MAGIC_HI = BISHOP_TABLE.magicHi, B_SHIFT = BISHOP_TABLE.shift, B_BASE = BISHOP_TABLE.base;
 /** The rook attacks from sq are ROOK_LO[i], ROOK_HI[i] with i = rookIndex(sq, occupancy). */
-const ROOK_LO = ROOK_TABLE.attackLo, ROOK_HI = ROOK_TABLE.attackHi;
-const BISHOP_LO = BISHOP_TABLE.attackLo, BISHOP_HI = BISHOP_TABLE.attackHi;
-function rookIndex(sq, occLo, occHi) {
+export const ROOK_LO = ROOK_TABLE.attackLo, ROOK_HI = ROOK_TABLE.attackHi;
+export const BISHOP_LO = BISHOP_TABLE.attackLo, BISHOP_HI = BISHOP_TABLE.attackHi;
+export function rookIndex(sq, occLo, occHi) {
   return R_BASE[sq] + ((Math.imul(occLo & R_MASK_LO[sq], R_MAGIC_LO[sq]) ^ Math.imul(occHi & R_MASK_HI[sq], R_MAGIC_HI[sq])) >>> R_SHIFT[sq]);
 }
-function bishopIndex(sq, occLo, occHi) {
+export function bishopIndex(sq, occLo, occHi) {
   return B_BASE[sq] + ((Math.imul(occLo & B_MASK_LO[sq], B_MAGIC_LO[sq]) ^ Math.imul(occHi & B_MASK_HI[sq], B_MAGIC_HI[sq])) >>> B_SHIFT[sq]);
 }
 /** The rays of a rook and a bishop on an empty board, used to find pinning pieces. */
@@ -322,6 +322,21 @@ export class CastlingFiles {
   get isStandard() { return this.skeleton === STANDARD_SKELETON; }
 }
 const STANDARD_FILES = new CastlingFiles();
+/** The castling files of a FEN: the king's file and the rooks' (-1: no right on that side). They never change, so every
+    position with the same ones shares them. */
+const KNOWN_FILES = new Array(8 * 81).fill(null);
+KNOWN_FILES[4 * 81 + 9 * 8 + 1] = STANDARD_FILES;
+function castlingFilesOf(king, kingRook, queenRook) {
+  const i = 81 * king + 9 * (kingRook + 1) + queenRook + 1;
+  if (KNOWN_FILES[i] === null) {
+    const digits = [0, 0, 0, 0, 0, 0, 0, 0];
+    digits[king] = 3;
+    if (kingRook >= 0) digits[kingRook] = 1;
+    if (queenRook >= 0) digits[queenRook] = 2;
+    KNOWN_FILES[i] = new CastlingFiles(digits.join(''));
+  }
+  return KNOWN_FILES[i];
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // 4. Position
@@ -388,6 +403,15 @@ export class Position {
     this.lo[piece & WHITE] &= ~SQ_LO[sq]; this.hi[piece & WHITE] &= ~SQ_HI[sq];
   }
 
+  /** Puts a man (or 0) on a square and returns the one that stood there. */
+  replace(sq, piece) {
+    const before = this.board[sq], lo = this.lo, hi = this.hi, bLo = SQ_LO[sq], bHi = SQ_HI[sq];
+    if (before) { lo[before] &= ~bLo; hi[before] &= ~bHi; lo[before & WHITE] &= ~bLo; hi[before & WHITE] &= ~bHi; }
+    if (piece) { lo[piece] |= bLo; hi[piece] |= bHi; lo[piece & WHITE] |= bLo; hi[piece & WHITE] |= bHi; }
+    this.board[sq] = piece;
+    return before;
+  }
+
   /** The square of the king of `color`. */
   kingSquare(color) {
     const lo = this.lo[color | KING];
@@ -428,6 +452,18 @@ function attackedBy(pos, sq, by, occLo, occHi) {
 /** Is `sq` attacked by a piece of colour `by`? Pieces block rays as they stand. */
 export function isAttacked(pos, sq, by) {
   return attackedBy(pos, sq, by, pos.lo[0] | pos.lo[8], pos.hi[0] | pos.hi[8]);
+}
+
+/** The men of colour `by` that attack `sq`, its king left out, returned through attackersLo / attackersHi. */
+export let attackersLo = 0, attackersHi = 0;
+export function findAttackers(pos, sq, by) {
+  const lo = pos.lo, hi = pos.hi, i = 2 * sq, occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
+  const pawnFrom = by === WHITE ? BLACK_PAWN_ATTACKS : WHITE_PAWN_ATTACKS;
+  const r = rookIndex(sq, occLo, occHi), b = bishopIndex(sq, occLo, occHi);
+  attackersLo = (pawnFrom[i] & lo[by | PAWN]) | (KNIGHT_STEPS[i] & lo[by | KNIGHT]) |
+                (ROOK_LO[r] & (lo[by | ROOK] | lo[by | QUEEN])) | (BISHOP_LO[b] & (lo[by | BISHOP] | lo[by | QUEEN]));
+  attackersHi = (pawnFrom[i + 1] & hi[by | PAWN]) | (KNIGHT_STEPS[i + 1] & hi[by | KNIGHT]) |
+                (ROOK_HI[r] & (hi[by | ROOK] | hi[by | QUEEN])) | (BISHOP_HI[b] & (hi[by | BISHOP] | hi[by | QUEEN]));
 }
 
 /** Is the side to move in check? */
@@ -910,11 +946,15 @@ function growUndo(pos) {
   pos.undo = undo; pos.undoHalfmove = half;
 }
 
-/** The generated move from → to, or -1 when it is not legal. */
-export function findLegalMove(pos, from, to, buffer = new Int32Array(MOVE_STRIDE)) {
-  const count = generateLegalMoves(pos, buffer, 0), wanted = from | (to << 6);
-  for (let k = 0; k < count; k++) if ((buffer[k] & 4095) === wanted) return buffer[k];
-  return -1;
+/** The generated move from → to, or -1 when it is not legal: only the moves of the man on `from` are looked at. */
+export function findLegalMove(pos, from, to) {
+  if (!(from >= 0 && from < 64 && to >= 0 && to < 64)) return -1;
+  from |= 0; to |= 0;
+  if (!((pos.lo[pos.side] & SQ_LO[from]) | (pos.hi[pos.side] & SQ_HI[from]))) return -1;
+  computeContext(pos, SHARED_CONTEXT);
+  legalTargets(pos, from, SHARED_CONTEXT);
+  if (!((targetsLo & SQ_LO[to]) | (targetsHi & SQ_HI[to]))) return -1;
+  return from | (to << 6) | (flagsOf(pos, pos.board[from] & 7, from, to) << 12);
 }
 
 export function checkPromotion(promotion) {
@@ -1040,11 +1080,51 @@ export function positionKey(pos) {
 // 9. FEN
 // ═══════════════════════════════════════════════════════════════════════════════════════
 
-const FEN_PIECES = {   // by the letter itself: a look-alike (the Kelvin sign, whose lower case is k) is no piece
-  P: WHITE | PAWN, K: WHITE | KING, Q: WHITE | QUEEN, N: WHITE | KNIGHT, R: WHITE | ROOK, B: WHITE | BISHOP,
-  p: BLACK | PAWN, k: BLACK | KING, q: BLACK | QUEEN, n: BLACK | KNIGHT, r: BLACK | ROOK, b: BLACK | BISHOP,
-};
-const MAX_CLOCK = 2 ** 32 - 1;   // the highest halfmove clock kept, the Rust port's; a longer number is read as this
+/* What each character of a FEN's board stands for: a piece, 16 + the number of empty squares, 32 for a slash, 0 for
+   anything else. */
+const FEN_SIGNS = new Uint8Array(128);
+for (let piece = 1; piece < 16; piece++) if (piece & 7) FEN_SIGNS[PIECE_LETTERS.charCodeAt(piece)] = piece;
+for (let empty = 1; empty <= 8; empty++) FEN_SIGNS[48 + empty] = 16 + empty;
+FEN_SIGNS[32] = 0; FEN_SIGNS[47] = 32;
+const MAX_CLOCK = 1e9;   // the highest halfmove clock kept, as in the Rust engine: a longer number is read as this
+
+/* The fields of a FEN, split at white space. */
+function fenFields(text) {
+  const n = text.length, fields = [];
+  let i = 0;
+  while (fields.length < 6) {
+    let c = 0;
+    while (i < n && ((c = text.charCodeAt(i)) === 32 || (c >= 9 && c <= 13))) i++;
+    if (i === n) break;
+    const start = i;
+    while (i < n && (c = text.charCodeAt(i)) !== 32 && (c < 9 || c > 13)) {
+      if (c > 127) return text.trim().split(/\s+/);   // it may be one of Unicode's spaces
+      i++;
+    }
+    fields.push(text.slice(start, i));
+  }
+  return fields;
+}
+/* What is malformed in the board of a FEN that cannot be read. */
+function boardFault(placement) {
+  const rows = placement.split('/');
+  if (rows.length !== 8) return { error: 'syntax', detail: ['nranks', rows.length] };
+  for (let r = 0; r < 8; r++) {
+    let file = 0;
+    for (const ch of rows[r]) {
+      const sign = ch.charCodeAt(0) < 128 && ch.length === 1 ? FEN_SIGNS[ch.charCodeAt(0)] : 0;
+      if (!sign) return { error: 'syntax', detail: ['char', ch] };
+      file += sign > 16 ? sign - 16 : 1;
+      if (file > 8) break;
+    }
+    if (file !== 8) return { error: 'syntax', detail: ['rankw', 8 - r] };
+  }
+  return null;
+}
+function isNumber(field) {
+  for (let i = 0; i < field.length; i++) { const c = field.charCodeAt(i); if (c < 48 || c > 57) return false; }
+  return true;
+}
 
 /** Reads a FEN as it is written: the first step of fromFen (fen.js), which then refuses a
     position no game can reach. Returns { position, halfmoveGiven, fullmove, fullmoveRead, fixed,
@@ -1067,80 +1147,76 @@ const MAX_CLOCK = 2 ** 32 - 1;   // the highest halfmove clock kept, the Rust po
       fullmove     at least 1, and at least what the halfmove clock needs (the clock counts plies
                    played: at most 2 × (fullmove − 1), plus one with Black to move). */
 export function readFen(fen) {
-  const fields = String(fen).trim().split(/\s+/), fixed = [];
-  if (fields.length < 2 || !fields[0]) return { error: 'syntax', detail: ['fields'] };
-  const rows = fields[0].split('/');
-  if (rows.length !== 8) return { error: 'syntax', detail: ['nranks', rows.length] };
-  const pieces = new Uint8Array(64);
-  let whiteKings = 0, blackKings = 0;
-  for (let r = 0; r < 8; r++) {
-    const rank = 7 - r;
-    let file = 0;
-    for (const ch of rows[r]) {
-      if (ch >= '1' && ch <= '8') { file += +ch; if (file > 8) return { error: 'syntax', detail: ['rankw', rank + 1] }; continue; }
-      const piece = FEN_PIECES[ch];
-      if (!piece) return { error: 'syntax', detail: ['char', ch] };
-      if (file > 7) return { error: 'syntax', detail: ['rankw', rank + 1] };
-      if (piece === (WHITE | KING)) whiteKings++; else if (piece === (BLACK | KING)) blackKings++;
-      pieces[8 * rank + file++] = piece;
+  const fields = fenFields(String(fen));
+  if (fields.length < 2) return { error: 'syntax', detail: ['fields'] };
+  const placement = fields[0], pos = new Position(), board = pos.board, lo = pos.lo, hi = pos.hi;
+  let rank = 56, file = 0;
+  for (let i = 0; i < placement.length; i++) {
+    const c = placement.charCodeAt(i), sign = c < 128 ? FEN_SIGNS[c] : 0;
+    if (sign === 32) {
+      if (file !== 8 || rank === 0) return boardFault(placement);
+      rank -= 8; file = 0;
+    } else if (sign > 16) file += sign - 16;
+    else {
+      if (sign === 0 || file > 7) return boardFault(placement);
+      const sq = rank + file++;
+      board[sq] = sign;
+      if (sq < 32) { lo[sign] |= 1 << sq; lo[sign & WHITE] |= 1 << sq; } else { hi[sign] |= 1 << sq; hi[sign & WHITE] |= 1 << sq; }
     }
-    if (file !== 8) return { error: 'syntax', detail: ['rankw', rank + 1] };
   }
+  if (file !== 8 || rank !== 0) return boardFault(placement);
   if (fields[1] !== 'w' && fields[1] !== 'b') return { error: 'syntax', detail: ['side', fields[1]] };
-  const castlingField = fields[2] || '-', epField = fields[3] || '-';
+  const castlingField = fields[2] || '-', epField = fields[3] || '-', clock = fields[4] || '-', number = fields[5] || '-';
   if (castlingField !== '-' && !/^[KQkqA-Ha-h]+$/.test(castlingField)) return { error: 'syntax', detail: ['castling', castlingField] };
   if (epField !== '-' && !/^[a-h][1-8]$/.test(epField)) return { error: 'syntax', detail: ['epf', epField] };
-  for (let i = 4; i < 6 && i < fields.length; i++)
-    if (fields[i] !== '-' && !/^\d+$/.test(fields[i])) return { error: 'syntax', detail: ['num', fields[i]] };
-  if (whiteKings !== 1 || blackKings !== 1) return { error: 'kings', detail: [whiteKings, blackKings] };
-  for (let f = 0; f < 8; f++) for (const sq of [f, 56 + f])
-    if ((pieces[sq] & 7) === PAWN) return { error: 'pawnrank', detail: [squareName(sq)] };
+  if (clock !== '-' && !isNumber(clock)) return { error: 'syntax', detail: ['num', clock] };
+  if (number !== '-' && !isNumber(number)) return { error: 'syntax', detail: ['num', number] };
+  const wkLo = lo[WHITE | KING], wkHi = hi[WHITE | KING], bkLo = lo[BLACK | KING], bkHi = hi[BLACK | KING];
+  if (!isSingle(wkLo, wkHi) || !isSingle(bkLo, bkHi))
+    return { error: 'kings', detail: [popcount(wkLo) + popcount(wkHi), popcount(bkLo) + popcount(bkHi)] };
+  if (((lo[WHITE | PAWN] | lo[BLACK | PAWN]) & RANK_1) | ((hi[WHITE | PAWN] | hi[BLACK | PAWN]) & RANK_8))
+    for (let f = 0; f < 8; f++) for (const sq of [f, 56 + f])
+      if ((board[sq] & 7) === PAWN) return { error: 'pawnrank', detail: [squareName(sq)] };
 
-  // Castling rights and the skeleton they imply.
-  const skeleton = [0, 0, 0, 0, 0, 0, 0, 0];
+  // Castling rights and the files they imply: the king's, and the rooks' on either side of it (-1: none yet).
+  const fixed = [];
   let castling = 0;
-  for (const ch of castlingField === '-' ? '' : castlingField) {
-    const up = ch.toUpperCase(), white = ch === up, base = white ? 0 : 56;
-    const king = pieces.indexOf(white ? WHITE | KING : BLACK | KING) - base;
-    const rook = white ? WHITE | ROOK : BLACK | ROOK;
-    let rookFile = -1;
-    if (king >= 0 && king <= 7) {
-      if (up === 'K') { for (let f = 7; f > king; f--) if (pieces[base + f] === rook) { rookFile = f; break; } }
-      else if (up === 'Q') { for (let f = 0; f < king; f++) if (pieces[base + f] === rook) { rookFile = f; break; } }
-      else { const f = up.charCodeAt(0) - 65; if (f !== king && pieces[base + f] === rook) rookFile = f; }
+  if (castlingField !== '-') {
+    let kingFile = -1, kingRook = -1, queenRook = -1, dropped = false;
+    for (let i = 0; i < castlingField.length; i++) {
+      const c = castlingField.charCodeAt(i), white = c < 97, letter = c | 32;
+      const kings = white ? wkLo & RANK_1 : bkHi >>> 24;
+      let rooks = kings ? (white ? lo[WHITE | ROOK] & RANK_1 : hi[BLACK | ROOK] >>> 24) : 0;
+      if (letter === 107) rooks &= ~(2 * kings - 1); else if (letter === 113) rooks &= kings - 1; else rooks &= 1 << (letter - 97);
+      if (!rooks) { dropped = true; continue; }                    // its king or its rook is not there
+      const king = lowestBit(kings), rook = letter === 113 ? lowestBit(rooks) : 31 - Math.clz32(rooks), kingSide = rook > king;
+      // files the rights before it have already given to another king or rook
+      if ((kingFile >= 0 && kingFile !== king) || (kingSide ? kingRook >= 0 && kingRook !== rook : queenRook >= 0 && queenRook !== rook)) { dropped = true; continue; }
+      kingFile = king;
+      if (kingSide) kingRook = rook; else queenRook = rook;
+      castling |= (kingSide ? 1 : 2) << (white ? 0 : 2);
     }
-    if (rookFile < 0) { fixed.push('castling'); continue; }          // its king or its rook is not there
-    const digit = rookFile > king ? 1 : 2, bit = digit << (white ? 0 : 2);
-    if ((castling & bit) && skeleton[rookFile] === digit) continue;  // the same right written twice
-    // a second rook for one side, or files the skeleton has already given to another king or rook
-    if ((castling & bit) || (skeleton[king] && skeleton[king] !== 3) || (skeleton[rookFile] && skeleton[rookFile] !== digit) ||
-        skeleton.some((d, f) => (d === 3 && f !== king) || (d === digit && f !== rookFile))) { fixed.push('castling'); continue; }
-    skeleton[king] = 3;
-    skeleton[rookFile] = digit;
-    castling |= bit;
+    if (dropped) fixed.push('castling');
+    if (castling) pos.castlingFiles = castlingFilesOf(kingFile, kingRook, queenRook);
   }
-
-  const pos = new Position(castling ? new CastlingFiles(skeleton.join('')) : STANDARD_FILES);
-  for (let sq = 0; sq < 64; sq++) if (pieces[sq]) pos.put(sq, pieces[sq]);
   pos.side = fields[1] === 'w' ? WHITE : BLACK;
   pos.castling = castling;
-  const clock = fields[4], halfmoveGiven = clock !== undefined && clock !== '-';
-  pos.halfmove = halfmoveGiven ? Math.min(+clock, MAX_CLOCK) : 0;
+  const halfmoveGiven = clock !== '-';
+  if (halfmoveGiven) pos.halfmove = Math.min(+clock, MAX_CLOCK);
   let epDeclared = NO_SQUARE;
   if (epField !== '-') {
     // The square must lie behind an enemy pawn that has just advanced two squares from its start.
     const sq = parseSquare(epField), dir = pos.side === WHITE ? 8 : -8, pawnSq = sq - dir, startSq = sq + dir;
-    if (rankOf(sq) === (pos.side === WHITE ? 5 : 2) && !pos.board[sq] && !pos.board[startSq] &&
-        pos.board[pawnSq] === ((pos.side ^ WHITE) | PAWN) && pos.halfmove === 0) {
+    if (rankOf(sq) === (pos.side === WHITE ? 5 : 2) && !board[sq] && !board[startSq] &&
+        board[pawnSq] === ((pos.side ^ WHITE) | PAWN) && pos.halfmove === 0) {
       epDeclared = sq;
       if (canCaptureEnPassant(pos, sq)) pos.ep = sq;
     } else fixed.push('en passant');
   }
-  const fullmoveRead = fields[5] !== undefined && fields[5] !== '-' ? Math.min(+fields[5], Number.MAX_SAFE_INTEGER) : 1;
-  let fullmove = fullmoveRead;
+  const fullmoveRead = number !== '-' ? Math.min(+number, Number.MAX_SAFE_INTEGER) : 1;
   const least = Math.max(1, Math.ceil((pos.halfmove - (pos.side === BLACK ? 1 : 0)) / 2) + 1);
-  if (fullmove < least) { if (fields[5] !== undefined && fields[5] !== '-') fixed.push('fullmove'); fullmove = least; }
-  return { position: pos, halfmoveGiven, fullmove, fullmoveRead, fixed: [...new Set(fixed)], epDeclared };
+  if (fullmoveRead < least && number !== '-') fixed.push('fullmove');
+  return { position: pos, halfmoveGiven, fullmove: Math.max(fullmoveRead, least), fullmoveRead, fixed, epDeclared };
 }
 
 /** The castling field: KQkq for the standard skeleton, Shredder file letters otherwise. */
@@ -1159,20 +1235,21 @@ export function castlingField(pos) {
 }
 
 export function toFen(pos, fullmove = 1) {
-  let placement = '';
-  for (let rank = 7; rank >= 0; rank--) {
+  const board = pos.board;
+  let fen = '';
+  for (let rank = 56; rank >= 0; rank -= 8) {
     let empty = 0;
-    for (let file = 0; file < 8; file++) {
-      const piece = pos.board[8 * rank + file];
+    for (let sq = rank; sq < rank + 8; sq++) {
+      const piece = board[sq];
       if (!piece) { empty++; continue; }
-      if (empty) { placement += empty; empty = 0; }
-      placement += PIECE_LETTERS[piece];
+      if (empty) { fen += empty; empty = 0; }
+      fen += PIECE_LETTERS[piece];
     }
-    if (empty) placement += empty;
-    if (rank) placement += '/';
+    if (empty) fen += empty;
+    if (rank) fen += '/';
   }
-  return [placement, pos.side === WHITE ? 'w' : 'b', castlingField(pos),
-          pos.ep === NO_SQUARE ? '-' : squareName(pos.ep), pos.halfmove, fullmove].join(' ');
+  return fen + (pos.side === WHITE ? ' w ' : ' b ') + castlingField(pos) + ' ' +
+         (pos.ep === NO_SQUARE ? '-' : squareName(pos.ep)) + ' ' + pos.halfmove + ' ' + fullmove;
 }
 
 /** Chess960 starting arrangement number n (0..959) by Scharnagl's numbering; 518 is standard

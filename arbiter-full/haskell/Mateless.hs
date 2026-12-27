@@ -280,6 +280,27 @@ bishopFrom sq occ =
 bitsIn :: UArray Int Int
 bitsIn = table (map popCount [0 :: Int .. 511])
 
+-- Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+slidersOn :: Int -> Word64 -> Word64 -> Word64 -> Word64
+slidersOn sq occ bishops rooks =
+  (bishopFrom sq occ .&. bishops) .|. (rookFrom sq occ .&. rooks)
+{-# INLINE slidersOn #-}
+
+snipersOn :: Int -> Word64 -> Word64 -> Word64
+snipersOn sq bishops rooks =
+  (at bishopOpen sq .&. bishops) .|. (at rookOpen sq .&. rooks)
+{-# INLINE snipersOn #-}
+
+squaresBetween :: Int -> Int -> Word64
+squaresBetween a b =
+  at between ((a `unsafeShiftL` 6) .|. b)
+{-# INLINE squaresBetween #-}
+
+lineThrough :: Int -> Int -> Word64
+lineThrough a b =
+  at lineOf ((a `unsafeShiftL` 6) .|. b)
+{-# INLINE lineThrough #-}
+
 onBoard :: Int -> Int -> Bool
 onBoard file rank =
   file >= 0 && file < 8 && rank >= 0 && rank < 8
@@ -442,7 +463,7 @@ attacksOf bb by occ = do
   a8 <- loop2 a5 b
   pure a8
 
--- Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+-- Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 enPassantLegal :: Ptr PositionMemory -> Int -> Int -> IO Bool
 enPassantLegal p from to = do
   us <- getSide p
@@ -642,7 +663,7 @@ targetsOf p from c = do
   pure ((rookFrom from t17 .|. bishopFrom from t18) .&. allowed2)
 {-# INLINE targetsOf #-}
 
--- The flags of the move from . to of a man of this kind.
+-- The flags of the move from -> to of a man of this kind.
 flagsOf :: Ptr PositionMemory -> Int -> Int -> Int -> IO Int
 flagsOf p kind from to = do
   if kind == PAWN then do
@@ -1393,10 +1414,13 @@ fillKing k m =
 -- The bishops' reach from b through the squares of m.
 fillBishops :: Word64 -> Word64 -> Word64
 fillBishops b m =
+  let notA = m .&. complement fileA in
+  let notH = m .&. complement fileH in
   let
     loop1 last_ w =
       if w /= last_ then
-        let w1 = w .|. (diagonal w .&. m) in
+        let v = (w `unsafeShiftL` 8) .|. (w `unsafeShiftR` 8) in
+        let w1 = w .|. ((v `unsafeShiftL` 1) .&. notA) .|. ((v `unsafeShiftR` 1) .&. notH) in
         loop1 w w1
       else w
    in
@@ -1438,24 +1462,35 @@ takeCensus b side c = do
   pure c3
 {-# INLINE takeCensus #-}
 
--- The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-netLeaks :: Census -> Reach -> Int -> Bool
-netLeaks c s flagged =
-  let white = flagged == WHITE in
-  let hits = if white then diagonal (reachBBish s) .|. sideways (south (reachBCone s)) else diagonal (reachWBish s) .|. sideways (north (reachWCone s)) in
-  let king = if white then reachWKing s else reachBKing s in
-  let free_ = complement ((if white then reachWCone s else reachBCone s) .|. reachBoxed s .|. zone (if white then reachBKing s else reachWKing s) .|. hits) in
-  let spare = free_ .&. complement (if white then reachWBish s else reachBBish s) in
-  let two = (north free_ .|. south free_) .&. sideways free_ .&. complement (if white then censusWTwin c else censusBTwin c) in
+-- The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+-- ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+-- where the mater's king can; twins: where the second flight rule does not count.
+netCatches :: Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> Bool
+netCatches hits king bishops cone mater boxed twins =
+  let free_ = complement (cone .|. boxed .|. zone mater .|. hits) in
+  let spare = free_ .&. complement bishops in
+  let two = (north free_ .|. south free_) .&. sideways free_ .&. complement twins in
   (hits .&. king .&. complement (sideways spare .|. north spare .|. south spare .|. two)) /= 0
+{-# INLINE netCatches #-}
 
 -- Of the sides in ask, those whose king the net can catch.
 netLeaksTo :: Census -> Reach -> Int -> Int
 netLeaksTo c s ask =
-  let leaks = if (ask .&. ASK_WHITE) /= 0 && netLeaks c s WHITE then 0 .|. ASK_WHITE else 0 in
-  let leaks1 = if (ask .&. ASK_BLACK) /= 0 && netLeaks c s BLACK then leaks .|. ASK_BLACK else leaks in
-  leaks1
-{-# INLINE netLeaksTo #-}
+  let leaks1 = if (ask .&. ASK_WHITE) /= 0 then
+        let hits = diagonal (reachBBish s) .|. sideways (south (reachBCone s)) in
+        if netCatches hits (reachWKing s) (reachWBish s) (reachWCone s) (reachBKing s) (reachBoxed s) (censusWTwin c) then
+          let leaks = 0 .|. ASK_WHITE in
+          leaks
+        else 0
+      else 0 in
+  let leaks3 = if (ask .&. ASK_BLACK) /= 0 then
+        let hits1 = diagonal (reachWBish s) .|. sideways (north (reachWCone s)) in
+        if netCatches hits1 (reachBKing s) (reachBBish s) (reachBCone s) (reachWKing s) (reachBoxed s) (censusBTwin c) then
+          let leaks2 = leaks1 .|. ASK_BLACK in
+          leaks2
+        else leaks1
+      else leaks1 in
+  leaks3
 
 -- Can a pawn promote, or a pawn capture a pawn?
 pawnsBreak :: Word64 -> Word64 -> Bool
@@ -1522,8 +1557,8 @@ checkSeed c =
   if steps == 0 || (pawnHits checking (not white) .&. own) /= 0 then king else
   steps
 
--- One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
--- . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+-- One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+-- -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 -- structure leaks whichever side is asked about, otherwise the sets the net reads.
 lockLevel :: Census -> Word64 -> (Bool, Reach)
 lockLevel c frozen =
@@ -1546,8 +1581,10 @@ lockLevel c frozen =
   let
     next1 wFixed bFixed wKing bKing wWall1 bWall1 wGuard1 bGuard1 =
       let (wKing2, bKing2) = if (wGuard1 .|. bGuard1) /= 0 then
-            let wKing1 = fillKing wSeed (complement (wFixed .|. sideways (south bFixed) .|. nearBlack .|. (bp .&. bGuard1))) in
-            let bKing1 = fillKing bSeed (complement (bFixed .|. sideways (north wFixed) .|. nearWhite .|. (wp .&. wGuard1))) in
+            let wOpen = complement (wFixed .|. sideways (south bFixed) .|. nearBlack .|. (bp .&. bGuard1)) in
+            let bOpen = complement (bFixed .|. sideways (north wFixed) .|. nearWhite .|. (wp .&. wGuard1)) in
+            let wKing1 = fillKing wSeed wOpen in
+            let bKing1 = fillKing bSeed bOpen in
             (wKing1, bKing1)
           else (wKing, bKing) in
       let wCone = fillNorth wp (complement bWall1) in
@@ -1561,8 +1598,9 @@ lockLevel c frozen =
           (True, out1)
        in
       if (wBish .|. bBish) /= 0 then
-        let wBish2 = fillBishops wBish (complement (wFixed .|. bFixed)) in
-        let bBish2 = fillBishops bBish (complement (wFixed .|. bFixed)) in
+        let open_ = complement (wFixed .|. bFixed) in
+        let wBish2 = fillBishops wBish open_ in
+        let bBish2 = fillBishops bBish open_ in
         if ((diagonal wBish2 .&. bCone) .|. (diagonal bBish2 .&. wCone)) /= 0 then
           (False, out)   -- a bishop meets a pawn's path
         else
@@ -1577,8 +1615,10 @@ lockLevel c frozen =
         if wWall3 == wWall2 && bWall3 == bWall2 && wf == wFixed1 && bf == bFixed1 then next1 wFixed1 bFixed1 wKing3 bKing3 wWall3 bWall3 wGuard2 bGuard2 else
         let bHits = sideways (south bf) in
         let wHits = sideways (north wf) in
-        let w = fillKing wKing3 (complement (wf .|. bHits .|. nearBlack)) in
-        let b = fillKing bKing3 (complement (bf .|. wHits .|. nearWhite)) in
+        let wOpen1 = complement (wf .|. bHits .|. nearBlack) in
+        let bOpen1 = complement (bf .|. wHits .|. nearWhite) in
+        let w = fillKing wKing3 wOpen1 in
+        let b = fillKing bKing3 bOpen1 in
         if (whiteFrozen && w /= wk) || (blackFrozen && b /= bk) then
           (False, out)   -- the frozen king can move
         else
@@ -1654,8 +1694,9 @@ familyLevel c g frozen =
           (True, g1)
        in
       if (wBish .|. bBish) /= 0 then
-        let wBish2 = fillBishops wBish (complement (wFixed .|. bFixed)) in
-        let bBish2 = fillBishops bBish (complement (wFixed .|. bFixed)) in
+        let open_ = complement (wFixed .|. bFixed) in
+        let wBish2 = fillBishops wBish open_ in
+        let bBish2 = fillBishops bBish open_ in
         if ((diagonal wBish2 .&. bCone) .|. (diagonal bBish2 .&. wCone)) /= 0 then (False, g) else
         next2 wBish2 bBish2
       else next2 wBish bBish
@@ -1666,8 +1707,10 @@ familyLevel c g frozen =
         let wf = wFixed1 .&. wWall3 .&. south (bWall3 .|. wFixed1) in
         let bf = bFixed1 .&. bWall3 .&. north (wWall3 .|. bFixed1) in
         if wWall3 == wWall2 && bWall3 == bWall2 && wf == wFixed1 && bf == bFixed1 then next1 wFixed1 bFixed1 wKing2 bKing2 wTake2 bTake2 wWall3 bWall3 else
-        let w = fillKing wKing2 (complement (wf .|. sideways (south bf) .|. nearBlack)) in
-        let b = fillKing bKing2 (complement (bf .|. sideways (north wf) .|. nearWhite)) in
+        let wOpen = complement (wf .|. sideways (south bf) .|. nearBlack) in
+        let bOpen = complement (bf .|. sideways (north wf) .|. nearWhite) in
+        let w = fillKing wKing2 wOpen in
+        let b = fillKing bKing2 bOpen in
         if (whiteFrozen && w /= wk) || (blackFrozen && b /= bk) then (False, g) else
         let bt = takesSouth (bTake2 .|. b) bWall3 in
         let wt = takesNorth (wTake2 .|. w) wWall3 in
@@ -1891,10 +1934,13 @@ boxedLevel c x frozen =
         let bc = fillSouth bCone (complement wWall) in
         let wStill = stillBishops (censusWb c) (wf .|. wBoxed) (bKing .|. bBish1) in
         let bStill = stillBishops (censusBb c) (bf .|. bBoxed) (wKing .|. wBish1) in
-        let w = fillKing wKing (complement (wf .|. sideways (south bf) .|. nearBlack .|. wBoxed .|. wStill)) in
-        let b = fillKing bKing (complement (bf .|. sideways (north wf) .|. nearWhite .|. bBoxed .|. bStill)) in
-        let wb = fillBishops wBish1 (complement (wf .|. bf)) in
-        let bb = fillBishops bBish1 (complement (wf .|. bf)) in
+        let open_ = complement (wf .|. bf) in
+        let wOpen = complement (wf .|. sideways (south bf) .|. nearBlack .|. wBoxed .|. wStill) in
+        let bOpen = complement (bf .|. sideways (north wf) .|. nearWhite .|. bBoxed .|. bStill) in
+        let w = fillKing wKing wOpen in
+        let b = fillKing bKing bOpen in
+        let wb = fillBishops wBish1 open_ in
+        let bb = fillBishops bBish1 open_ in
         let bt = takesSouth (bTake .|. b) bWall in
         let wt = takesNorth (wTake .|. w) wWall in
         let changed1 = wc /= wCone || bc /= bCone || wf /= wFixed || bf /= bFixed || w /= wKing || b /= bKing || wb /= wBish1 || bb /= bBish1 || bt /= bTake || wt /= wTake in
@@ -2062,6 +2108,36 @@ forcedStep b side after = do
   put64 after them (t7 .&. complement step)
   pure True
 
+-- The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+simpleTest :: Ptr Word64 -> Int -> Int -> IO Int
+simpleTest b side ask = do
+  let c = noCensus
+  c1 <- takeCensus b side c
+  let held = censusWp c1 .|. censusBp c1 .|. sideways (north (censusWp c1) .|. south (censusBp c1))
+  let gaps = north (censusWp c1) .&. south (censusBp c1) .&. complement (censusWp c1 .|. censusBp c1)
+  let pairs = if gaps == 0 then 0 else count gaps
+  let
+    loop1 i open_ = do
+      if i < (3 :: Int) then do
+        if open_ == 0 then pure open_ else do
+        let frozen = if i == 0 then 0 else if i == 1 then censusWk c1 else censusBk c1
+        if frozen /= 0 && (at kingFrom (lsb frozen) .&. complement held) /= 0 then loop1 (i + 1) open_ else do
+        if pairs > 0 then do
+          t1 <- pairsLevel c1 gaps pairs frozen open_
+          let open1 = open_ .&. complement t1
+          loop1 (i + 1) open1
+        else do
+          let (t2, s) = lockLevel c1 frozen
+          if t2 then do
+            let open2 = netLeaksTo c1 s open_
+            loop1 (i + 1) open2
+          else loop1 (i + 1) open_
+      else pure open_
+  open3 <- loop1 0 ask
+  t4 <- if (open3 .&. askBit side) /= 0 && (censusWb c1 .|. censusBb c1) == 0 then do { t3 <- materStuck b side; pure t3 } else pure False
+  let open4 = if t4 then open3 .&. complement (askBit side) else open3
+  pure (ask .&. complement open4)
+
 -- The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
 lockBoard :: Ptr Word64 -> Int -> Int -> Int -> IO Int
 lockBoard b side castling ask = do
@@ -2081,46 +2157,18 @@ lockBoard b side castling ask = do
   else do
   let
     next1 = do
-      let c = noCensus
-      c1 <- takeCensus b side c
-      let held = censusWp c1 .|. censusBp c1 .|. sideways (north (censusWp c1) .|. south (censusBp c1))
-      let gaps = north (censusWp c1) .&. south (censusBp c1) .&. complement (censusWp c1 .|. censusBp c1)
-      let pairs = if gaps == 0 then 0 else count gaps
-      let
-        loop1 i open_ = do
-          if i < (3 :: Int) then do
-            if open_ == 0 then pure open_ else do
-            let frozen = if i == 0 then 0 else if i == 1 then censusWk c1 else censusBk c1
-            if frozen /= 0 && (at kingFrom (lsb frozen) .&. complement held) /= 0 then loop1 (i + 1) open_ else do
-            if pairs > 0 then do
-              t12 <- pairsLevel c1 gaps pairs frozen open_
-              let open1 = open_ .&. complement t12
-              loop1 (i + 1) open1
-            else do
-              let (t13, s) = lockLevel c1 frozen
-              if t13 then do
-                let open2 = netLeaksTo c1 s open_
-                loop1 (i + 1) open2
-              else loop1 (i + 1) open_
-          else pure open_
-      open3 <- loop1 0 ask
-      t15 <- if (open3 .&. askBit side) /= 0 && bishops == 0 then do { t14 <- materStuck b side; pure t14 } else pure False
-      let open4 = if t15 then open3 .&. complement (askBit side) else open3
-      pure (ask .&. complement open4)
+      simpleTest b side ask
   if bishops == 0 then do
     allocaBytes 128 $ \after -> do
-    t16 <- forcedStep b side after
-    if t16 then lockBoard after (side `xor` WHITE) 0 ask else do
+    t13 <- forcedStep b side after
+    if t13 then simpleTest after (side `xor` WHITE) ask else do
     next1
   else next1
 
 lockTest :: Ptr PositionMemory -> Int -> IO Int
 lockTest p ask = do
   t1 <- getEnPassant p
-  if t1 /= NO_SQUARE then pure 0 else do
-  t2 <- getSide p
-  t3 <- getCastling p
-  lockBoard (bbOf p) t2 t3 ask
+  if t1 /= NO_SQUARE then pure 0 else do { t2 <- getSide p; t3 <- getCastling p; t4 <- lockBoard (bbOf p) t2 t3 ask; pure t4 }
 
 -- Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
 -- detector after a capture, a pawn move, a move that lets an en passant right lapse, and a step out of a pawn's check.
@@ -2192,14 +2240,14 @@ canMove b mover enPassant = do
   let rooks = t10 .|. t11
   t12 <- get64 b (other .|. PAWN)
   t13 <- get64 b (other .|. KNIGHT)
-  let checking = (pawnHits king white .&. t12) .|. (at knightFrom k .&. t13) .|. (bishopFrom k occ .&. bishops) .|. (rookFrom k occ .&. rooks)
+  let checking = (pawnHits king white .&. t12) .|. (at knightFrom k .&. t13) .|. slidersOn k occ bishops rooks
   if several checking then pure False else do
-  let evade = if checking == 0 then everySquare else at between ((k `unsafeShiftL` 6) .|. lsb checking) .|. checking
-  let snipers = (at bishopOpen k .&. bishops) .|. (at rookOpen k .&. rooks)
+  let evade = if checking == 0 then everySquare else squaresBetween k (lsb checking) .|. checking
+  let snipers = snipersOn k bishops rooks
   let
     loop1 pinned snipers1 = do
       if snipers1 /= 0 then do
-        let onLine = at between ((k `unsafeShiftL` 6) .|. lsb snipers1) .&. occ
+        let onLine = squaresBetween k (lsb snipers1) .&. occ
         let snipers2 = snipers1 .&. (snipers1 - 1)
         if onLine /= 0 && not (several onLine) then do
           let pinned1 = pinned .|. (onLine .&. pawns)
@@ -2219,7 +2267,7 @@ canMove b mover enPassant = do
         let one = ahead pawn white .&. complement occ
         let two = ahead (one .&. (if white then rank3 else rank6)) white .&. complement occ
         let hits = pawnHits pawn white
-        let line = if (pinned2 .&. pawn) /= 0 then at lineOf ((k `unsafeShiftL` 6) .|. from) else everySquare
+        let line = if (pinned2 .&. pawn) /= 0 then lineThrough k from else everySquare
         let capture = hits .&. passant .&. line
         let pawns2 = pawns1 .&. (pawns1 - 1)
         t14 <- get64 b other
@@ -2229,7 +2277,7 @@ canMove b mover enPassant = do
       else next1
   loop2 pawns
 
--- After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+-- After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
 -- a legal move? With quiet, a move that gives check counts as one that leaves it a move.
 leavesAMove :: Ptr Word64 -> Int -> Int -> Int -> Int -> Int -> Bool -> Bool -> Bool -> IO Bool
 leavesAMove b side from to kind now two enPassant quiet = do
@@ -2399,14 +2447,14 @@ onlyMove b side = do
   let rooks = t10 .|. t11
   t12 <- get64 b (other .|. PAWN)
   t13 <- get64 b (other .|. KNIGHT)
-  let checking = (pawnHits king white .&. t12) .|. (at knightFrom k .&. t13) .|. (bishopFrom k occ .&. bishops) .|. (rookFrom k occ .&. rooks)
+  let checking = (pawnHits king white .&. t12) .|. (at knightFrom k .&. t13) .|. slidersOn k occ bishops rooks
   if several checking then pure move else do
-  let evade = if checking == 0 then everySquare else at between ((k `unsafeShiftL` 6) .|. lsb checking) .|. checking
-  let snipers = (at bishopOpen k .&. bishops) .|. (at rookOpen k .&. rooks)
+  let evade = if checking == 0 then everySquare else squaresBetween k (lsb checking) .|. checking
+  let snipers = snipersOn k bishops rooks
   let
     loop1 pinned snipers1 = do
       if snipers1 /= 0 then do
-        let onLine = at between ((k `unsafeShiftL` 6) .|. lsb snipers1) .&. occ
+        let onLine = squaresBetween k (lsb snipers1) .&. occ
         let snipers2 = snipers1 .&. (snipers1 - 1)
         if onLine /= 0 && not (several onLine) then do
           let pinned1 = pinned .|. (onLine .&. pawns)
@@ -2426,7 +2474,7 @@ onlyMove b side = do
         t14 <- get64 b other
         let targets = (one .|. two .|. (pawnHits pawn white .&. t14)) .&. evade
         let pawns2 = pawns1 .&. (pawns1 - 1)
-        let targets1 = if (pinned2 .&. pawn) /= 0 then targets .&. at lineOf ((k `unsafeShiftL` 6) .|. from) else targets
+        let targets1 = if (pinned2 .&. pawn) /= 0 then targets .&. lineThrough k from else targets
         if targets1 == 0 then loop2 move2 pawns2 else do
         if move2 >= 0 || several targets1 || (targets1 .&. (rank1 .|. rank8)) /= 0 then do
           pure ((-1))   -- a promotion is four moves
@@ -2437,10 +2485,10 @@ onlyMove b side = do
   loop2 move pawns
 
 -- The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
--- moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-stalematedSide :: Ptr PositionMemory -> Int -> IO Bool
-stalematedSide p flagged = do
-  let b = bbOf p
+-- moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+-- en passant right.
+stalematedOn :: Ptr Word64 -> Int -> Int -> Int -> IO Bool
+stalematedOn b side castling flagged = do
   let mater = flagged `xor` WHITE
   t1 <- get64 b flagged
   t2 <- get64 b (flagged .|. PAWN)
@@ -2450,13 +2498,7 @@ stalematedSide p flagged = do
   t5 <- get64 b (mater .|. ROOK)
   t6 <- get64 b (mater .|. QUEEN)
   if (t4 .|. t5 .|. t6) /= 0 then pure False else do
-  t7 <- getEnPassant p
-  if t7 /= NO_SQUARE then pure False else do
-  t8 <- getSide p
-  if t8 == mater then do
-    t9 <- getCastling p
-    everyMoveSticks b mater t9 NO_SQUARE True False
-  else do
+  if side == mater then everyMoveSticks b mater castling NO_SQUARE True False else do
   move <- onlyMove b flagged
   if move < 0 then pure False else do
   let from = move .&. 63
@@ -2467,27 +2509,31 @@ stalematedSide p flagged = do
   let
     loop1 i = do
       if i < (16 :: Int) then do
-        t12 <- get64 b i
-        put64 after i t12
+        t9 <- get64 b i
+        put64 after i t9
         loop1 (i + 1)
       else pure ()
   loop1 0
-  t13 <- get64 after (mater .|. PAWN)
-  put64 after (mater .|. PAWN) (t13 .&. complement t)
-  t14 <- get64 after (mater .|. BISHOP)
-  put64 after (mater .|. BISHOP) (t14 .&. complement t)
-  t15 <- get64 after mater
-  put64 after mater (t15 .&. complement t)
-  t16 <- get64 b (flagged .|. KING)
-  t17 <- get64 after (flagged .|. (if (t16 .&. f) /= 0 then KING else PAWN))
-  t18 <- get64 b (flagged .|. KING)
-  put64 after (flagged .|. (if (t18 .&. f) /= 0 then KING else PAWN)) (t17 `xor` (f .|. t))
-  t19 <- get64 after flagged
-  put64 after flagged (t19 `xor` (f .|. t))
-  t20 <- get64 b (flagged .|. PAWN)
-  let two = (t20 .&. f) /= 0 && (to == from + 16 || from == to + 16)
-  t21 <- getCastling p
-  everyMoveSticks after mater t21 (if two then (from + to) `unsafeShiftR` 1 else NO_SQUARE) True True
+  t10 <- get64 after (mater .|. PAWN)
+  put64 after (mater .|. PAWN) (t10 .&. complement t)
+  t11 <- get64 after (mater .|. BISHOP)
+  put64 after (mater .|. BISHOP) (t11 .&. complement t)
+  t12 <- get64 after mater
+  put64 after mater (t12 .&. complement t)
+  t13 <- get64 b (flagged .|. KING)
+  t14 <- get64 after (flagged .|. (if (t13 .&. f) /= 0 then KING else PAWN))
+  t15 <- get64 b (flagged .|. KING)
+  put64 after (flagged .|. (if (t15 .&. f) /= 0 then KING else PAWN)) (t14 `xor` (f .|. t))
+  t16 <- get64 after flagged
+  put64 after flagged (t16 `xor` (f .|. t))
+  t17 <- get64 b (flagged .|. PAWN)
+  let two = (t17 .&. f) /= 0 && (to == from + 16 || from == to + 16)
+  everyMoveSticks after mater castling (if two then (from + to) `unsafeShiftR` 1 else NO_SQUARE) True True
+
+stalematedSide :: Ptr PositionMemory -> Int -> IO Bool
+stalematedSide p flagged = do
+  t1 <- getEnPassant p
+  if t1 == NO_SQUARE then do { t2 <- getSide p; t3 <- getCastling p; t4 <- stalematedOn (bbOf p) t2 t3 flagged; pure t4 } else pure False
 
 -- Of the sides in ask not yet in proven, those it proves, with proven.
 stalematedSides :: Ptr PositionMemory -> Int -> Int -> IO Int
@@ -4358,7 +4404,9 @@ materialProblem p = do
         loop2 i = do
           if i < (2 :: Int) then do
             let us = if i == 0 then WHITE else BLACK
+            pawns <- men p (us .|. PAWN)
             let pawnFile = fileA
+            if (north (fillNorth pawns everySquare) .&. pawns) == 0 then loop2 (i + 1) else do
             let
               loop3 j = do
                 if j < (9 :: Int) then do
@@ -4369,8 +4417,7 @@ materialProblem p = do
             let
               loop4 file pawnFile1 = do
                 if file < (8 :: Int) then do
-                  t1 <- men p (us .|. PAWN)
-                  let n = count (t1 .&. pawnFile1)
+                  let n = count (pawns .&. pawnFile1)
                   let pawnFile2 = pawnFile1 `unsafeShiftL` 1
                   let
                     loop5 one = do
@@ -4405,16 +4452,16 @@ materialProblem p = do
       if i1 < (2 :: Int) then do
         let us1 = if i1 == 0 then WHITE else BLACK
         t9 <- men p (us1 .|. PAWN)
-        let pawns = count t9
+        let pawns1 = count t9
         bishops <- men p (us1 .|. BISHOP)
         t11 <- men p (us1 .|. QUEEN)
         t12 <- men p (us1 .|. ROOK)
         t13 <- men p (us1 .|. KNIGHT)
         let extra = beyond (count t11) 1 + beyond (count t12) 2 + beyond (count t13) 2 + beyond (count (bishops .&. darkSquares)) 1 + beyond (count (bishops .&. complement darkSquares)) 1
-        if pawns > 8 then pure PAWNS else do
+        if pawns1 > 8 then pure PAWNS else do
         t14 <- men p us1
         if count t14 > 16 then pure PIECES else do
-        if extra > 8 - pawns then pure PROMOTED else do
+        if extra > 8 - pawns1 then pure PROMOTED else do
         loop1 (i1 + 1)
       else next1
   loop1 0

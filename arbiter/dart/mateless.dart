@@ -93,13 +93,13 @@ int _zone(int w) {
   return v | _sideways(v);
 }
 
-// The four _diagonal neighbours of every square of the set.
+// The four diagonal neighbours of every square of the set.
 @pragma('vm:prefer-inline')
 int _diagonal(int w) {
   return _sideways((w << 8) | (w >>> 8));
 }
 
-// What pawns attack: White's _north, Black's _south.
+// What pawns attack: White's north, Black's south.
 @pragma('vm:prefer-inline')
 int _pawnHits(int p, bool white) {
   return white ? _sideways(p << 8) : _sideways(p >>> 8);
@@ -273,7 +273,7 @@ void _buildTables() {
 // ==== 3. The position ====
 
 class Position {
-  final bb = Uint64List(16);   // the _men of each colour | kind; bb[WHITE] and bb[BLACK]: all of a colour
+  final bb = Uint64List(16);   // the men of each colour | kind; bb[WHITE] and bb[BLACK]: all of a colour
   int side = 0;   // the side to move
   int enPassant = 0;   // the en passant square, only while a legal capture onto it exists
   int halfmove = 0;   // plies since the last capture or pawn move
@@ -319,7 +319,7 @@ void _copyPosition(Position to, Position from) {
 
 // ==== 4. Attacks ====
 
-// Does colour `by` attack sq, with the board _occupied as occ?
+// Does colour `by` attack sq, with the board occupied as occ?
 bool _attackedBy(Position p, int sq, int by, int occ) {
   final int pawn = by == WHITE ? _blackPawnFrom[sq] : _whitePawnFrom[sq];
   if ((pawn & _men(p, by | PAWN)) != 0) {
@@ -345,7 +345,7 @@ bool _inCheck(Position p) {
   return _attackedBy(p, _kingSquare(p, p.side), p.side ^ WHITE, _occupied(p));
 }
 
-// Every square colour `by` attacks, or defends, with the board _occupied as occ.
+// Every square colour `by` attacks, or defends, with the board occupied as occ.
 int _attacksOf(Uint64List bb, int by, int occ) {
   int a = _pawnHits(bb[by | PAWN], by == WHITE) | _kingFrom[_lsb(bb[by | KING])];
   final int n = bb[by | KNIGHT];
@@ -367,7 +367,7 @@ int _attacksOf(Uint64List bb, int by, int occ) {
   return a;
 }
 
-// Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+// Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 bool _enPassantLegal(Position p, int from, int to) {
   final int us = p.side;
   final int them = us ^ WHITE;
@@ -402,8 +402,8 @@ bool _canCaptureEnPassant(Position p, int sq) {
 
 // ==== 5. Legal moves ====
 
-// What the moves of a position have in common: the king to move, how many _men check it (2: two or
-// more), the squares that _answer a check (all of them when there is none), and the pinned _men.
+// What the moves of a position have in common: the king to move, how many men check it (2: two or
+// more), the squares that answer a check (all of them when there is none), and the pinned men.
 class Context {
   int king = 0;
   int checks = 0;
@@ -530,7 +530,7 @@ int _targetsOf(Position p, int from, Context c) {
   return (_rookFrom(from, _occupied(p)) | _bishopFrom(from, _occupied(p))) & allowed;
 }
 
-// The flags of the move from . to of a man of this kind.
+// The flags of the move from -> to of a man of this kind.
 @pragma('vm:prefer-inline')
 int _flagsOf(Position p, int kind, int from, int to) {
   if (kind == PAWN) {
@@ -680,7 +680,7 @@ int _standing(Position p) {
 // ==== 6. Moves made and taken back ====
 
 // Plays a legal move in place; `promotion` is the kind a pawn becomes on the last rank. Returns what
-// _unmake needs: move | man << 16 | captured << 20 | castling << 24 | (en passant + 1) << 28 | halfmove << 35.
+// unmake needs: move | man << 16 | captured << 20 | castling << 24 | (en passant + 1) << 28 | halfmove << 35.
 @pragma('vm:prefer-inline')
 int _make(Position p, int move, int promotion) {
   final int from = move & 63;
@@ -737,7 +737,7 @@ int _make(Position p, int move, int promotion) {
   return move | (man << 16) | (captured << 20) | (castling << 24) | ((enPassant + 1) << 28) | (halfmove << 35);
 }
 
-// Takes back a move, from what _make returned.
+// Takes back a move, from what make returned.
 @pragma('vm:prefer-inline')
 void _unmake(Position p, int undo) {
   final int low = undo & 0x000000000FFFFFFF;
@@ -812,7 +812,7 @@ int perft(Position p, int depth) {
 
 // ==== 7. The code of a position, and sets of positions ====
 
-// The exact code of a position, four words: three _bit planes of the kinds and one of the white _men.
+// The exact code of a position, four words: three bit planes of the kinds and one of the white men.
 // The en passant square is a white man of no kind; a rook that may castle has a kind of its own, 7;
 // and with Black to move the last word is turned over. Equal codes are equal positions.
 const int WORDS = 4;
@@ -1018,7 +1018,7 @@ class Census {
 }
 
 // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-// and the squares that boxed _men hold.
+// and the squares that boxed men hold.
 class Reach {
   int wCone = 0;
   int bCone = 0;
@@ -1029,7 +1029,7 @@ class Reach {
   int boxed = 0;
 }
 
-// Every square reachable from g by steps _north (_south) through squares of p, in three shifts.
+// Every square reachable from g by steps north (south) through squares of p, in three shifts.
 @pragma('vm:prefer-inline')
 int _fillNorth(int g, int p) {
   final int a = g | (p & (g << 8));
@@ -1046,33 +1046,6 @@ int _fillSouth(int g, int p) {
   final int b = a | (q & (a >>> 16));
   final int r = q & (q >>> 16);
   return b | (r & (b >>> 32));
-}
-
-// The king's reach from k through the squares of m.
-@pragma('vm:prefer-inline')
-int _fillKing(int k, int m) {
-  final int notA = m & ~_FILE_A;
-  final int notH = m & ~_FILE_H;
-  int last = 0;
-  int w = k;
-  while (w != last) {
-    final int v = w | (w << 8) | (w >>> 8);
-    last = w;
-    w |= (v & m) | ((v << 1) & notA) | ((v >>> 1) & notH);
-  }
-  return w;
-}
-
-// The bishops' reach from b through the squares of m.
-@pragma('vm:prefer-inline')
-int _fillBishops(int b, int m) {
-  int last = 0;
-  int w = b;
-  while (w != last) {
-    last = w;
-    w |= _diagonal(w) & m;
-  }
-  return w;
 }
 
 // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
@@ -1107,26 +1080,31 @@ void _takeCensus(Uint64List b, Census c) {
   c.bTwin = _twinSquares(c.bb);
 }
 
-// The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-bool _netLeaks(Census c, Reach s, int flagged) {
-  final bool white = flagged == WHITE;
-  final int hits = white ? _diagonal(s.bBish) | _sideways(_south(s.bCone)) : _diagonal(s.wBish) | _sideways(_north(s.wCone));
-  final int king = white ? s.wKing : s.bKing;
-  final int free = ~((white ? s.wCone : s.bCone) | s.boxed | _zone(white ? s.bKing : s.wKing) | hits);
-  final int spare = free & ~(white ? s.wBish : s.bBish);
-  final int two = (_north(free) | _south(free)) & _sideways(free) & ~(white ? c.wTwin : c.bTwin);
+// The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+// ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+// where the mater's king can; twins: where the second flight rule does not count.
+@pragma('vm:prefer-inline')
+bool _netCatches(int hits, int king, int bishops, int cone, int mater, int boxed, int twins) {
+  final int free = ~(cone | boxed | _zone(mater) | hits);
+  final int spare = free & ~bishops;
+  final int two = (_north(free) | _south(free)) & _sideways(free) & ~twins;
   return (hits & king & ~(_sideways(spare) | _north(spare) | _south(spare) | two)) != 0;
 }
 
 // Of the sides in ask, those whose king the net can catch.
-@pragma('vm:prefer-inline')
 int _netLeaksTo(Census c, Reach s, int ask) {
   int leaks = 0;
-  if ((ask & ASK_WHITE) != 0 && _netLeaks(c, s, WHITE)) {
-    leaks |= ASK_WHITE;
+  if ((ask & ASK_WHITE) != 0) {
+    final int hits = _diagonal(s.bBish) | _sideways(_south(s.bCone));
+    if (_netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin)) {
+      leaks |= ASK_WHITE;
+    }
   }
-  if ((ask & ASK_BLACK) != 0 && _netLeaks(c, s, BLACK)) {
-    leaks |= ASK_BLACK;
+  if ((ask & ASK_BLACK) != 0) {
+    final int hits = _diagonal(s.wBish) | _sideways(_north(s.wCone));
+    if (_netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin)) {
+      leaks |= ASK_BLACK;
+    }
   }
   return leaks;
 }
@@ -1137,8 +1115,8 @@ bool _pawnsBreak(int wCone, int bCone) {
   return ((wCone & _RANK_8) | (bCone & _RANK_1) | (_north(_sideways(wCone)) & bCone)) != 0;
 }
 
-// One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-// . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+// One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+// -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 // structure leaks whichever side is asked about, otherwise the sets the net reads.
 bool _lockLevel(Census c, Reach out_) {
   final int wp = c.wp;
@@ -1165,8 +1143,27 @@ bool _lockLevel(Census c, Reach out_) {
     if (wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed) {
       break;
     }
-    final int w = _fillKing(wKing, ~(wf | _sideways(_south(bf))));
-    final int b = _fillKing(bKing, ~(bf | _sideways(_north(wf))));
+    int w = wKing;
+    int b = bKing;
+    final int wOpen = ~(wf | _sideways(_south(bf)));
+    final int bOpen = ~(bf | _sideways(_north(wf)));
+    // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+    final int wEast = wOpen & ~_FILE_A;
+    final int wWest = wOpen & ~_FILE_H;
+    final int bEast = bOpen & ~_FILE_A;
+    final int bWest = bOpen & ~_FILE_H;
+    int wSeen = 0;
+    int bSeen = 0;
+    while (((w ^ wSeen) | (b ^ bSeen)) != 0) {
+      int v = w | (w << 8) | (w >>> 8);
+      int u = b | (b << 8) | (b >>> 8);
+      wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+      bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+      v = wSeen | (wSeen << 8) | (wSeen >>> 8);
+      u = bSeen | (bSeen << 8) | (bSeen >>> 8);
+      w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+      b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+    }
     final int bt = _takesSouth(bTake | b, bWall);
     final int wt = _takesNorth(wTake | w, wWall);
     changed = wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake;
@@ -1185,8 +1182,22 @@ bool _lockLevel(Census c, Reach out_) {
     return false;
   }
   if ((wBish | bBish) != 0) {
-    wBish = _fillBishops(wBish, ~(wFixed | bFixed));
-    bBish = _fillBishops(bBish, ~(wFixed | bFixed));
+    final int open = ~(wFixed | bFixed);
+    // and both sides' bishops
+    final int openEast = open & ~_FILE_A;
+    final int openWest = open & ~_FILE_H;
+    int wbSeen = 0;
+    int bbSeen = 0;
+    while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0) {
+      int v = (wBish << 8) | (wBish >>> 8);
+      int u = (bBish << 8) | (bBish >>> 8);
+      wbSeen = wBish | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+      bbSeen = bBish | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+      v = (wbSeen << 8) | (wbSeen >>> 8);
+      u = (bbSeen << 8) | (bbSeen >>> 8);
+      wBish = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+      bBish = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+    }
     if (((_diagonal(wBish) & bCone) | (_diagonal(bBish) & wCone)) != 0) {
       return false;   // a bishop meets a pawn's path
     }
@@ -1201,18 +1212,9 @@ bool _lockLevel(Census c, Reach out_) {
   return true;
 }
 
-// Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-// square, no two bishops of one side on one colour.
-int _lockTest(Position p, int ask) {
-  if (p.enPassant != NO_SQUARE) {
-    return 0;
-  }
-  final int pieces = _men(p, WHITE | KNIGHT) | _men(p, WHITE | ROOK) | _men(p, WHITE | QUEEN) | _men(p, BLACK | KNIGHT) | _men(p, BLACK | ROOK) | _men(p, BLACK | QUEEN);
-  if (pieces != 0) {
-    return 0;
-  }
-  final c = Census();
-  _takeCensus(p.bb, c);
+// Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+// bishops of one side on one colour.
+int _lockCensus(Census c, int ask) {
   if ((c.wTwin | c.bTwin) != 0) {
     return 0;
   }
@@ -1223,7 +1225,22 @@ int _lockTest(Position p, int ask) {
   return ask & ~_netLeaksTo(c, s, ask);
 }
 
-// Which static tests can _answer anew after a move: the material test after a capture or a promotion, the lock
+// The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+int _lockBoard(Uint64List b, int ask) {
+  final int pieces = b[WHITE | KNIGHT] | b[WHITE | ROOK] | b[WHITE | QUEEN] | b[BLACK | KNIGHT] | b[BLACK | ROOK] | b[BLACK | QUEEN];
+  if (pieces != 0) {
+    return 0;
+  }
+  final c = Census();
+  _takeCensus(b, c);
+  return _lockCensus(c, ask);
+}
+
+int _lockTest(Position p, int ask) {
+  return p.enPassant != NO_SQUARE ? 0 : _lockBoard(p.bb, ask);
+}
+
+// Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
 // detector after a capture, a pawn move, a move that lets an en passant right lapse, and a step out of a pawn's check.
 const int TEST_MATERIAL = 1;
 const int TEST_LOCK = 2;
@@ -1286,7 +1303,7 @@ class Search {
   final budgets = Int32List(2);   // both sides at once: the same for each, and the sides whose search failed
   final failures = Int32List(2);
   int dead = 0;
-  int moves = 0;   // the moves played for the last _answer
+  int moves = 0;   // the moves played for the last answer
 }
 
 // The static tests that a move can change, asked after it while no en passant square stands.
@@ -1380,7 +1397,7 @@ void _failBoth(Search s, int sides, int why) {
   s.dead |= m;
 }
 
-// One more move for the sides in live: those that can _pay for it.
+// One more move for the sides in live: those that can pay for it.
 @pragma('vm:prefer-inline')
 int _pay(Search s, int live) {
   int spent = 0;
@@ -1486,7 +1503,7 @@ int _runBoth(Search s, Position p, int ask, int plies, int budget) {
 
 // ==== 12. The ladder ====
 
-// An _answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
+// An answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
 class Proof {
   bool proven = false;
   int reason = 0;
@@ -1552,9 +1569,9 @@ int _put(Position p, int sq, int man) {
   return before;
 }
 
-// Material no game can reach: more than 8 pawns or 16 _men a side; more _men _beyond the starting set than missing
+// Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
 // pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
-// side has lost _men.
+// side has lost men.
 @pragma('vm:prefer-inline')
 int _beyond(int n, int start) {
   return n > start ? n - start : 0;
@@ -1579,12 +1596,16 @@ int _materialProblem(Position p) {
   final fewest = Int32List(9);   // [j]: the fewest file changes for the pawns so far, from the first j starting files
   for (int i = 0; i < 2; i++) {
     final int us = i == 0 ? WHITE : BLACK;
+    final int pawns = _men(p, us | PAWN);
     int pawnFile = _FILE_A;
+    if ((_north(_fillNorth(pawns, _ALL)) & pawns) == 0) {
+      continue;   // no two on one file: each may have stayed on its own
+    }
     for (int j = 0; j < 9; j++) {
       fewest[j] = 0;
     }
     for (int file = 0; file < 8; file++) {
-      final int n = _count(_men(p, us | PAWN) & pawnFile);
+      final int n = _count(pawns & pawnFile);
       pawnFile = pawnFile << 1;
       for (int one = 0; one < n; one++) {
         int left = fewest[0];
@@ -1604,7 +1625,7 @@ int _materialProblem(Position p) {
   return READ;
 }
 
-// The _men that check the king on `king`, of colour by.
+// The men that check the king on `king`, of colour by.
 int _checkers(Position p, int king, int by) {
   final int occ = _occupied(p);
   final int queens = _men(p, by | QUEEN);

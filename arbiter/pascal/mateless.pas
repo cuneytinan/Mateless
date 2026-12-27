@@ -8,8 +8,6 @@ unit Mateless;
 interface
 
 const
-{ ==== 1. Pieces, colours, squares ==== }
-
 { A square is 0..63: a1 = 0, b1 = 1, ..., h8 = 63. A man is its colour | its kind; 0 is an empty square. }
   cBlack = 0;
   cWhite = 8;
@@ -26,42 +24,26 @@ const
   cFlagEnPassant = 2;
   cFlagDouble = 4;
   cFlagPromotion = 8;
-{ ==== 2. Bitboards ==== }
-
-{ ==== 3. The position ==== }
-
-{ ==== 4. Attacks ==== }
-
-{ ==== 5. Legal moves ==== }
-
 { How the side to move stands: PLAYING while it has a legal move. }
   cPlaying = 0;
   cStalemated = 1;
   cMated = 2;
-{ ==== 6. Moves made and taken back ==== }
-
-{ ==== 7. The code of a position, and sets of positions ==== }
-
   cWords = 4;
 { A set of positions, each with a small tag: open addressing with linear probing, emptied at once by
   a new generation. A slot is generation << 16 | tag and the four words of the code. }
   cSlot = 5;
   cFirstBits = 8;
-{ ==== 8. The static tests: the sides that can never be mated ==== }
-
 { The side asked about is the one that is to be proven unable to be mated (the flagged side); the
   other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
   these bits. }
   cAskWhite = 1;
   cAskBlack = 2;
   cAskBoth = 3;
-{ Which static tests can Answer anew after a move: the material test after a capture or a promotion, the lock
+{ Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
   detector after a capture, a pawn move, a move that lets an en passant right lapse, and a step out of a pawn's check. }
   cTestMaterial = 1;
   cTestLock = 2;
   cTestBoth = 3;
-{ ==== 11. The searches ==== }
-
 { The Domino search: is every line of legal moves cut short before the side asked about can be mated? Depth first
   to a few plies, with a budget of moves; a line ends where the game ends without that mate, at a position
   met before, and where the static tests prove the side. }
@@ -78,10 +60,6 @@ const
   cHorizon = 7;
   cBudget = 8;
   cNothing = 9;
-{ ==== 12. The ladder ==== }
-
-{ ==== 13. Reading a FEN ==== }
-
 { Why a FEN is refused; 0: it is read. }
   cRead = 0;
   cSyntax = 1;
@@ -93,8 +71,6 @@ const
   cPromoted = 7;
   cCaptures = 8;
   cChecks = 9;
-{ ==== 14. A game ==== }
-
 { How a game stands. }
   cOngoing = 0;
   cWhiteMates = 1;
@@ -129,7 +105,7 @@ type
   PGame = ^TGame;
 
   TPosition = record
-    Bb: array[0..15] of QWord;  { the Men of each colour | kind; bb[WHITE] and bb[BLACK]: all of a colour }
+    Bb: array[0..15] of QWord;  { the men of each colour | kind; bb[WHITE] and bb[BLACK]: all of a colour }
     Side: Integer;  { the side to move }
     EnPassant: Integer;  { the en passant square, only while a legal capture onto it exists }
     Halfmove: Integer;  { plies since the last capture or pawn move }
@@ -187,7 +163,7 @@ type
     Budgets: array[0..1] of Integer;  { both sides at once: the same for each, and the sides whose search failed }
     Failures: array[0..1] of Integer;
     Dead: Integer;
-    Moves: Integer;  { the moves played for the last Answer }
+    Moves: Integer;  { the moves played for the last answer }
   end;
 
   TProof = record
@@ -249,10 +225,14 @@ implementation
 uses
   SysUtils;
 
+{ ==== 1. Pieces, colours, squares ==== }
+
 const
   cPromotions: array[0..3] of Byte = (
     cQueen, cRook, cBishop, cKnight
   );
+{ ==== 2. Bitboards ==== }
+
 const
   cAll = QWord($FFFFFFFFFFFFFFFF);
 const
@@ -565,6 +545,8 @@ begin
   gTablesBuilt := True;
 end;
 
+{ ==== 3. The position ==== }
+
 function Men(constref p: TPosition; man: Integer): QWord; inline;
 begin
   Exit(p.Bb[man]);
@@ -605,6 +587,8 @@ begin
     target.CastlingRook[i] := source.CastlingRook[i];
   end;
 end;
+
+{ ==== 4. Attacks ==== }
 
 function AttackedBy(constref p: TPosition; sq: Integer; by: Integer; occ: QWord): Boolean;
 var
@@ -729,6 +713,8 @@ begin
   end;
   Exit(False);
 end;
+
+{ ==== 5. Legal moves ==== }
 
 procedure Look(constref p: TPosition; var c: TContext); inline;
 var
@@ -1171,6 +1157,8 @@ begin
   Exit(cStalemated);
 end;
 
+{ ==== 6. Moves made and taken back ==== }
+
 function Make(var p: TPosition; move: Integer; promotion: Integer): QWord; inline;
 var
   source, target, flags, us, them, man, captured, castling, halfmove, enPassant, rook, rank, t9, kingTo, t10, rookTo,
@@ -1384,6 +1372,8 @@ begin
   Exit(lines);
 end;
 
+{ ==== 7. The code of a position, and sets of positions ==== }
+
 procedure WriteCode(constref p: TPosition; into: PQWord; at2: Integer); inline;
 var
   b: PQWord;
@@ -1559,6 +1549,8 @@ begin
   s.Slots[i] := (QWord(s.Generation) shl 16) or QWord(tag);
 end;
 
+{ ==== 8. The static tests: the sides that can never be mated ==== }
+
 function AskBit(colour: Integer): Integer; inline;
 begin
   if colour = cWhite then
@@ -1653,14 +1645,17 @@ end;
 
 function FillBishops(b: QWord; m: QWord): QWord; inline;
 var
-  last, w: QWord;
+  notA, notH, last, w, v: QWord;
 begin
+  notA := m and (not cFileA);
+  notH := m and (not cFileH);
   last := 0;
   w := b;
   while w <> last do
   begin
+    v := (w shl 8) or (w shr 8);
     last := w;
-    w := w or (Diagonal(w) and m);
+    w := w or ((v shl 1) and notA) or ((v shr 1) and notH);
   end;
   Exit(w);
 end;
@@ -1712,78 +1707,37 @@ begin
   c.BTwin := TwinSquares(c.Bb);
 end;
 
-function NetLeaks(constref c: TCensus; constref s: TReach; flagged: Integer): Boolean;
+function NetCatches(hits: QWord; king: QWord; bishops: QWord; cone: QWord; mater: QWord; boxed: QWord; twins: QWord): Boolean; inline;
 var
-  white: Boolean;
-  hits, king, t16, t17, free, t18, spare, t19, two: QWord;
+  free, spare, two: QWord;
 begin
-  white := flagged = cWhite;
-  if white then
-  begin
-    hits := Diagonal(s.BBish) or Sideways(South(s.BCone));
-  end
-  else
-  begin
-    hits := Diagonal(s.WBish) or Sideways(North(s.WCone));
-  end;
-  if white then
-  begin
-    king := s.WKing;
-  end
-  else
-  begin
-    king := s.BKing;
-  end;
-  if white then
-  begin
-    t16 := s.WCone;
-  end
-  else
-  begin
-    t16 := s.BCone;
-  end;
-  if white then
-  begin
-    t17 := s.BKing;
-  end
-  else
-  begin
-    t17 := s.WKing;
-  end;
-  free := not (t16 or s.Boxed or Zone(t17) or hits);
-  if white then
-  begin
-    t18 := s.WBish;
-  end
-  else
-  begin
-    t18 := s.BBish;
-  end;
-  spare := free and (not t18);
-  if white then
-  begin
-    t19 := c.WTwin;
-  end
-  else
-  begin
-    t19 := c.BTwin;
-  end;
-  two := (North(free) or South(free)) and Sideways(free) and (not t19);
+  free := not (cone or boxed or Zone(mater) or hits);
+  spare := free and (not bishops);
+  two := (North(free) or South(free)) and Sideways(free) and (not twins);
   Exit((hits and king and (not (Sideways(spare) or North(spare) or South(spare) or two))) <> 0);
 end;
 
-function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer; inline;
+function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer;
 var
   leaks: Integer;
+  hits: QWord;
 begin
   leaks := 0;
-  if ((ask and cAskWhite) <> 0) and NetLeaks(c, s, cWhite) then
+  if (ask and cAskWhite) <> 0 then
   begin
-    leaks := leaks or cAskWhite;
+    hits := Diagonal(s.BBish) or Sideways(South(s.BCone));
+    if NetCatches(hits, s.WKing, s.WBish, s.WCone, s.BKing, s.Boxed, c.WTwin) then
+    begin
+      leaks := leaks or cAskWhite;
+    end;
   end;
-  if ((ask and cAskBlack) <> 0) and NetLeaks(c, s, cBlack) then
+  if (ask and cAskBlack) <> 0 then
   begin
-    leaks := leaks or cAskBlack;
+    hits := Diagonal(s.WBish) or Sideways(North(s.WCone));
+    if NetCatches(hits, s.BKing, s.BBish, s.BCone, s.WKing, s.Boxed, c.BTwin) then
+    begin
+      leaks := leaks or cAskBlack;
+    end;
   end;
   Exit(leaks);
 end;
@@ -1795,8 +1749,8 @@ end;
 
 function LockLevel(constref c: TCensus; var into: TReach): Boolean;
 var
-  wp, bp, wFixed, bFixed, wKing, bKing, wTake, bTake, wWall, bWall, wWallBefore, bWallBefore, wf, bf, w, b, bt, wt,
-    wCone, bCone, wBish, bBish: QWord;
+  wp, bp, wFixed, bFixed, wKing, bKing, wTake, bTake, wWall, bWall, wWallBefore, bWallBefore, wf, bf, w, b, wOpen,
+    bOpen, bt, wt, wCone, bCone, wBish, bBish, open: QWord;
   changed: Boolean;
 begin
   wp := c.Wp;
@@ -1826,8 +1780,12 @@ begin
     begin
       Break;
     end;
-    w := FillKing(wKing, not (wf or Sideways(South(bf))));
-    b := FillKing(bKing, not (bf or Sideways(North(wf))));
+    w := wKing;
+    b := bKing;
+    wOpen := not (wf or Sideways(South(bf)));
+    bOpen := not (bf or Sideways(North(wf)));
+    w := FillKing(w, wOpen);
+    b := FillKing(b, bOpen);
     bt := TakesSouth(bTake or b, bWall);
     wt := TakesNorth(wTake or w, wWall);
     changed := (wf <> wFixed) or (bf <> bFixed) or (w <> wKing) or (b <> bKing) or (bt <> bTake) or (wt <> wTake);
@@ -1848,8 +1806,9 @@ begin
   end;
   if (wBish or bBish) <> 0 then
   begin
-    wBish := FillBishops(wBish, not (wFixed or bFixed));
-    bBish := FillBishops(bBish, not (wFixed or bFixed));
+    open := not (wFixed or bFixed);
+    wBish := FillBishops(wBish, open);
+    bBish := FillBishops(bBish, open);
     if ((Diagonal(wBish) and bCone) or (Diagonal(bBish) and wCone)) <> 0 then
     begin
       Exit(False);  { a bishop meets a pawn's path }
@@ -1865,22 +1824,10 @@ begin
   Exit(True);
 end;
 
-function LockTest(constref p: TPosition; ask: Integer): Integer;
+function LockCensus(constref c: TCensus; ask: Integer): Integer;
 var
-  pieces: QWord;
-  c: TCensus;
   s: TReach;
 begin
-  if p.EnPassant <> cNoSquare then
-  begin
-    Exit(0);
-  end;
-  pieces := Men(p, cWhite or cKnight) or Men(p, cWhite or cRook) or Men(p, cWhite or cQueen) or Men(p, cBlack or cKnight) or Men(p, cBlack or cRook) or Men(p, cBlack or cQueen);
-  if pieces <> 0 then
-  begin
-    Exit(0);
-  end;
-  TakeCensus(@p.Bb[0], c);
   if (c.WTwin or c.BTwin) <> 0 then
   begin
     Exit(0);
@@ -1890,6 +1837,29 @@ begin
     Exit(0);
   end;
   Exit(ask and (not NetLeaksTo(c, s, ask)));
+end;
+
+function LockBoard(b: PQWord; ask: Integer): Integer;
+var
+  pieces: QWord;
+  c: TCensus;
+begin
+  pieces := b[cWhite or cKnight] or b[cWhite or cRook] or b[cWhite or cQueen] or b[cBlack or cKnight] or b[cBlack or cRook] or b[cBlack or cQueen];
+  if pieces <> 0 then
+  begin
+    Exit(0);
+  end;
+  TakeCensus(b, c);
+  Exit(LockCensus(c, ask));
+end;
+
+function LockTest(constref p: TPosition; ask: Integer): Integer;
+begin
+  if p.EnPassant <> cNoSquare then
+  begin
+    Exit(0);
+  end;
+  Exit(LockBoard(@p.Bb[0], ask));
 end;
 
 function StaticTests(constref p: TPosition; ask: Integer; tests: Integer): Integer;
@@ -1919,6 +1889,8 @@ function PawnCheck(constref p: TPosition): Boolean; inline;
 begin
   Exit((PawnHits(Men(p, p.Side or cKing), p.Side = cWhite) and Men(p, (p.Side xor cWhite) or cPawn)) <> 0);
 end;
+
+{ ==== 11. The searches ==== }
 
 function TestsAfter(constref p: TPosition; checked: Boolean; kind: Integer; target: Integer; flags: Integer): Integer; inline;
 var
@@ -1950,7 +1922,7 @@ end;
 function Domino(var s: TSearch; depth: Integer; tests: Integer): Boolean;
 var
   p: PPosition;
-  stands, source, kind, target, flags, choices, next, i, t20: Integer;
+  stands, source, kind, target, flags, choices, next, i, t16: Integer;
   c: TContext;
   checked, any, ok: Boolean;
   own, targets, undo: QWord;
@@ -2016,13 +1988,13 @@ begin
         undo := Make(p^, source or (target shl 6) or (flags shl 12), cPromotions[i]);
         if p^.EnPassant = cNoSquare then
         begin
-          t20 := next;
+          t16 := next;
         end
         else
         begin
-          t20 := 0;
+          t16 := 0;
         end;
-        ok := Domino(s, depth - 1, t20);
+        ok := Domino(s, depth - 1, t16);
         Unmake(p^, undo);
         if not ok then
         begin
@@ -2093,7 +2065,7 @@ end;
 procedure DominoBoth(var s: TSearch; depth: Integer; live: Integer; tests: Integer);
 var
   p: PPosition;
-  met, mated, stands, source, kind, target, flags, choices, next, i, t21: Integer;
+  met, mated, stands, source, kind, target, flags, choices, next, i, t17: Integer;
   c: TContext;
   checked, any: Boolean;
   own, targets, undo: QWord;
@@ -2170,13 +2142,13 @@ begin
         undo := Make(p^, source or (target shl 6) or (flags shl 12), cPromotions[i]);
         if p^.EnPassant = cNoSquare then
         begin
-          t21 := next;
+          t17 := next;
         end
         else
         begin
-          t21 := 0;
+          t17 := 0;
         end;
-        DominoBoth(s, depth - 1, live, t21);
+        DominoBoth(s, depth - 1, live, t17);
         Unmake(p^, undo);
         live := live and (not s.Dead);
         if live = 0 then
@@ -2194,7 +2166,7 @@ end;
 
 function RunBoth(var s: TSearch; constref p: TPosition; ask: Integer; plies: Integer; budget: Integer): Integer;
 var
-  t22: Integer;
+  t18: Integer;
   proven: Boolean;
 begin
   CopyPosition(s.Position, p);
@@ -2202,13 +2174,13 @@ begin
   begin
     if ask = cAskWhite then
     begin
-      t22 := cWhite;
+      t18 := cWhite;
     end
     else
     begin
-      t22 := cBlack;
+      t18 := cBlack;
     end;
-    proven := Run(s, t22, plies, budget);
+    proven := Run(s, t18, plies, budget);
     s.Failures[ask shr 1] := s.Failure;
     if proven then
     begin
@@ -2225,6 +2197,8 @@ begin
   DominoBoth(s, plies, ask, 0);
   Exit(ask and (not s.Dead));
 end;
+
+{ ==== 12. The ladder ==== }
 
 function Answer(constref s: TSearch; proven: Boolean; reason: Integer): TProof;
 var
@@ -2268,6 +2242,8 @@ begin
   Exit(Answer(s, False, s.Failure));
 end;
 
+{ ==== 13. Reading a FEN ==== }
+
 const
   cFenErrors: array[0..9] of string = (
     '', 'syntax', 'kings', 'pawnrank', 'oppcheck', 'pawns', 'pieces', 'promo', 'captures', 'checks'
@@ -2303,7 +2279,7 @@ end;
 function MaterialProblem(constref p: TPosition): Integer;
 var
   i, us, pawns, extra, j, file2, n, one, left, away, here: Integer;
-  bishops, pawnFile: QWord;
+  bishops, pawns2, pawnFile: QWord;
   fewest: array[0..8] of Integer;
 begin
   for i := 0 to 2 - 1 do
@@ -2342,14 +2318,19 @@ begin
     begin
       us := cBlack;
     end;
+    pawns2 := Men(p, us or cPawn);
     pawnFile := cFileA;
+    if (North(FillNorth(pawns2, cAll)) and pawns2) = 0 then
+    begin
+      Continue;  { no two on one file: each may have stayed on its own }
+    end;
     for j := 0 to 9 - 1 do
     begin
       fewest[j] := 0;
     end;
     for file2 := 0 to 8 - 1 do
     begin
-      n := Integer(PopCnt(Men(p, us or cPawn) and pawnFile));
+      n := Integer(PopCnt(pawns2 and pawnFile));
       pawnFile := pawnFile shl 1;
       for one := 0 to n - 1 do
       begin
@@ -2388,19 +2369,19 @@ end;
 
 function Checkers(constref p: TPosition; king: Integer; by: Integer): QWord;
 var
-  occ, queens, t23: QWord;
+  occ, queens, t19: QWord;
 begin
   occ := Occupied(p);
   queens := Men(p, by or cQueen);
   if by = cWhite then
   begin
-    t23 := gBlackPawnFrom[king];
+    t19 := gBlackPawnFrom[king];
   end
   else
   begin
-    t23 := gWhitePawnFrom[king];
+    t19 := gWhitePawnFrom[king];
   end;
-  Exit((t23 and Men(p, by or cPawn)) or (gKnightFrom[king] and Men(p, by or cKnight)) or (RookFrom(king, occ) and (Men(p, by or cRook) or queens)) or (BishopFrom(king, occ) and (Men(p, by or cBishop) or queens)));
+  Exit((t19 and Men(p, by or cPawn)) or (gKnightFrom[king] and Men(p, by or cKnight)) or (RookFrom(king, occ) and (Men(p, by or cRook) or queens)) or (BishopFrom(king, occ) and (Men(p, by or cBishop) or queens)));
 end;
 
 function SafeWith(var p: TPosition; a: Integer; manA: Integer; b: Integer; manB: Integer; c: Integer; manC: Integer): Boolean;
@@ -2448,7 +2429,7 @@ function CheckExplained(var p: TPosition; enPassant: Integer; quiet: Boolean): B
 var
   side, mover, king, up, first, taken, s, man, kind, file2, rank, one, sideStep, x, rook, kingFile, rookFile, a,
     b: Integer;
-  white, missing, passant, promoted, t24, free, safe: Boolean;
+  white, missing, passant, promoted, t20, free, safe: Boolean;
   checking, all, empty, source: QWord;
 begin
   side := p.Side;
@@ -2507,13 +2488,13 @@ begin
     all := all and (all - 1);
     if kind = cPawn then
     begin
-      t24 := rank >= 2;
+      t20 := rank >= 2;
     end
     else
     begin
-      t24 := promoted and (kind <> cKing) and (rank = 7);
+      t20 := promoted and (kind <> cKing) and (rank = 7);
     end;
-    if (not quiet) and t24 then  { a pawn's advance or capture }
+    if (not quiet) and t20 then  { a pawn's advance or capture }
     begin
       free := (empty and Bit(one)) <> 0;
       if free and AnswersAll(king, checking, s, Bit(one)) and SafeWith(p, one, mover or cPawn, s, 0, -1, 0) then
@@ -2668,7 +2649,7 @@ end;
 
 procedure ReadCastling(var p: TPosition; text: PByte; source: Integer; target: Integer);
 var
-  kingFile, i, letter, us, first, king, file2, f, wing, t25, right, sq: Integer;
+  kingFile, i, letter, us, first, king, file2, f, wing, t21, right, sq: Integer;
   rookFiles: array[0..1] of Integer;
   white: Boolean;
   rooks: QWord;
@@ -2748,13 +2729,13 @@ begin
     rookFiles[wing] := file2;
     if white then
     begin
-      t25 := 0;
+      t21 := 0;
     end
     else
     begin
-      t25 := 2;
+      t21 := 2;
     end;
-    right := t25 + wing;
+    right := t21 + wing;
     p.Castling := p.Castling or (1 shl right);
     p.CastlingRook[right] := Byte(first + file2);
   end;
@@ -2813,7 +2794,7 @@ end;
 function ReadFenBytes(var p: TPosition; text: PByte; n: Integer; strict: Boolean): Integer;
 var
   start, finish: array[0..5] of Integer;
-  fields, i, f, k, sq, rank, file2, letter, man, square, r, up, t26, problem: Integer;
+  fields, i, f, k, sq, rank, file2, letter, man, square, r, up, t22, problem: Integer;
   white, rights, stands: Boolean;
 begin
   fields := 0;
@@ -2953,13 +2934,13 @@ begin
   begin
     if white then
     begin
-      t26 := 5;
+      t22 := 5;
     end
     else
     begin
-      t26 := 2;
+      t22 := 2;
     end;
-    stands := ((square shr 3) = t26) and (p.Halfmove = 0) and (p.Board[square] = 0);
+    stands := ((square shr 3) = t22) and (p.Halfmove = 0) and (p.Board[square] = 0);
     if (not stands) or (p.Board[square + up] <> 0) or (p.Board[square - up] <> ((p.Side xor cWhite) or cPawn)) then
     begin
       square := cNoSquare;
@@ -2996,6 +2977,8 @@ begin
   Exit(cRead);
 end;
 
+{ ==== 14. A game ==== }
+
 function SameCode(k: PQWord; i: Integer; j: Integer): Boolean; inline;
 begin
   Exit((k[i] = k[j]) and (k[i + 1] = k[j + 1]) and (k[i + 2] = k[j + 2]) and (k[i + 3] = k[j + 3]));
@@ -3006,27 +2989,27 @@ procedure LowerFlags(var g: TGame; tests: Integer);
 var
   p: PPosition;
   s: PSearch;
-  t27, t28, ask, proven, open: Integer;
+  t23, t24, ask, proven, open: Integer;
 begin
   p := @g.Position;
   s := g.Search;
   if g.BlackDownAt < 0 then
   begin
-    t27 := cAskWhite;
+    t23 := cAskWhite;
   end
   else
   begin
-    t27 := 0;
+    t23 := 0;
   end;
   if g.WhiteDownAt < 0 then
   begin
-    t28 := cAskBlack;
+    t24 := cAskBlack;
   end
   else
   begin
-    t28 := 0;
+    t24 := 0;
   end;
-  ask := t27 or t28;
+  ask := t23 or t24;
   if ask = 0 then
   begin
     Exit;
@@ -3058,7 +3041,7 @@ end;
 procedure Judge(var g: TGame; tests: Integer);
 var
   p: PPosition;
-  stands, t29, t30: Integer;
+  stands, t25, t26: Integer;
 begin
   p := @g.Position;
   stands := Standing(p^);
@@ -3081,13 +3064,13 @@ begin
   LowerFlags(g, tests);
   if g.FiftyMoves then
   begin
-    t29 := 100;
+    t25 := 100;
   end
   else
   begin
-    t29 := 150;
+    t25 := 150;
   end;
-  if p^.Halfmove >= t29 then
+  if p^.Halfmove >= t25 then
   begin
     if g.FiftyMoves then
     begin
@@ -3102,13 +3085,13 @@ begin
   begin
     if g.Threefold then
     begin
-      t30 := 3;
+      t26 := 3;
     end
     else
     begin
-      t30 := 5;
+      t26 := 5;
     end;
-    if g.Repetitions >= t30 then
+    if g.Repetitions >= t26 then
     begin
       if g.Threefold then
       begin
@@ -3149,7 +3132,7 @@ function GamePlay(var g: TGame; source: Integer; target: Integer; promotion: Int
 var
   p: PPosition;
   c: TContext;
-  flags, i, now, tests, t31: Integer;
+  flags, i, now, tests, t27: Integer;
   promotes: Boolean;
 begin
   p := @g.Position;
@@ -3214,13 +3197,13 @@ begin
   end;
   if p^.EnPassant <> cNoSquare then
   begin
-    t31 := 0;
+    t27 := 0;
   end
   else
   begin
-    t31 := tests;
+    t27 := tests;
   end;
-  Judge(g, t31);
+  Judge(g, t27);
   Exit(True);
 end;
 
@@ -3233,7 +3216,7 @@ end;
 { The result if the flag of White (white = true) or Black falls now, or that side resigns. }
 function GameVerdict(constref g: TGame; white: Boolean; resigns: Boolean): Integer;
 var
-  t32: Integer;
+  t28: Integer;
 begin
   if g.Result_ <> cOngoing then
   begin
@@ -3241,13 +3224,13 @@ begin
   end;
   if white then
   begin
-    t32 := g.BlackDownAt;
+    t28 := g.BlackDownAt;
   end
   else
   begin
-    t32 := g.WhiteDownAt;
+    t28 := g.WhiteDownAt;
   end;
-  if t32 >= 0 then
+  if t28 >= 0 then
   begin
     if resigns then
     begin

@@ -33,8 +33,8 @@ başına 6,8 µs. Artık varsayılan olarak WebAssembly'de yargılıyor, iki ü�
 
 | | JavaScript | WebAssembly | Rust |
 |---|---|---|---|
-| ispat, pozisyon okunmuşken | 0,78 µs | 0,34 µs | 0,16 µs |
-| FEN okumayla | 4,4 µs | | 1,0 µs |
+| ispat, pozisyon okunmuşken | 0,74 µs | 0,29 µs | 0,17 µs |
+| FEN okumayla | 2,9 µs | 1,4 µs | 0,56 µs |
 
 Bunun kazandırdığı yalnızca düzelen sonuçlar değil:
 - **Ölü pozisyonlar hemen biter** (FIDE 5.2.2): ölmüş bir oyun oynanmaya devam etmez. Lichess'te
@@ -452,14 +452,15 @@ denendi ([arbiter-full/README.tr.md](arbiter-full/README.tr.md)).
 Merdivenin geri kalanı olmadan yalnızca kilit dedektörünü almak isteyen bir platform için.
 
 **En sade yol:** [`mateless-lock.zip`](mateless-lock.zip) ([`lock/`](lock/) klasörü) dedektörün
-kendisini en sade hâliyle 23 dilde taşıyor: C, C++, C#, Crystal, Dart, Elixir, Go, Haskell, Java,
+kendisini hız için yazılmış hâliyle 23 dilde taşıyor: C, C++, C#, Crystal, Dart, Elixir, Go, Haskell, Java,
 JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift, TypeScript,
-Zig. Her biri kendi dilinin standart kütüphanesi üzerinde iki yüz kadar satır ve hepsi aynı 36.291
-test pozisyonunda aynı cevapları veriyor ([lock/README.tr.md](lock/README.tr.md)). Aşağıdaki tablo
-Mateless'in içindeki hızlı sürümler.
+Zig. Her biri kendi dilinin standart kütüphanesi üzerinde 270 ile 590 satır arası tek bir dosya ve hepsi
+aynı 36.299 test pozisyonunda aynı cevapları veriyor; her birinin hızı
+[lock/README.tr.md](lock/README.tr.md) dosyasında. Hepsi hakemlerle aynı kaynaktan yazılıyor. Mateless'in kendi
+motorlarının içindeki dedektör de öyle; aşağıdaki tablo onu anlatıyor.
 
 Tam sürümün dedektörü, aynı dillerde, [`mateless-lock-full.zip`](mateless-lock-full.zip)
-([`lock-full/`](lock-full/) klasörü): her biri 600 ile 1.200 satır arası, 66.903 pozisyonda denendi
+([`lock-full/`](lock-full/) klasörü): her biri 1.100 ile 3.000 satır arası, 66.914 pozisyonda denendi
 ([lock-full/README.tr.md](lock-full/README.tr.md)). Önü açık piyon çiftlerini, kutulu at, kale ve vezirleri,
 ikiz filleri, donmuş şahları ve yalnız şahlarla piyonların kaldığı oyunların pata gittiği yolları da
 ispatlıyor. Aşağıda anlatılan, hızlı olanı.
@@ -538,7 +539,8 @@ söylüyor.
 | dosya | katman | tahtadan ne istiyor |
 |---|---|---|
 | `src/material.js` | **1. basamak:** malzeme testi | taş kümeleri; hamle üretmiyor |
-| `src/lock.js` | **2. basamak:** kilit dedektörü; iki statik test birlikte | taş kümeleri, en passant karesi, birkaç kaydırma; hamle üretmiyor |
+| `src/lock-core.js` | kilit dedektörünün kendisi, bitboard'lar üzerinde (`tools/arbiter/build.py` yazıyor) | — |
+| `src/lock.js` | **2. basamak:** kilit dedektörünü çağıranlar, sertifikaları ve ne zaman sorulacağı; iki statik test birlikte | taş kümeleri, en passant karesi, birkaç kaydırma; hamle üretmiyor |
 | `src/domino.js` | **3. basamak:** Domino araması (3 ply / 10 düğüm) | taş taş, sabit sırada legal hamleler, yerinde yapıp geri alma, "yasal hamle var mı?", pozisyonun birebir kodu |
 | `src/ladder.js` | **merdiven:** basamakların ne zaman sorulduğu, tek pozisyon için ispatlar, bir oyunun iki bayrağı (`Flags`) | yarım hamle sayacı ve en passant karesi |
 | `src/board.js` | referans tahta: bitboard, magic bitboard, legal hamleler, FEN, Chess960 | — |
@@ -548,7 +550,7 @@ söylüyor.
 
 `tools/build.js` katmanları tek dosyada, `mateless.js`'te (ve `mateless.mjs`'te) birleştiriyor: aynı
 kod, satırı satırına; import satırları ve `export` kelimeleri çıkıyor. Rust çevirisi aynı
-katmanlardan oluşuyor (`rust/src/board.rs`, `material.rs`, `lock.rs`, `domino.rs`, `ladder.rs`).
+katmanlardan oluşuyor (`rust/src/board.rs`, `material.rs`, `lock_core.rs`, `lock.rs`, `domino.rs`, `ladder.rs`).
 
 ## Dosyalar
 
@@ -559,7 +561,7 @@ mateless.mjs         aynı dosya, ES modülü olarak (o da tools/build.js'ten)
 mateless.d.ts        TypeScript tipleri
 mateless.wasm        Rust çevirisi, WebAssembly olarak (tools/build-wasm.js); köprüsü mateless-wasm.js
 index.html           bütün site tek sayfada: hakem, kilit dedektörü, kurallar, Lichess taraması, chasolver
-lock/                kilit dedektörünün kendisi, en sade hâliyle, 23 dilde, ve hepsini deneyen
+lock/                kilit dedektörünün kendisi, 23 dilde, hız için yazılmış, ve hepsini deneyen
                      pozisyonlar (lock/README.tr.md)
 lock-full/           tam sürümün kilit dedektörü, aynı biçimde (lock-full/README.tr.md)
 arbiter/             hakemin tamamı, 23 dilde, hız için yazılmış, ve hepsini deneyen pozisyonlar,
@@ -573,8 +575,9 @@ site/                index.html'in kaynakları, her sekmeye bir klasör; tools/b
 rust/                Rust çevirisi: kütüphane, komut satırı aracı, chasolver karşılaştırmaları;
                      rust/wasm: WebAssembly için ince bir C arayüzü
 tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
-                     lock-full-positions.js, arbiter-tests.js; tools/arbiter/: arbiter/ ve arbiter-full/'un
-                     yazıldığı kaynak ve onları yazan program
+                     lock-full-positions.js, arbiter-tests.js; tools/arbiter/: arbiter/, arbiter-full/,
+                     lock/, lock-full/ ve motorların kilit dedektörünün yazıldığı kaynak ve onları yazan
+                     program
 test/                test takımı (test/README.md)
 data/                Lichess verisinin sınıflaması (data/README.md)
 docs/                DESIGN.md (nasıl çalışıyor, neden), DESIGN-FULL.md (tam sürümün ekledikleri),

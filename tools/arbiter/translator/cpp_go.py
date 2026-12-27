@@ -80,7 +80,7 @@ class Cpp(Lang):
             if f['n']: l.w(f'{t} {n}[{f["n"]}]{"" if small else "{}"};')
             elif is_arr(f['ty']): l.w(f'std::vector<{t}> {n};')
             elif is_struct(f['ty']): l.w(f'std::unique_ptr<{t}> {n};' if n=='search' else f'{t} *{n} = nullptr;' if f['ptr'] else f'{t} {n};')
-            else: l.w(f'{t} {n}{"" if small else " = "+l.lit(0,f["ty"])};')
+            else: l.w(f'{t} {n}{"" if small else " = "+l.lit(int(n=="white_to_move"),f["ty"])};')
             l.tail(f['line'],at)
         l.level-=1; l.w('};'); l.w()
     def d_proto(l,p):
@@ -271,6 +271,50 @@ func NewGame(p *Position, fiftyMoves bool, threefold bool) *Game {
 	return g
 }
 '''
+LOCK_CPP='''#pragma once
+#include <cstdint>
+#include <string_view>
+@INTRIN@
+namespace mateless::@NAME@ {
+
+using U64 = std::uint64_t;
+
+@PIECES@
+namespace detail {
+
+using U8 = std::uint8_t;
+
+@BITS@@BODY@
+}  // namespace detail
+
+@PUBLIC@
+/// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+inline Pieces from_fen(std::string_view fen) {
+    Pieces p;
+    detail::read_pieces(p, reinterpret_cast<const detail::U8 *>(fen.data()), static_cast<int>(fen.size()));
+    return p;
+}
+
+}  // namespace mateless::@NAME@
+'''
+LOCK_GO='''
+// FromFen reads the pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+func FromFen(fen string) *Pieces {
+	p := new(Pieces)
+	readPieces(p, []byte(fen), len(fen))
+	return p
+}
+'''
+def make_lock(v):
+    full=v=='lock-full'; b=Cpp(Unit(full,True)).run(); head=''.join('// '+x+'\n' for x in about(full))
+    reads,work,answers,fen=split_lock(b)
+    bits=CPP_HEAD[CPP_HEAD.index('#ifdef _MSC_VER\ninline'):]
+    if not full: bits=''
+    parts=dict(INTRIN='#ifdef _MSC_VER\n#include <intrin.h>\n#endif\n' if full else '',NAME=v.replace('-','_'),PIECES=reads,BITS=bits,BODY=work+'\n'+fen,PUBLIC=re.sub(r'\b(proven_sides|ASK_\w+)\b',r'detail::\1',answers))
+    write('cpp',v,'lock.hpp',head+re.sub(r'@(\w+)@',lambda m:parts[m[1]],LOCK_CPP))
+    b=Go(Unit(full,True)).run(); head=''.join('// '+x+'\n' for x in about(full)).replace("// Mateless's lock detector","// Package lock is Mateless's lock detector",1)
+    write('go',v,'lock.go',head+'package lock\n\n'+('import "math/bits"\n\n' if full else '')+b.rstrip('\n')+'\n'+LOCK_GO)
+    format_(OUT[v]+'go/lock.go','gofmt','-w')
 def make(v):
     full=v=='full'; k=['seen','drawn','rule_seen','rule_dead'] if full else ['seen']; F=', full version' if full else ''
     l=Cpp(Unit(full)); b=l.run()

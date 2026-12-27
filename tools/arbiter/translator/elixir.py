@@ -15,7 +15,7 @@ class Elixir(Fun):
     MAPS={'history','rule_targets','rule_from','sets','found'}; ROWS={'reach':21,'hits':21}
     CODE='code'
     def isvalue(l,t): return True
-    def fname(l,n): return {'perft':'lines_from','legal_moves':'moves','cannot_be_mated':'prove','game_play':'play_move','game_can_claim':'may_claim','game_verdict':'verdict_of'}.get(n) or l.safe(n)
+    def fname(l,n): return (not l.u.lock and {'perft':'lines_from','legal_moves':'moves','cannot_be_mated':'prove','game_play':'play_move','game_can_claim':'may_claim','game_verdict':'verdict_of'}.get(n)) or l.safe(n)
     def vname(l,n): return l.safe(n)
     def field(l,n): return n
     def ename(l,n): return '@'+n.lower()
@@ -23,6 +23,7 @@ class Elixir(Fun):
     def rename_comment(l,t): return Lang.rename_comment(l,t)
     def prepare(l):
         u=l.u
+        if u.lock: l.OWN=l.TABLES=()
         for f in u.funcs:
             if f.name=='make': f.ret=VOID; assert f.body[-1].k=='return'; f.body.pop()
             if f.name=='write_code': f.params[1].const=False
@@ -36,7 +37,7 @@ class Elixir(Fun):
         for f in u.funcs: f.outs=[p for p in f.params if (is_struct(p.ty) or is_arr(p.ty)) and not p.const]; f.outonly=[]
         for f in u.funcs:
             if f.name in l.OWN: continue
-            l.f=f; need=l.livein(f.body,set(),None,None); f.outonly=[p for p in f.outs if is_struct(p.ty) and p.ty[1] in SMALL and (p not in need or l.onlyset(f.body,p))]
+            l.f=f; need=l.livein(f.body,set(),None,None); f.outonly=[p for p in f.outs if is_struct(p.ty) and p.ty[1] in VALUES and (p not in need or l.onlyset(f.body,p))]
         l.f=None
     # ---- records are values here: a copy is an assignment, a pointer into one is written out, a move taken back is the position before
     def values(l,ss):
@@ -75,7 +76,7 @@ class Elixir(Fun):
         if x.op=='call' and x.a[0]=='same_code': q=x.a[1]; return X('bin',BOOL,'==',X('index','code',q[0],q[1]),X('index','code',q[0],q[2]))
         return x
     def slider(l,h,f,args,pre):
-        if f in('rook_from','bishop_from'):
+        if f in('rook_from','bishop_from') and not l.u.lock:
             p,q=h.fresh(),h.fresh(); pre.append(((p,q),X('slide','pair',f,args))); return X('var',W,p),X('var',W,q)
         return None
     # ---- calls that change something, where they may not be reached, get a statement of their own
@@ -430,6 +431,9 @@ class Elixir(Fun):
         for n,v,_ in d['items']: l.w(f'{l.ename(n)} {v}')
     def d_global(l,g):
         if g.name in l.TABLES or g.ty==U64: return
+        if g.ty==Arr(W):
+            q=[f'{{0x{a:X}, 0x{b:X}}}' for a,b in g.init]; l.w(f'{g.out} {{'); [l.w('  '+', '.join(q[i:i+4])+(',' if i+4<len(q) else '')) for i in range(0,len(q),4)]; l.w('}')
+            l.w(f'defp {g.out[1:]}(sq), do: elem({g.out}, sq)'); l.w(); return
         q=['"'+x+'"' if g.ty[1]==TEXT else l.ename(x) if isinstance(x,str) else str(x) for x in g.init]
         l.w(f'{g.out} {{{", ".join(q)}}}')
     def zero(l,f):
@@ -1019,7 +1023,7 @@ def down_at(g, white), do: if(white, do: game(g, :white_down_at), else: game(g, 
 def verdict(g, white, resigns \\\\ false), do: elem(@result_names, verdict_of(g, white, resigns))
 '''
 def build(full):
-    l=Elixir(Unit(full)); b=l.run()
+    l=Elixir(Unit(full,False,True)); b=l.run()
     for n in l.OWN: b=b.replace('@'+n+'@\n',(EX_OWN[n]+'\n') if n in EX_OWN and (full or 'region' not in EX_OWN[n] and n!='set_has') else '')
     nest={}
     for s in l.u.structs_():
@@ -1049,5 +1053,58 @@ def build(full):
     out=EX_HEAD%(', full version' if full else '')+EX_TABLES.replace('@ROOKS@',mg('0')).replace('@BISHOPS@',mg('1'))+EX_MODULE+'\n'.join('  '+x if x else x for x in body.split('\n')).rstrip()+'\nend\n'
     n=__import__('collections').Counter(re.findall(r'\bt\d+(?:_lo|_hi)?\b',out)); out=re.sub(r'\bt\d+(?:_lo|_hi)?\b',lambda m:'_' if n[m.group(0)]==1 else m.group(0),out)
     return re.sub(r'\n{3,}','\n\n',out)
+EX_LOCK='''@ABOUT@#
+# Here a set is two numbers of 32 bits, lo (bit 0 = a1) and hi (bit 0 = a5): Erlang counts fast on numbers below 2^59, not
+# on 64 bits. A loop is a function that calls itself (name_loop1).
+
+defmodule Lock do
+  @moduledoc "Which side can never be mated, whatever legal moves are played, because the pawns, kings and bishops are locked."
+  import Bitwise
+  require Record
+  @compile {:inline, @INLINE@}
+
+@BODY@
+
+  @doc "The pieces of a FEN. The en passant square counts only if a pawn can capture onto it."
+  def from_fen(fen), do: read_pieces(pieces(), List.to_tuple(:binary.bin_to_list(fen)), byte_size(fen))
+
+  @doc \"\"\"
+  The same from your own bitboards, integers of 64 bits: `Lock.new(white_king: 1 <<< 4, black_king: 1 <<< 60, white_pawns: 0xFF00)`.
+  The sets are @SETS@;
+  true or false are @FLAGS@.
+  \"\"\"
+  def new(fields) do
+    Enum.reduce(fields, pieces(), fn
+@NEW@
+    end)
+  end
+end
+'''
+EX_LOCK_BITS='''@bit_lo List.to_tuple(for sq <- 0..63, do: if(sq < 32, do: 1 <<< sq, else: 0))
+@bit_hi List.to_tuple(for sq <- 0..63, do: if(sq < 32, do: 0, else: 1 <<< (sq - 32)))
+defp bit_lo(sq), do: elem(@bit_lo, sq)
+defp bit_hi(sq), do: elem(@bit_hi, sq)
+'''
+def make_lock(v):
+    full=v=='lock-full'; l=Elixir(Unit(full,True,True)); b=l.run()
+    for s in l.u.structs_():
+        q=[]
+        for i,f in enumerate(s['fields']):
+            assert is_arr(f['ty']) is False; q.append(f['name']+': '+l.zero(f))
+        b=b.replace('@'+s['name']+'@\n','Record.defrecordp(:'+snake(s['name'])+', '+', '.join(q)+')\n')
+    b=re.sub(r'(?m)^defp (cannot_be_mated|locked|stalemated_flagged)\((.*)\) do$',r'def \1?(\2) do',b).replace('defp never_mated(','def never_mated(')
+    b=re.sub(r'(^# [^\n]*\n)+\n+(?=(# |@|defp?|Record))',lambda m:m.group(0) if '====' in m.group(0) or re.search(r'(Record|@)',b[m.end():m.end()+1]) else '',b,flags=re.M)
+    bits=EX_BITS[EX_BITS.index('# The lowest square of a set'):EX_BITS.index('# The attacks of a rook')]
+    bits=bits.replace('# The lowest square','@lsb_of List.to_tuple(for r <- 0..36, do: Enum.find(0..31, 0, &(rem(1 <<< &1, 37) == r)))\n# The lowest square',1)
+    used=lambda n,x:re.search(r'(?<![@\w:])'+n+r'\(',x)
+    b=(EX_LOCK_BITS if used('bit_lo',b) or used('bit_hi',b) else '')+'\n'+(bits if used('lsb',b) or used('count',b) or used('pop',b) or used('lsb32',b) else '')+'\n'+b
+    for n in re.findall(r'^@([a-z_0-9]+) -?\d+$',b,re.M):
+        if len(re.findall(r'@'+n+r'\b',re.sub(r'#.*','',b)))==1: b=re.sub(r'^@'+n+r' .*\n','',b,flags=re.M)
+    n=__import__('collections').Counter(re.findall(r'\bt\d+(?:_lo|_hi)?\b',b)); b=re.sub(r'\bt\d+(?:_lo|_hi)?\b',lambda m:'_' if n[m[0]]==1 else m[0],b)
+    small=[(x,k) for x,k in(('lsb32',1),('lsb',2),('pop',2),('count32',1),('bit_lo',1),('bit_hi',1),('knight_from',1),('king_from',1)) if re.search(r'(?m)^defp '+x+r'\(',b)]
+    P=l.u.struct['Pieces']['fields']; sets=[f['name'][:-3] for f in P if f['name'].endswith('_lo')]; flags=[f['name'] for f in P if f['ty']==BOOL]
+    parts=dict(ABOUT=''.join('# '+x+'\n' for x in about(full,116)),INLINE=', '.join(f'{x}: {k}' for x,k in small),BODY='\n'.join('  '+x if x else x for x in b.strip('\n').split('\n')),
+        SETS=', '.join(sets),FLAGS=', '.join(flags),NEW='\n'.join([f'      {{:{n}, w}}, p -> pieces(p, {n}_lo: w &&& 0xFFFFFFFF, {n}_hi: w >>> 32)' for n in sets]+[f'      {{:{n}, yes}}, p -> pieces(p, {n}: yes)' for n in flags]))
+    write('elixir',v,'lock.ex',re.sub(r'\n{3,}','\n\n',re.sub(r'@([A-Z]+)@',lambda m:parts[m[1]],EX_LOCK)))
 def make(v):
     write('elixir',v,'mateless.ex',build(v=='full')); write('elixir',v,'test.exs',test('test.exs',v=='full',', move_rule'))

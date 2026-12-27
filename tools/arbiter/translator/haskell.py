@@ -16,7 +16,8 @@ class Haskell(Fun):
     def gname(l,n): return 'everySquare' if n=='ALL' else camel(n.lower()) if n.isupper() and len(n)>1 else camel(n)
     def prepare(l):
         super().prepare()
-        l.fnames.update({'perft':'linesFrom','legal_moves':'movesInto','cannot_be_mated':'prove','game_play':'playMove','game_can_claim':'mayClaim','game_verdict':'verdictOf'})
+        if l.u.lock: l.TABLES=l.OWN=()
+        else: l.fnames.update({'perft':'linesFrom','legal_moves':'movesInto','cannot_be_mated':'prove','game_play':'playMove','game_can_claim':'mayClaim','game_verdict':'verdictOf'})
         # which functions touch no memory: those are functions in Haskell's sense
         mem=lambda f: any(not l.isvalue(p.ty) for p in f.params) or any(is_arr(v.ty) for v in f.locals)
         l.pures={f.name for f in l.u.funcs if not mem(f)}|{'rook_from','bishop_from','lsb','count','multiply'}
@@ -37,16 +38,16 @@ class Haskell(Fun):
         # names of what reads and writes the records in memory
         seen={}
         for k,s in l.u.order:
-            if k=='struct' and s['name'] not in SMALL:
+            if k=='struct' and s['name'] not in VALUES:
                 for f in s['fields']: seen.setdefault(f['name'],[]).append(s['name'])
         l.clash={n for n,q in seen.items() if len(q)>1}
         l.tops=set(l.fnames.values())|{g.out for g in l.u.globals}
         for k,s in l.u.order:
             if k=='struct':
                 for f in s['fields']:
-                    if s['name'] in SMALL: l.tops.add(l.sel(s['name'],f['name']))
+                    if s['name'] in VALUES: l.tops.add(l.sel(s['name'],f['name']))
                     else: l.tops|={l.acc(s['name'],f['name'],w) for w in('get','set','of')}
-    def sel(l,s,f): return camel(s.lower()+'_'+f)
+    def sel(l,s,f): return camel(f if s=='Pieces' else s.lower()+'_'+f)
     def acc(l,s,f,w):
         n=(camel(re.sub(r'(?<!^)([A-Z])',r'_\1',s).lower())+'_'+f) if f in l.clash else f
         return camel(n)+'Of' if w=='of' else w+pascal(n)
@@ -96,7 +97,7 @@ class Haskell(Fun):
             return l.read(f'{l.GET[x.ty]} {b} {i}')
         if o=='field':
             s=a[0].ty[1]; f=a[2]
-            if s in SMALL: return f'{l.sel(s,a[1])} {l.atom(a[0])}','app'
+            if s in VALUES: return f'{l.sel(s,a[1])} {l.atom(a[0])}','app'
             b=l.atom(a[0])
             if f['n'] or (is_struct(f['ty']) and not f['ptr']): return f'{l.acc(s,a[1],"of")} {b}','app'
             return l.read(f'{l.acc(s,a[1],"get")} {b}')
@@ -164,7 +165,7 @@ class Haskell(Fun):
                 v=s.v
                 if s.n: n=l.newname(v); l.w(f'allocaBytes {s.n*8} $ \\{n} -> do'); continue
                 if s.init is None:
-                    if v.ty[1] in SMALL and s.v in l.livein(rest,live,B,C): l.let(l.newname(v),'no'+v.ty[1])
+                    if v.ty[1] in VALUES and s.v in l.livein(rest,live,B,C): l.let(l.newname(v),'no'+v.ty[1])
                     continue
                 if l.alias(v,s.init): l.tail(s.line,at); continue
                 t,_=l.ex(s.init)
@@ -325,14 +326,15 @@ class Haskell(Fun):
         if g.name in l.TABLES: return
         if isinstance(g.init,list):
             if g.ty[1]==TEXT: l.w(f'{g.out} :: [String]'); l.w(f'{g.out} = ['+', '.join('"'+x+'"' for x in g.init)+']'); return
+            if g.ty[1]==U64: q=[l.hexa(x) for x in g.init]; l.w(f'{g.out} :: UArray Int Word64'); l.w(f'{g.out} = listArray (0, {len(q)-1}) ['); [l.w('  '+', '.join(q[i:i+5])+(',' if i+5<len(q) else ']')) for i in range(0,len(q),5)]; return
             l.w(f'{g.out} :: UArray Int Int'); l.w(f'{g.out} = table ['+', '.join(str(x) for x in g.init)+']'); return
         l.w(f'{g.out} :: {l.T[g.ty]}'); l.w(f'{g.out} = {l.lit(g.init,g.ty)}')
     size=property(lambda l:l.__dict__.setdefault('_size',{}))
     def d_struct(l,s):
         n=s['name']
-        if n in SMALL:
+        if n in VALUES:
             l.w(f'data {n} = {n} {{'); q=s['fields']
-            for i,f in enumerate(q): l.w('  '+l.sel(n,f['name'])+' :: !'+l.T[f['ty']]+(',' if i<len(q)-1 else ''))
+            for i,f in enumerate(q): at=len(l.out); l.w('  '+l.sel(n,f['name'])+' :: !'+l.T[f['ty']]+(',' if i<len(q)-1 else '')); l.tail(f['line'],at)
             l.w('  }'); l.w(f'no{n} :: {n}'); l.w(f'no{n} = {n} '+' '.join(l.lit(0,f['ty']) for f in q)); l.w(); return
         l.w(f'data {n}Memory'); o=0
         for f in s['fields']:
@@ -602,7 +604,7 @@ verdict :: Game -> Bool -> Bool -> IO Int
 verdict game white resigns = inGame game (\\g -> verdictOf g white resigns)
 '''
 def build(full):
-    l=Haskell(Unit(full)); b=l.run()
+    l=Haskell(Unit(full,False,True)); b=l.run()
     mg=[]
     for n in('ROOK_MAGIC','BISHOP_MAGIC'):
         g=next(g for g in l.u.globals if g.name==n); q=[l.hexa(v)+(',' if i<63 else ']') for i,v in enumerate(g.init)]
@@ -644,5 +646,35 @@ freeRegion r = do
             out=re.sub(r'^(pattern )?'+n+r' (=|::) .*\n','',out,flags=re.M); out=re.sub(r'^(pattern .*?)\b'+n+r'(, )?(.* :: Int)$',lambda m:(m.group(1)+m.group(3)).replace(',  ::',' ::').replace(',  ',', '),out,flags=re.M)
     out=re.sub(r'^(pattern [^=\n]*), :: Int',r'\1 :: Int',out,flags=re.M)
     return re.sub(r'\n{3,}','\n\n',out)
+def make_lock(v):
+    full=v=='lock-full'; l=Haskell(Unit(full,True,True)); b=l.run().strip('\n')+'\n'; names=['cannotBeMated','neverMated']+(['locked','stalematedFlagged'] if full else [])
+    b=re.sub(r'(?m)^('+'|'.join(names)+r')( ::.*-> )IO (\w+)\n\1 (.*) = do$',r'\1\2\3\n\1 \4 = unsafeDupablePerformIO $ do',b)
+    b+='''
+-- | The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+fromFen :: String -> Pieces
+fromFen fen = unsafeDupablePerformIO $ withArrayLen (map (fromIntegral . ord) fen) $ \\n text -> readPieces noPieces text n
+'''
+    b=re.sub(r'(?m)^-- (?=Can White \(white|Both sides at once|Its two halves|What the lock detector reads from)','-- | ',b)
+    helpers=HS_HEAD[HS_HEAD.index('lsb, count ::'):HS_HEAD.index('@NEWS@')].replace('lsb, count :: Word64 -> Int\nlsb = countTrailingZeros\ncount = popCount','lsb :: Word64 -> Int\nlsb = countTrailingZeros\ncount :: Word64 -> Int\ncount = popCount')
+    helpers+='''-- A row of numbers that never changes.
+table :: [Int] -> UArray Int Int
+table a = listArray (0, length a - 1) a
+at :: IArray UArray a => UArray Int a -> Int -> a
+at = unsafeAt
+{-# INLINE at #-}
+'''
+    parts=[x for x in re.split(r'(?m)^(?=\w+ :: |-- )',helpers) if x]; used=lambda n,x:re.search(r'\b'+n+r'\b',re.sub(r'--.*','',x))
+    parts=[x for x in parts if x.startswith('--') or used(re.match(r'\w+',x)[0],b)]
+    parts=[x for i,x in enumerate(parts) if not x.startswith('--') or i+1<len(parts) and not parts[i+1].startswith('--')]
+    helpers=''.join(parts); body=helpers.strip('\n')+'\n\n'+b; code=re.sub(r'--.*','',body)
+    bits=[n for n in('bit','complement','countTrailingZeros','popCount','testBit','unsafeShiftL','unsafeShiftR','xor') if re.search(r'\b'+n+r'\b',code) and not re.search(r'(?m)^'+n+r' ::',code)]+['(.&.)','(.|.)']
+    imports='import Control.Monad (when)\n' if re.search(r'\bwhen\b',code) else ''
+    if 'unsafeAt' in code: imports+='import Data.Array.Base (IArray, unsafeAt)\nimport Data.Array.Unboxed (UArray, listArray)\n'
+    imports+='import Data.Bits ('+', '.join(bits)+')\nimport Data.Char (ord)\nimport Foreign (Ptr, Word64, Word8'+''.join(', '+n for n in('allocaBytes','peekElemOff','pokeElemOff','withArrayLen') if re.search(r'\b'+n+r'\b',code))+')\nimport System.IO.Unsafe (unsafeDupablePerformIO)\n'
+    b='\n'.join(''.join([]) or x for x in ['{-# LANGUAGE NondecreasingIndentation, PatternSynonyms, Strict'+(', FlexibleContexts' if 'IArray' in code else '')+' #-}','{-# OPTIONS_GHC -O2 -msse4.2 #-}']+[('-- | ' if i==0 else '-- ')+x for i,x in enumerate(about(full,115))]+['module Lock (Pieces (..), fromFen, '+', '.join(names)+') where','',imports,body])
+    for n in re.findall(r'(?m)^pattern ([A-Z_0-9]+) = ',b):    # without the numbers that nothing uses
+        if len(re.findall(r'\b'+n+r'\b',re.sub(r'--.*','',b)))==2:
+            b=re.sub(r'(?m)^pattern '+n+r' = .*\n','',b); b=re.sub(r'(?m)^(pattern .*?)\b'+n+r'(, )?(.* :: Int)$',lambda m:(m[1]+m[3]).replace(',  ::',' ::').replace(', ::',' ::'),b)
+    write('haskell',v,'Lock.hs',re.sub(r'\n{3,}','\n\n',b).rstrip('\n')+'\n')
 def make(v):
     write('haskell',v,'Mateless.hs',build(v=='full')); write('haskell',v,'Test.hs',test('Test.hs',v=='full',' moveRule'))

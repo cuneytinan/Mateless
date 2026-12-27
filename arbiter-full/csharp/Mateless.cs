@@ -87,14 +87,14 @@ public static class Mateless
         return v | Sideways(v);
     }
 
-    // The four Diagonal neighbours of every square of the set.
+    // The four diagonal neighbours of every square of the set.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong Diagonal(ulong w)
     {
         return Sideways((w << 8) | (w >> 8));
     }
 
-    // What pawns attack: White's North, Black's South.
+    // What pawns attack: White's north, Black's south.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong PawnHits(ulong p, bool white)
     {
@@ -170,6 +170,31 @@ public static class Mateless
     private static ulong BishopFrom(int sq, ulong occ)
     {
         return sliderFrom[bishopAt[sq] + ((int)(((occ & bishopMask[sq]) * BISHOP_MAGIC[sq]) >> bishopShift[sq]))];
+    }
+
+    // Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong SlidersOn(int sq, ulong occ, ulong bishops, ulong rooks)
+    {
+        return (BishopFrom(sq, occ) & bishops) | (RookFrom(sq, occ) & rooks);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong SnipersOn(int sq, ulong bishops, ulong rooks)
+    {
+        return (bishopOpen[sq] & bishops) | (rookOpen[sq] & rooks);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong SquaresBetween(int a, int b)
+    {
+        return between[(a << 6) | b];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong LineThrough(int a, int b)
+    {
+        return lineOf[(a << 6) | b];
     }
 
     private static bool OnBoard(int file, int rank)
@@ -285,7 +310,7 @@ public static class Mateless
 
     public sealed class Position
     {
-        public readonly ulong[] Bb = new ulong[16];   // the Men of each colour | kind; bb[WHITE] and bb[BLACK]: all of a colour
+        public readonly ulong[] Bb = new ulong[16];   // the men of each colour | kind; bb[WHITE] and bb[BLACK]: all of a colour
         public int Side;   // the side to move
         public int EnPassant;   // the en passant square, only while a legal capture onto it exists
         public int Halfmove;   // plies since the last capture or pawn move
@@ -335,7 +360,7 @@ public static class Mateless
 
     // ==== 4. Attacks ====
 
-    // Does colour `by` attack sq, with the board Occupied as occ?
+    // Does colour `by` attack sq, with the board occupied as occ?
     private static bool AttackedBy(Position p, int sq, int by, ulong occ)
     {
         ulong pawn = by == WHITE ? blackPawnFrom[sq] : whitePawnFrom[sq];
@@ -363,7 +388,7 @@ public static class Mateless
         return AttackedBy(p, KingSquare(p, p.Side), p.Side ^ WHITE, Occupied(p));
     }
 
-    // Every square colour `by` attacks, or defends, with the board Occupied as occ.
+    // Every square colour `by` attacks, or defends, with the board occupied as occ.
     private static ulong AttacksOf(Span<ulong> bb, int by, ulong occ)
     {
         ulong a = PawnHits(bb[by | PAWN], by == WHITE) | kingFrom[BitOperations.TrailingZeroCount(bb[by | KING])];
@@ -386,7 +411,7 @@ public static class Mateless
         return a;
     }
 
-    // Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+    // Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
     private static bool EnPassantLegal(Position p, int from, int to)
     {
         int us = p.Side;
@@ -423,8 +448,8 @@ public static class Mateless
 
     // ==== 5. Legal moves ====
 
-    // What the moves of a position have in common: the king to move, how many Men check it (2: two or
-    // more), the squares that Answer a check (all of them when there is none), and the pinned Men.
+    // What the moves of a position have in common: the king to move, how many men check it (2: two or
+    // more), the squares that answer a check (all of them when there is none), and the pinned men.
     public struct Context
     {
         public int King;
@@ -557,7 +582,7 @@ public static class Mateless
         return (RookFrom(from, Occupied(p)) | BishopFrom(from, Occupied(p))) & allowed;
     }
 
-    // The flags of the move from . to of a man of this kind.
+    // The flags of the move from -> to of a man of this kind.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int FlagsOf(Position p, int kind, int from, int to)
     {
@@ -713,7 +738,7 @@ public static class Mateless
     // ==== 6. Moves made and taken back ====
 
     // Plays a legal move in place; `promotion` is the kind a pawn becomes on the last rank. Returns what
-    // Unmake needs: move | man << 16 | captured << 20 | castling << 24 | (en passant + 1) << 28 | halfmove << 35.
+    // unmake needs: move | man << 16 | captured << 20 | castling << 24 | (en passant + 1) << 28 | halfmove << 35.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong Make(Position p, int move, int promotion)
     {
@@ -771,7 +796,7 @@ public static class Mateless
         return ((ulong)(uint)(move | (man << 16) | (captured << 20) | (castling << 24))) | (((ulong)(uint)(enPassant + 1)) << 28) | (((ulong)(uint)halfmove) << 35);
     }
 
-    // Takes back a move, from what Make returned.
+    // Takes back a move, from what make returned.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Unmake(Position p, ulong undo)
     {
@@ -849,7 +874,7 @@ public static class Mateless
 
     // ==== 7. The code of a position, and sets of positions ====
 
-    // The exact code of a position, four words: three Bit planes of the kinds and one of the white Men.
+    // The exact code of a position, four words: three bit planes of the kinds and one of the white men.
     // The en passant square is a white man of no kind; a rook that may castle has a kind of its own, 7;
     // and with Black to move the last word is turned over. Equal codes are equal positions.
     public const int WORDS = 4;
@@ -1074,7 +1099,7 @@ public static class Mateless
     }
 
     // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed Men hold.
+    // and the squares that boxed men hold.
     public struct Reach
     {
         public ulong WCone;
@@ -1086,7 +1111,7 @@ public static class Mateless
         public ulong Boxed;
     }
 
-    // Every square reachable from g by steps North (South) through squares of p, in three shifts.
+    // Every square reachable from g by steps north (south) through squares of p, in three shifts.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong FillNorth(ulong g, ulong p)
     {
@@ -1105,35 +1130,6 @@ public static class Mateless
         ulong b = a | (q & (a >> 16));
         ulong r = q & (q >> 16);
         return b | (r & (b >> 32));
-    }
-
-    // The king's reach from k through the squares of m.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong FillKing(ulong k, ulong m)
-    {
-        ulong notA = m & ~FILE_A;
-        ulong notH = m & ~FILE_H;
-        ulong last = 0;
-        ulong w = k;
-        while (w != last) {
-            ulong v = w | (w << 8) | (w >> 8);
-            last = w;
-            w |= (v & m) | ((v << 1) & notA) | ((v >> 1) & notH);
-        }
-        return w;
-    }
-
-    // The bishops' reach from b through the squares of m.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong FillBishops(ulong b, ulong m)
-    {
-        ulong last = 0;
-        ulong w = b;
-        while (w != last) {
-            last = w;
-            w |= Diagonal(w) & m;
-        }
-        return w;
     }
 
     // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
@@ -1173,28 +1169,33 @@ public static class Mateless
         c.BTwin = TwinSquares(c.Bb);
     }
 
-    // The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-    private static bool NetLeaks(ref Census c, ref Reach s, int flagged)
+    // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+    // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+    // where the mater's king can; twins: where the second flight rule does not count.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool NetCatches(ulong hits, ulong king, ulong bishops, ulong cone, ulong mater, ulong boxed, ulong twins)
     {
-        bool white = flagged == WHITE;
-        ulong hits = white ? Diagonal(s.BBish) | Sideways(South(s.BCone)) : Diagonal(s.WBish) | Sideways(North(s.WCone));
-        ulong king = white ? s.WKing : s.BKing;
-        ulong free = ~((white ? s.WCone : s.BCone) | s.Boxed | Zone(white ? s.BKing : s.WKing) | hits);
-        ulong spare = free & ~(white ? s.WBish : s.BBish);
-        ulong two = (North(free) | South(free)) & Sideways(free) & ~(white ? c.WTwin : c.BTwin);
+        ulong free = ~(cone | boxed | Zone(mater) | hits);
+        ulong spare = free & ~bishops;
+        ulong two = (North(free) | South(free)) & Sideways(free) & ~twins;
         return (hits & king & ~(Sideways(spare) | North(spare) | South(spare) | two)) != 0;
     }
 
     // Of the sides in ask, those whose king the net can catch.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int NetLeaksTo(ref Census c, ref Reach s, int ask)
     {
         int leaks = 0;
-        if ((ask & ASK_WHITE) != 0 && NetLeaks(ref c, ref s, WHITE)) {
-            leaks |= ASK_WHITE;
+        if ((ask & ASK_WHITE) != 0) {
+            ulong hits = Diagonal(s.BBish) | Sideways(South(s.BCone));
+            if (NetCatches(hits, s.WKing, s.WBish, s.WCone, s.BKing, s.Boxed, c.WTwin)) {
+                leaks |= ASK_WHITE;
+            }
         }
-        if ((ask & ASK_BLACK) != 0 && NetLeaks(ref c, ref s, BLACK)) {
-            leaks |= ASK_BLACK;
+        if ((ask & ASK_BLACK) != 0) {
+            ulong hits = Diagonal(s.WBish) | Sideways(North(s.WCone));
+            if (NetCatches(hits, s.BKing, s.BBish, s.BCone, s.WKing, s.Boxed, c.BTwin)) {
+                leaks |= ASK_BLACK;
+            }
         }
         return leaks;
     }
@@ -1207,7 +1208,7 @@ public static class Mateless
     }
 
     // The frozen king. A king whose every step is held by the pawns may be tried as a wall: `frozen` is its
-    // square (0: none), and the level Fails if it can move after all.
+    // square (0: none), and the level fails if it can move after all.
 
     // The stalemate guard. A pawn the enemy king may take leaves the wall. It need not when taking it always
     // ends the game: wherever the owner's king may stand, it defends the pawn or has no step left once the
@@ -1271,8 +1272,8 @@ public static class Mateless
         return steps;
     }
 
-    // One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-    // . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+    // One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+    // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
     // structure leaks whichever side is asked about, otherwise the sets the net reads.
     private static bool LockLevel(ref Census c, ulong frozen, ref Reach out_)
     {
@@ -1312,8 +1313,27 @@ public static class Mateless
             }
             ulong bHits = Sideways(South(bf));
             ulong wHits = Sideways(North(wf));
-            ulong w = FillKing(wKing, ~(wf | bHits | nearBlack));
-            ulong b = FillKing(bKing, ~(bf | wHits | nearWhite));
+            ulong w = wKing;
+            ulong b = bKing;
+            ulong wOpen = ~(wf | bHits | nearBlack);
+            ulong bOpen = ~(bf | wHits | nearWhite);
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            ulong wEast = wOpen & ~FILE_A;
+            ulong wWest = wOpen & ~FILE_H;
+            ulong bEast = bOpen & ~FILE_A;
+            ulong bWest = bOpen & ~FILE_H;
+            ulong wSeen = 0;
+            ulong bSeen = 0;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0) {
+                ulong v = w | (w << 8) | (w >> 8);
+                ulong u = b | (b << 8) | (b >> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+            }
             if ((whiteFrozen && w != wk) || (blackFrozen && b != bk)) {
                 return false;   // the frozen king can move
             }
@@ -1341,8 +1361,27 @@ public static class Mateless
             bGuard = bg;
         }
         if ((wGuard | bGuard) != 0) {   // a king that takes a guarded pawn ends the game: its reach stops there
-            wKing = FillKing(wSeed, ~(wFixed | Sideways(South(bFixed)) | nearBlack | (bp & bGuard)));
-            bKing = FillKing(bSeed, ~(bFixed | Sideways(North(wFixed)) | nearWhite | (wp & wGuard)));
+            ulong wOpen = ~(wFixed | Sideways(South(bFixed)) | nearBlack | (bp & bGuard));
+            ulong bOpen = ~(bFixed | Sideways(North(wFixed)) | nearWhite | (wp & wGuard));
+            wKing = wSeed;
+            bKing = bSeed;
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            ulong wEast = wOpen & ~FILE_A;
+            ulong wWest = wOpen & ~FILE_H;
+            ulong bEast = bOpen & ~FILE_A;
+            ulong bWest = bOpen & ~FILE_H;
+            ulong wSeen = 0;
+            ulong bSeen = 0;
+            while (((wKing ^ wSeen) | (bKing ^ bSeen)) != 0) {
+                ulong v = wKing | (wKing << 8) | (wKing >> 8);
+                ulong u = bKing | (bKing << 8) | (bKing >> 8);
+                wSeen = wKing | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                bSeen = bKing | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >> 8);
+                wKing = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                bKing = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+            }
         }
         ulong wCone = FillNorth(wp, ~bWall);
         ulong bCone = FillSouth(bp, ~wWall);
@@ -1352,8 +1391,22 @@ public static class Mateless
             return false;
         }
         if ((wBish | bBish) != 0) {
-            wBish = FillBishops(wBish, ~(wFixed | bFixed));
-            bBish = FillBishops(bBish, ~(wFixed | bFixed));
+            ulong open = ~(wFixed | bFixed);
+            // and both sides' bishops
+            ulong openEast = open & ~FILE_A;
+            ulong openWest = open & ~FILE_H;
+            ulong wbSeen = 0;
+            ulong bbSeen = 0;
+            while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0) {
+                ulong v = (wBish << 8) | (wBish >> 8);
+                ulong u = (bBish << 8) | (bBish >> 8);
+                wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest);
+                bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >> 8);
+                u = (bbSeen << 8) | (bbSeen >> 8);
+                wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest);
+                bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest);
+            }
             if (((Diagonal(wBish) & bCone) | (Diagonal(bBish) & wCone)) != 0) {
                 return false;   // a bishop meets a pawn's path
             }
@@ -1427,8 +1480,27 @@ public static class Mateless
             if (wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed) {
                 break;
             }
-            ulong w = FillKing(wKing, ~(wf | Sideways(South(bf)) | nearBlack));
-            ulong b = FillKing(bKing, ~(bf | Sideways(North(wf)) | nearWhite));
+            ulong w = wKing;
+            ulong b = bKing;
+            ulong wOpen = ~(wf | Sideways(South(bf)) | nearBlack);
+            ulong bOpen = ~(bf | Sideways(North(wf)) | nearWhite);
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            ulong wEast = wOpen & ~FILE_A;
+            ulong wWest = wOpen & ~FILE_H;
+            ulong bEast = bOpen & ~FILE_A;
+            ulong bWest = bOpen & ~FILE_H;
+            ulong wSeen = 0;
+            ulong bSeen = 0;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0) {
+                ulong v = w | (w << 8) | (w >> 8);
+                ulong u = b | (b << 8) | (b >> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+            }
             if ((whiteFrozen && w != wk) || (blackFrozen && b != bk)) {
                 return false;
             }
@@ -1450,8 +1522,22 @@ public static class Mateless
             return false;
         }
         if ((wBish | bBish) != 0) {
-            wBish = FillBishops(wBish, ~(wFixed | bFixed));
-            bBish = FillBishops(bBish, ~(wFixed | bFixed));
+            ulong open = ~(wFixed | bFixed);
+            // and both sides' bishops
+            ulong openEast = open & ~FILE_A;
+            ulong openWest = open & ~FILE_H;
+            ulong wbSeen = 0;
+            ulong bbSeen = 0;
+            while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0) {
+                ulong v = (wBish << 8) | (wBish >> 8);
+                ulong u = (bBish << 8) | (bBish >> 8);
+                wbSeen = wBish | ((v << 1) & openEast) | ((v >> 1) & openWest);
+                bbSeen = bBish | ((u << 1) & openEast) | ((u >> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >> 8);
+                u = (bbSeen << 8) | (bbSeen >> 8);
+                wBish = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest);
+                bBish = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest);
+            }
             if (((Diagonal(wBish) & bCone) | (Diagonal(bBish) & wCone)) != 0) {
                 return false;
             }
@@ -1601,7 +1687,7 @@ public static class Mateless
         return proven;
     }
 
-    // Boxed knights, rooks and queens. One whose every step is held for good by its own Men (a fixed pawn,
+    // Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
     // another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
     // it only stands in the way.
     public struct Boxes
@@ -1629,7 +1715,7 @@ public static class Mateless
         return (steps & ~own) != 0 ? 0 : steps;
     }
 
-    // Of the bishops b, those that can never move and never be taken: every Diagonal neighbour held for good,
+    // Of the bishops b, those that can never move and never be taken: every diagonal neighbour held for good,
     // and out of the enemy king's and bishops' reach.
     private static ulong StillBishops(ulong b, ulong held, ulong enemyReach)
     {
@@ -1649,7 +1735,7 @@ public static class Mateless
         return still;
     }
 
-    // One level with boxed Men: the bishops are in the cycle, as they decide which Men stay boxed.
+    // One level with boxed men: the bishops are in the cycle, as they decide which men stay boxed.
     private static bool BoxedLevel(ref Census c, ref Boxes x, ulong frozen, ref Reach out_)
     {
         ulong wp = c.Wp;
@@ -1685,10 +1771,45 @@ public static class Mateless
             ulong bc = FillSouth(bCone, ~wWall);
             ulong wStill = StillBishops(c.Wb, wf | wBoxed, bKing | bBish);
             ulong bStill = StillBishops(c.Bb, bf | bBoxed, wKing | wBish);
-            ulong w = FillKing(wKing, ~(wf | Sideways(South(bf)) | nearBlack | wBoxed | wStill));
-            ulong b = FillKing(bKing, ~(bf | Sideways(North(wf)) | nearWhite | bBoxed | bStill));
-            ulong wb = FillBishops(wBish, ~(wf | bf));
-            ulong bb = FillBishops(bBish, ~(wf | bf));
+            ulong w = wKing;
+            ulong b = bKing;
+            ulong wb = wBish;
+            ulong bb = bBish;
+            ulong open = ~(wf | bf);
+            ulong wOpen = ~(wf | Sideways(South(bf)) | nearBlack | wBoxed | wStill);
+            ulong bOpen = ~(bf | Sideways(North(wf)) | nearWhite | bBoxed | bStill);
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            ulong wEast = wOpen & ~FILE_A;
+            ulong wWest = wOpen & ~FILE_H;
+            ulong bEast = bOpen & ~FILE_A;
+            ulong bWest = bOpen & ~FILE_H;
+            ulong wSeen = 0;
+            ulong bSeen = 0;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0) {
+                ulong v = w | (w << 8) | (w >> 8);
+                ulong u = b | (b << 8) | (b >> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >> 1) & bWest);
+            }
+            // and both sides' bishops
+            ulong openEast = open & ~FILE_A;
+            ulong openWest = open & ~FILE_H;
+            ulong wbSeen = 0;
+            ulong bbSeen = 0;
+            while (((wb ^ wbSeen) | (bb ^ bbSeen)) != 0) {
+                ulong v = (wb << 8) | (wb >> 8);
+                ulong u = (bb << 8) | (bb >> 8);
+                wbSeen = wb | ((v << 1) & openEast) | ((v >> 1) & openWest);
+                bbSeen = bb | ((u << 1) & openEast) | ((u >> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >> 8);
+                u = (bbSeen << 8) | (bbSeen >> 8);
+                wb = wbSeen | ((v << 1) & openEast) | ((v >> 1) & openWest);
+                bb = bbSeen | ((u << 1) & openEast) | ((u >> 1) & openWest);
+            }
             ulong bt = TakesSouth(bTake | b, bWall);
             ulong wt = TakesNorth(wTake | w, wWall);
             changed = wc != wCone || bc != bCone || wf != wFixed || bf != bFixed || w != wKing || b != bKing || wb != wBish || bb != bBish || bt != bTake || wt != wTake;
@@ -1733,7 +1854,7 @@ public static class Mateless
         return true;
     }
 
-    // A quick Look first: a rook or queen with a free square beside it. In a game that settles it nearly always.
+    // A quick look first: a rook or queen with a free square beside it. In a game that settles it nearly always.
     private static bool RookOrQueenFree(Span<ulong> b)
     {
         ulong w = b[WHITE | ROOK] | b[WHITE | QUEEN];
@@ -1866,20 +1987,9 @@ public static class Mateless
         return true;
     }
 
-    // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-    private static int LockBoard(Span<ulong> b, int side, int castling, int ask)
+    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+    private static int SimpleTest(Span<ulong> b, int side, int ask)
     {
-        ulong bishops = b[WHITE | BISHOP] | b[BLACK | BISHOP];
-        ulong simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops;
-        if ((b[WHITE] | b[BLACK]) != simple) {
-            return RookOrQueenFree(b) ? 0 : BoxedTest(b, side, castling, ask);
-        }
-        if (bishops == 0) {
-            Span<ulong> after = stackalloc ulong[16];
-            if (ForcedStep(b, side, after)) {
-                return LockBoard(after, side ^ WHITE, 0, ask);
-            }
-        }
         Census c = new Census();
         TakeCensus(b, side, ref c);
         ulong held = c.Wp | c.Bp | Sideways(North(c.Wp) | South(c.Bp));
@@ -1903,21 +2013,35 @@ public static class Mateless
                 }
             }
         }
-        if ((open & AskBit(side)) != 0 && bishops == 0 && MaterStuck(b, side)) {
+        if ((open & AskBit(side)) != 0 && (c.Wb | c.Bb) == 0 && MaterStuck(b, side)) {
             open &= ~AskBit(side);
         }
         return ask & ~open;
     }
 
-    private static int LockTest(Position p, int ask)
+    // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+    private static int LockBoard(Span<ulong> b, int side, int castling, int ask)
     {
-        if (p.EnPassant != NO_SQUARE) {
-            return 0;
+        ulong bishops = b[WHITE | BISHOP] | b[BLACK | BISHOP];
+        ulong simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops;
+        if ((b[WHITE] | b[BLACK]) != simple) {
+            return RookOrQueenFree(b) ? 0 : BoxedTest(b, side, castling, ask);
         }
-        return LockBoard(p.Bb, p.Side, p.Castling, ask);
+        if (bishops == 0) {
+            Span<ulong> after = stackalloc ulong[16];
+            if (ForcedStep(b, side, after)) {
+                return SimpleTest(after, side ^ WHITE, ask);
+            }
+        }
+        return SimpleTest(b, side, ask);
     }
 
-    // Which static tests can Answer anew after a move: the material test after a capture or a promotion, the lock
+    private static int LockTest(Position p, int ask)
+    {
+        return p.EnPassant != NO_SQUARE ? 0 : LockBoard(p.Bb, p.Side, p.Castling, ask);
+    }
+
+    // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
     // detector after a capture, a pawn move, a move that lets an en passant right lapse, and a step out of a pawn's check.
     public const int TEST_MATERIAL = 1;
     public const int TEST_LOCK = 2;
@@ -1975,15 +2099,15 @@ public static class Mateless
         }
         ulong bishops = b[other | BISHOP] | b[other | QUEEN];
         ulong rooks = b[other | ROOK] | b[other | QUEEN];
-        ulong checking = (PawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | (BishopFrom(k, occ) & bishops) | (RookFrom(k, occ) & rooks);
+        ulong checking = (PawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | SlidersOn(k, occ, bishops, rooks);
         if (Several(checking)) {
             return false;
         }
-        ulong evade = checking == 0 ? ALL : between[(k << 6) | BitOperations.TrailingZeroCount(checking)] | checking;
+        ulong evade = checking == 0 ? ALL : SquaresBetween(k, BitOperations.TrailingZeroCount(checking)) | checking;
         ulong pinned = 0;
-        ulong snipers = (bishopOpen[k] & bishops) | (rookOpen[k] & rooks);
+        ulong snipers = SnipersOn(k, bishops, rooks);
         while (snipers != 0) {
-            ulong onLine = between[(k << 6) | BitOperations.TrailingZeroCount(snipers)] & occ;
+            ulong onLine = SquaresBetween(k, BitOperations.TrailingZeroCount(snipers)) & occ;
             snipers &= snipers - 1;
             if (onLine != 0 && !Several(onLine)) {
                 pinned |= onLine & pawns;
@@ -1996,7 +2120,7 @@ public static class Mateless
             ulong one = Ahead(pawn, white) & ~occ;
             ulong two = Ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ;
             ulong hits = PawnHits(pawn, white);
-            ulong line = (pinned & pawn) != 0 ? lineOf[(k << 6) | from] : ALL;
+            ulong line = (pinned & pawn) != 0 ? LineThrough(k, from) : ALL;
             ulong capture = hits & passant & line;
             pawns &= pawns - 1;
             if (((one | two | (hits & b[other])) & line & evade) != 0) {
@@ -2010,7 +2134,7 @@ public static class Mateless
         return false;
     }
 
-    // After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+    // After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
     // a legal move? With quiet, a move that gives check counts as one that leaves it a move.
     private static bool LeavesAMove(Span<ulong> b, int side, int from, int to, int kind, int now, bool two, bool enPassant, bool quiet)
     {
@@ -2033,7 +2157,7 @@ public static class Mateless
     }
 
     // Does every legal move of `side`, to move, leave the other side (a king and pawns only) without one? With
-    // quiet every move must be a stalemate, and there must be a move unless noneIsRight. No Answer
+    // quiet every move must be a stalemate, and there must be a move unless noneIsRight. No answer
     // (false) with a castling right of side's, or where no single move can mend what is open.
     private static readonly byte[] PIECE_KINDS =
     {
@@ -2160,15 +2284,15 @@ public static class Mateless
         }
         ulong bishops = b[other | BISHOP] | b[other | QUEEN];
         ulong rooks = b[other | ROOK] | b[other | QUEEN];
-        ulong checking = (PawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | (BishopFrom(k, occ) & bishops) | (RookFrom(k, occ) & rooks);
+        ulong checking = (PawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | SlidersOn(k, occ, bishops, rooks);
         if (Several(checking)) {
             return move;
         }
-        ulong evade = checking == 0 ? ALL : between[(k << 6) | BitOperations.TrailingZeroCount(checking)] | checking;
+        ulong evade = checking == 0 ? ALL : SquaresBetween(k, BitOperations.TrailingZeroCount(checking)) | checking;
         ulong pinned = 0;
-        ulong snipers = (bishopOpen[k] & bishops) | (rookOpen[k] & rooks);
+        ulong snipers = SnipersOn(k, bishops, rooks);
         while (snipers != 0) {
-            ulong onLine = between[(k << 6) | BitOperations.TrailingZeroCount(snipers)] & occ;
+            ulong onLine = SquaresBetween(k, BitOperations.TrailingZeroCount(snipers)) & occ;
             snipers &= snipers - 1;
             if (onLine != 0 && !Several(onLine)) {
                 pinned |= onLine & pawns;
@@ -2182,7 +2306,7 @@ public static class Mateless
             ulong targets = (one | two | (PawnHits(pawn, white) & b[other])) & evade;
             pawns &= pawns - 1;
             if ((pinned & pawn) != 0) {
-                targets &= lineOf[(k << 6) | from];
+                targets &= LineThrough(k, from);
             }
             if (targets == 0) {
                 continue;
@@ -2196,10 +2320,10 @@ public static class Mateless
     }
 
     // The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-    // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-    private static bool StalematedSide(Position p, int flagged)
+    // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+    // en passant right.
+    private static bool StalematedOn(Span<ulong> b, int side, int castling, int flagged)
     {
-        ulong[] b = p.Bb;
         int mater = flagged ^ WHITE;
         if (b[flagged] != (b[flagged | PAWN] | b[flagged | KING])) {
             return false;
@@ -2207,11 +2331,8 @@ public static class Mateless
         if ((b[mater | KNIGHT] | b[mater | ROOK] | b[mater | QUEEN]) != 0) {
             return false;
         }
-        if (p.EnPassant != NO_SQUARE) {
-            return false;
-        }
-        if (p.Side == mater) {
-            return EveryMoveSticks(b, mater, p.Castling, NO_SQUARE, true, false);
+        if (side == mater) {
+            return EveryMoveSticks(b, mater, castling, NO_SQUARE, true, false);
         }
         int move = OnlyMove(b, flagged);
         if (move < 0) {
@@ -2231,7 +2352,12 @@ public static class Mateless
         after[flagged | ((b[flagged | KING] & f) != 0 ? KING : PAWN)] ^= f | t;
         after[flagged] ^= f | t;
         bool two = (b[flagged | PAWN] & f) != 0 && (to == from + 16 || from == to + 16);
-        return EveryMoveSticks(after, mater, p.Castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
+        return EveryMoveSticks(after, mater, castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
+    }
+
+    private static bool StalematedSide(Position p, int flagged)
+    {
+        return p.EnPassant == NO_SQUARE && StalematedOn(p.Bb, p.Side, p.Castling, flagged);
     }
 
     // Of the sides in ask not yet in proven, those it proves, with proven.
@@ -2250,7 +2376,7 @@ public static class Mateless
     // ==== 10. The clock: can a mate, a capture or a pawn move still come in time? ====
 
     // Near the move rule a line without captures and pawn moves stays in one region: the pawns stand still and the
-    // Men stay the same, for at most MAX_LEFT plies. The bound asks whether the side asked about can be mated, or an exit
+    // men stay the same, for at most MAX_LEFT plies. The bound asks whether the side asked about can be mated, or an exit
     // (a capture or a pawn move) can come, in the plies left. It never says no to what can happen: every man moves
     // as if only the pawns stood on the board, and the king asked about helps.
     public const int MAX_LEFT = 40;
@@ -2259,7 +2385,7 @@ public static class Mateless
     public const int EXACT_MEN = 4;
     public const int MAX_PLACES = 8192;
 
-    // The Men of a region by index: their kind, 7 for the mater's king, 0 for the king asked about. The net of a king
+    // The men of a region by index: their kind, 7 for the mater's king, 0 for the king asked about. The net of a king
     // on k: k itself (0) and the squares it could flee to (1 to 8), a set of them as a mask of bits.
     public const int MATER_KING = 7;
     public const int OTHER_KING = 0;
@@ -2270,7 +2396,7 @@ public static class Mateless
         public bool Started;
         public ulong Wp;   // the pawns
         public ulong Bp;
-        public int Mater;   // helpers: how many Men besides the king the side asked about has
+        public int Mater;   // helpers: how many men besides the king the side asked about has
         public int Helpers;
         public ulong Kings;   // where the king asked about may stand
         public int Depth;   // the tables go this many moves deep
@@ -2291,7 +2417,7 @@ public static class Mateless
         public int FirstFront;
         public int FrontsUsed;
         public int FrontsSize;
-        // the placements of the mater's Men met so far, each PLACE words: its code, the kings' squares looked at, and those where no mate can come
+        // the placements of the mater's men met so far, each PLACE words: its code, the kings' squares looked at, and those where no mate can come
         public ulong[] Places = { };
         public int[] PlaceSlots = { };   // their hash table: firstPlace + number, or less for a free slot
         public int FirstPlace;
@@ -2502,7 +2628,7 @@ public static class Mateless
     {
         public readonly Region[] Regions = { new Region(), new Region() };   // the last region of each mater: 0 Black, 1 White
         public Region Region = null!;
-        public readonly int[] MaterIndex = new int[16];   // the Men on the board now, but the pawns
+        public readonly int[] MaterIndex = new int[16];   // the men on the board now, but the pawns
         public readonly int[] MaterSquare = new int[16];
         public int MaterMen;
         public readonly int[] HelperIndex = new int[16];
@@ -2518,7 +2644,7 @@ public static class Mateless
         public readonly int[] Found = new int[256];   // the list being made; no way of this many moves or more can add to it
         public int FoundCount;
         public int Limit;
-        public readonly int[] Front = new int[16];   // the Men's fronts, and all that the Men from each on can cover
+        public readonly int[] Front = new int[16];   // the men's fronts, and all that the men from each on can cover
         public readonly int[] Beyond = new int[17];
     }
 
@@ -2553,7 +2679,7 @@ public static class Mateless
         return (open & 1) == 0 && bitsIn[open] <= c.Helpers;
     }
 
-    // Every way of the mater's Men from number j on to cover the net, after `cost` moves that cover `covered`.
+    // Every way of the mater's men from number j on to cover the net, after `cost` moves that cover `covered`.
     private static void CoverNet(Clock c, int whole, int j, int cost, int covered)
     {
         int[] fronts = c.Region.Fronts;
@@ -2587,7 +2713,7 @@ public static class Mateless
         }
     }
 
-    // Makes the list for a mate on k with the mater's Men where they stand: false when it is empty.
+    // Makes the list for a mate on k with the mater's men where they stand: false when it is empty.
     private static bool MakeGaps(Clock c, int place, int k)
     {
         Region r = c.Region;
@@ -2649,7 +2775,7 @@ public static class Mateless
         return (int)(((a ^ ((b << 21) | (b >> 43)) ^ ((c << 42) | (c >> 22))) * 0x9E3779B97F4A7C15UL) >> 33);
     }
 
-    // The number of the placement of the mater's Men.
+    // The number of the placement of the mater's men.
     private static int FindPlace(Region r, ulong a, ulong b, ulong c)
     {
         int last = 2 * r.PlacesSize - 1;
@@ -2990,7 +3116,7 @@ public static class Mateless
         public int RuleFailure;
         public int MoveRule;
         public bool Bounded;   // no castling rights left
-        public int Moves;   // the moves played for the last Answer
+        public int Moves;   // the moves played for the last answer
     }
 
     // The static tests that a move can change, asked after it while no en passant square stands.
@@ -3092,7 +3218,7 @@ public static class Mateless
         s.Dead |= m;
     }
 
-    // One more move for the sides in live: those that can Pay for it.
+    // One more move for the sides in live: those that can pay for it.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Pay(Search s, int live)
     {
@@ -3360,7 +3486,7 @@ public static class Mateless
 
     // ==== 12. The ladder ====
 
-    // An Answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
+    // An answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
     public struct Proof
     {
         public bool Proven;
@@ -3450,9 +3576,9 @@ public static class Mateless
         return before;
     }
 
-    // Material no game can reach: more than 8 pawns or 16 Men a side; more Men Beyond the starting set than missing
+    // Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
     // pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
-    // side has lost Men.
+    // side has lost men.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Beyond(int n, int start)
     {
@@ -3480,12 +3606,16 @@ public static class Mateless
         Span<int> fewest = stackalloc int[9];
         for (int i = 0; i < 2; i++) {
             int us = i == 0 ? WHITE : BLACK;
+            ulong pawns = Men(p, us | PAWN);
             ulong pawnFile = FILE_A;
+            if ((North(FillNorth(pawns, ALL)) & pawns) == 0) {
+                continue;   // no two on one file: each may have stayed on its own
+            }
             for (int j = 0; j < 9; j++) {
                 fewest[j] = 0;
             }
             for (int file = 0; file < 8; file++) {
-                int n = BitOperations.PopCount(Men(p, us | PAWN) & pawnFile);
+                int n = BitOperations.PopCount(pawns & pawnFile);
                 pawnFile = pawnFile << 1;
                 for (int one = 0; one < n; one++) {
                     int left = fewest[0];
@@ -3505,7 +3635,7 @@ public static class Mateless
         return READ;
     }
 
-    // The Men that check the king on `king`, of colour by.
+    // The men that check the king on `king`, of colour by.
     private static ulong Checkers(Position p, int king, int by)
     {
         ulong occ = Occupied(p);

@@ -141,6 +141,23 @@ object Mateless {
     return sliderFrom(bishopAt(sq) + (((occ & bishopMask(sq)) * BISHOP_MAGIC(sq)) >>> bishopShift(sq)).toInt)
   }
 
+  // Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+  private def slidersOn(sq: Int, occ: Long, bishops: Long, rooks: Long): Long = {
+    return (bishopFrom(sq, occ) & bishops) | (rookFrom(sq, occ) & rooks)
+  }
+
+  private def snipersOn(sq: Int, bishops: Long, rooks: Long): Long = {
+    return (bishopOpen(sq) & bishops) | (rookOpen(sq) & rooks)
+  }
+
+  private def squaresBetween(a: Int, b: Int): Long = {
+    return between((a << 6) | b)
+  }
+
+  private def lineThrough(a: Int, b: Int): Long = {
+    return lineOf((a << 6) | b)
+  }
+
   private def onBoard(file: Int, rank: Int): Boolean = {
     return file >= 0 && file < 8 && rank >= 0 && rank < 8
   }
@@ -364,7 +381,7 @@ object Mateless {
     return a
   }
 
-  // Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+  // Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
   private def enPassantLegal(p: Position, from: Int, to: Int): Boolean = {
     val us = p.side
     val them = us ^ WHITE
@@ -526,7 +543,7 @@ object Mateless {
     return (rookFrom(from, occupied(p)) | bishopFrom(from, occupied(p))) & allowed
   }
 
-  // The flags of the move from . to of a man of this kind.
+  // The flags of the move from -> to of a man of this kind.
   private def flagsOf(p: Position, kind: Int, from: Int, to: Int): Int = {
     if (kind == PAWN) {
       if (to == p.enPassant) {
@@ -1052,31 +1069,6 @@ object Mateless {
     return b | (r & (b >>> 32))
   }
 
-  // The king's reach from k through the squares of m.
-  private def fillKing(k: Long, m: Long): Long = {
-    val notA = m & ~FILE_A
-    val notH = m & ~FILE_H
-    var last = 0L
-    var w = k
-    while (w != last) {
-      val v = w | (w << 8) | (w >>> 8)
-      last = w
-      w |= (v & m) | ((v << 1) & notA) | ((v >>> 1) & notH)
-    }
-    return w
-  }
-
-  // The bishops' reach from b through the squares of m.
-  private def fillBishops(b: Long, m: Long): Long = {
-    var last = 0L
-    var w = b
-    while (w != last) {
-      last = w
-      w |= diagonal(w) & m
-    }
-    return w
-  }
-
   // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
   private def takesSouth(t: Long, wall: Long): Long = {
     return t | south(fillSouth(t & ~wall, ~wall))
@@ -1106,25 +1098,30 @@ object Mateless {
     c.bTwin = twinSquares(c.bb)
   }
 
-  // The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-  private def netLeaks(c: Census, s: Reach, flagged: Int): Boolean = {
-    val white = flagged == WHITE
-    val hits = if (white) diagonal(s.bBish) | sideways(south(s.bCone)) else diagonal(s.wBish) | sideways(north(s.wCone))
-    val king = if (white) s.wKing else s.bKing
-    val free = ~((if (white) s.wCone else s.bCone) | s.boxed | zone(if (white) s.bKing else s.wKing) | hits)
-    val spare = free & ~(if (white) s.wBish else s.bBish)
-    val two = (north(free) | south(free)) & sideways(free) & ~(if (white) c.wTwin else c.bTwin)
+  // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+  // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+  // where the mater's king can; twins: where the second flight rule does not count.
+  private def netCatches(hits: Long, king: Long, bishops: Long, cone: Long, mater: Long, boxed: Long, twins: Long): Boolean = {
+    val free = ~(cone | boxed | zone(mater) | hits)
+    val spare = free & ~bishops
+    val two = (north(free) | south(free)) & sideways(free) & ~twins
     return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0L
   }
 
   // Of the sides in ask, those whose king the net can catch.
   private def netLeaksTo(c: Census, s: Reach, ask: Int): Int = {
     var leaks = 0
-    if ((ask & ASK_WHITE) != 0 && netLeaks(c, s, WHITE)) {
-      leaks |= ASK_WHITE
+    if ((ask & ASK_WHITE) != 0) {
+      val hits = diagonal(s.bBish) | sideways(south(s.bCone))
+      if (netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin)) {
+        leaks |= ASK_WHITE
+      }
     }
-    if ((ask & ASK_BLACK) != 0 && netLeaks(c, s, BLACK)) {
-      leaks |= ASK_BLACK
+    if ((ask & ASK_BLACK) != 0) {
+      val hits = diagonal(s.wBish) | sideways(north(s.wCone))
+      if (netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin)) {
+        leaks |= ASK_BLACK
+      }
     }
     return leaks
   }
@@ -1197,8 +1194,8 @@ object Mateless {
     return steps
   }
 
-  // One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-  // . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+  // One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+  // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
   // structure leaks whichever side is asked about, otherwise the sets the net reads.
   private def lockLevel(c: Census, frozen: Long, out: Reach): Boolean = {
     val wp = c.wp
@@ -1238,8 +1235,27 @@ object Mateless {
       } else {
         val bHits = sideways(south(bf))
         val wHits = sideways(north(wf))
-        val w = fillKing(wKing, ~(wf | bHits | nearBlack))
-        val b = fillKing(bKing, ~(bf | wHits | nearWhite))
+        var w = wKing
+        var b = bKing
+        val wOpen = ~(wf | bHits | nearBlack)
+        val bOpen = ~(bf | wHits | nearWhite)
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        val wEast = wOpen & ~FILE_A
+        val wWest = wOpen & ~FILE_H
+        val bEast = bOpen & ~FILE_A
+        val bWest = bOpen & ~FILE_H
+        var wSeen = 0L
+        var bSeen = 0L
+        while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+          var v = w | (w << 8) | (w >>> 8)
+          var u = b | (b << 8) | (b >>> 8)
+          wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+          bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+          v = wSeen | (wSeen << 8) | (wSeen >>> 8)
+          u = bSeen | (bSeen << 8) | (bSeen >>> 8)
+          w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+          b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+        }
         if ((whiteFrozen && w != wk) || (blackFrozen && b != bk)) {
           return false   // the frozen king can move
         }
@@ -1268,8 +1284,27 @@ object Mateless {
       }
     }
     if ((wGuard | bGuard) != 0L) {   // a king that takes a guarded pawn ends the game: its reach stops there
-      wKing = fillKing(wSeed, ~(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard)))
-      bKing = fillKing(bSeed, ~(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard)))
+      val wOpen = ~(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard))
+      val bOpen = ~(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard))
+      wKing = wSeed
+      bKing = bSeed
+      // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+      val wEast = wOpen & ~FILE_A
+      val wWest = wOpen & ~FILE_H
+      val bEast = bOpen & ~FILE_A
+      val bWest = bOpen & ~FILE_H
+      var wSeen = 0L
+      var bSeen = 0L
+      while (((wKing ^ wSeen) | (bKing ^ bSeen)) != 0L) {
+        var v = wKing | (wKing << 8) | (wKing >>> 8)
+        var u = bKing | (bKing << 8) | (bKing >>> 8)
+        wSeen = wKing | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+        bSeen = bKing | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+        v = wSeen | (wSeen << 8) | (wSeen >>> 8)
+        u = bSeen | (bSeen << 8) | (bSeen >>> 8)
+        wKing = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+        bKing = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+      }
     }
     val wCone = fillNorth(wp, ~bWall)
     val bCone = fillSouth(bp, ~wWall)
@@ -1279,8 +1314,22 @@ object Mateless {
       return false
     }
     if ((wBish | bBish) != 0L) {
-      wBish = fillBishops(wBish, ~(wFixed | bFixed))
-      bBish = fillBishops(bBish, ~(wFixed | bFixed))
+      val open = ~(wFixed | bFixed)
+      // and both sides' bishops
+      val openEast = open & ~FILE_A
+      val openWest = open & ~FILE_H
+      var wbSeen = 0L
+      var bbSeen = 0L
+      while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0L) {
+        var v = (wBish << 8) | (wBish >>> 8)
+        var u = (bBish << 8) | (bBish >>> 8)
+        wbSeen = wBish | ((v << 1) & openEast) | ((v >>> 1) & openWest)
+        bbSeen = bBish | ((u << 1) & openEast) | ((u >>> 1) & openWest)
+        v = (wbSeen << 8) | (wbSeen >>> 8)
+        u = (bbSeen << 8) | (bbSeen >>> 8)
+        wBish = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest)
+        bBish = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest)
+      }
       if (((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0L) {
         return false   // a bishop meets a pawn's path
       }
@@ -1353,8 +1402,27 @@ object Mateless {
       if (wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed) {
         go3 = false
       } else {
-        val w = fillKing(wKing, ~(wf | sideways(south(bf)) | nearBlack))
-        val b = fillKing(bKing, ~(bf | sideways(north(wf)) | nearWhite))
+        var w = wKing
+        var b = bKing
+        val wOpen = ~(wf | sideways(south(bf)) | nearBlack)
+        val bOpen = ~(bf | sideways(north(wf)) | nearWhite)
+        // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+        val wEast = wOpen & ~FILE_A
+        val wWest = wOpen & ~FILE_H
+        val bEast = bOpen & ~FILE_A
+        val bWest = bOpen & ~FILE_H
+        var wSeen = 0L
+        var bSeen = 0L
+        while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+          var v = w | (w << 8) | (w >>> 8)
+          var u = b | (b << 8) | (b >>> 8)
+          wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+          bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+          v = wSeen | (wSeen << 8) | (wSeen >>> 8)
+          u = bSeen | (bSeen << 8) | (bSeen >>> 8)
+          w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+          b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+        }
         if ((whiteFrozen && w != wk) || (blackFrozen && b != bk)) {
           return false
         }
@@ -1377,8 +1445,22 @@ object Mateless {
       return false
     }
     if ((wBish | bBish) != 0L) {
-      wBish = fillBishops(wBish, ~(wFixed | bFixed))
-      bBish = fillBishops(bBish, ~(wFixed | bFixed))
+      val open = ~(wFixed | bFixed)
+      // and both sides' bishops
+      val openEast = open & ~FILE_A
+      val openWest = open & ~FILE_H
+      var wbSeen = 0L
+      var bbSeen = 0L
+      while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0L) {
+        var v = (wBish << 8) | (wBish >>> 8)
+        var u = (bBish << 8) | (bBish >>> 8)
+        wbSeen = wBish | ((v << 1) & openEast) | ((v >>> 1) & openWest)
+        bbSeen = bBish | ((u << 1) & openEast) | ((u >>> 1) & openWest)
+        v = (wbSeen << 8) | (wbSeen >>> 8)
+        u = (bbSeen << 8) | (bbSeen >>> 8)
+        wBish = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest)
+        bBish = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest)
+      }
       if (((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0L) {
         return false
       }
@@ -1612,10 +1694,45 @@ object Mateless {
       val bc = fillSouth(bCone, ~wWall)
       val wStill = stillBishops(c.wb, wf | wBoxed, bKing | bBish)
       val bStill = stillBishops(c.bb, bf | bBoxed, wKing | wBish)
-      val w = fillKing(wKing, ~(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill))
-      val b = fillKing(bKing, ~(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill))
-      val wb = fillBishops(wBish, ~(wf | bf))
-      val bb = fillBishops(bBish, ~(wf | bf))
+      var w = wKing
+      var b = bKing
+      var wb = wBish
+      var bb = bBish
+      val open = ~(wf | bf)
+      val wOpen = ~(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill)
+      val bOpen = ~(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill)
+      // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+      val wEast = wOpen & ~FILE_A
+      val wWest = wOpen & ~FILE_H
+      val bEast = bOpen & ~FILE_A
+      val bWest = bOpen & ~FILE_H
+      var wSeen = 0L
+      var bSeen = 0L
+      while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+        var v = w | (w << 8) | (w >>> 8)
+        var u = b | (b << 8) | (b >>> 8)
+        wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+        bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+        v = wSeen | (wSeen << 8) | (wSeen >>> 8)
+        u = bSeen | (bSeen << 8) | (bSeen >>> 8)
+        w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest)
+        b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest)
+      }
+      // and both sides' bishops
+      val openEast = open & ~FILE_A
+      val openWest = open & ~FILE_H
+      var wbSeen = 0L
+      var bbSeen = 0L
+      while (((wb ^ wbSeen) | (bb ^ bbSeen)) != 0L) {
+        var v = (wb << 8) | (wb >>> 8)
+        var u = (bb << 8) | (bb >>> 8)
+        wbSeen = wb | ((v << 1) & openEast) | ((v >>> 1) & openWest)
+        bbSeen = bb | ((u << 1) & openEast) | ((u >>> 1) & openWest)
+        v = (wbSeen << 8) | (wbSeen >>> 8)
+        u = (bbSeen << 8) | (bbSeen >>> 8)
+        wb = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest)
+        bb = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest)
+      }
       val bt = takesSouth(bTake | b, bWall)
       val wt = takesNorth(wTake | w, wWall)
       changed = wc != wCone || bc != bCone || wf != wFixed || bf != bFixed || w != wKing || b != bKing || wb != wBish || bb != bBish || bt != bTake || wt != wTake
@@ -1794,19 +1911,8 @@ object Mateless {
     return true
   }
 
-  // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-  private def lockBoard(b: Array[Long], side: Int, castling: Int, ask: Int): Int = {
-    val bishops = b(WHITE | BISHOP) | b(BLACK | BISHOP)
-    val simple = b(WHITE | PAWN) | b(BLACK | PAWN) | b(WHITE | KING) | b(BLACK | KING) | bishops
-    if ((b(WHITE) | b(BLACK)) != simple) {
-      return if (rookOrQueenFree(b)) 0 else boxedTest(b, side, castling, ask)
-    }
-    if (bishops == 0L) {
-      val after = new Array[Long](16)
-      if (forcedStep(b, side, after)) {
-        return lockBoard(after, side ^ WHITE, 0, ask)
-      }
-    }
+  // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+  private def simpleTest(b: Array[Long], side: Int, ask: Int): Int = {
     val c = new Census
     takeCensus(b, side, c)
     val held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
@@ -1833,17 +1939,30 @@ object Mateless {
       }
       i += 1
     }
-    if ((open & askBit(side)) != 0 && bishops == 0L && materStuck(b, side)) {
+    if ((open & askBit(side)) != 0 && (c.wb | c.bb) == 0L && materStuck(b, side)) {
       open &= ~askBit(side)
     }
     return ask & ~open
   }
 
-  private def lockTest(p: Position, ask: Int): Int = {
-    if (p.enPassant != NO_SQUARE) {
-      return 0
+  // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+  private def lockBoard(b: Array[Long], side: Int, castling: Int, ask: Int): Int = {
+    val bishops = b(WHITE | BISHOP) | b(BLACK | BISHOP)
+    val simple = b(WHITE | PAWN) | b(BLACK | PAWN) | b(WHITE | KING) | b(BLACK | KING) | bishops
+    if ((b(WHITE) | b(BLACK)) != simple) {
+      return if (rookOrQueenFree(b)) 0 else boxedTest(b, side, castling, ask)
     }
-    return lockBoard(p.bb, p.side, p.castling, ask)
+    if (bishops == 0L) {
+      val after = new Array[Long](16)
+      if (forcedStep(b, side, after)) {
+        return simpleTest(after, side ^ WHITE, ask)
+      }
+    }
+    return simpleTest(b, side, ask)
+  }
+
+  private def lockTest(p: Position, ask: Int): Int = {
+    return if (p.enPassant != NO_SQUARE) 0 else lockBoard(p.bb, p.side, p.castling, ask)
   }
 
   // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1900,15 +2019,15 @@ object Mateless {
     }
     val bishops = b(other | BISHOP) | b(other | QUEEN)
     val rooks = b(other | ROOK) | b(other | QUEEN)
-    val checking = (pawnHits(king, white) & b(other | PAWN)) | (knightFrom(k) & b(other | KNIGHT)) | (bishopFrom(k, occ) & bishops) | (rookFrom(k, occ) & rooks)
+    val checking = (pawnHits(king, white) & b(other | PAWN)) | (knightFrom(k) & b(other | KNIGHT)) | slidersOn(k, occ, bishops, rooks)
     if (several(checking)) {
       return false
     }
-    val evade = if (checking == 0L) ALL else between((k << 6) | java.lang.Long.numberOfTrailingZeros(checking)) | checking
+    val evade = if (checking == 0L) ALL else squaresBetween(k, java.lang.Long.numberOfTrailingZeros(checking)) | checking
     var pinned = 0L
-    var snipers = (bishopOpen(k) & bishops) | (rookOpen(k) & rooks)
+    var snipers = snipersOn(k, bishops, rooks)
     while (snipers != 0L) {
-      val onLine = between((k << 6) | java.lang.Long.numberOfTrailingZeros(snipers)) & occ
+      val onLine = squaresBetween(k, java.lang.Long.numberOfTrailingZeros(snipers)) & occ
       snipers &= snipers - 1L
       if (onLine != 0L && !several(onLine)) {
         pinned |= onLine & pawns
@@ -1921,7 +2040,7 @@ object Mateless {
       val one = ahead(pawn, white) & ~occ
       val two = ahead(one & (if (white) RANK_3 else RANK_6), white) & ~occ
       val hits = pawnHits(pawn, white)
-      val line = if ((pinned & pawn) != 0L) lineOf((k << 6) | from) else ALL
+      val line = if ((pinned & pawn) != 0L) lineThrough(k, from) else ALL
       val capture = hits & passant & line
       pawns &= pawns - 1L
       if (((one | two | (hits & b(other))) & line & evade) != 0L) {
@@ -1935,7 +2054,7 @@ object Mateless {
     return false
   }
 
-  // After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+  // After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
   // a legal move? With quiet, a move that gives check counts as one that leaves it a move.
   private def leavesAMove(b: Array[Long], side: Int, from: Int, to: Int, kind: Int, now: Int, two: Boolean, enPassant: Boolean, quiet: Boolean): Boolean = {
     val mater = side ^ WHITE
@@ -2086,15 +2205,15 @@ object Mateless {
     }
     val bishops = b(other | BISHOP) | b(other | QUEEN)
     val rooks = b(other | ROOK) | b(other | QUEEN)
-    val checking = (pawnHits(king, white) & b(other | PAWN)) | (knightFrom(k) & b(other | KNIGHT)) | (bishopFrom(k, occ) & bishops) | (rookFrom(k, occ) & rooks)
+    val checking = (pawnHits(king, white) & b(other | PAWN)) | (knightFrom(k) & b(other | KNIGHT)) | slidersOn(k, occ, bishops, rooks)
     if (several(checking)) {
       return move
     }
-    val evade = if (checking == 0L) ALL else between((k << 6) | java.lang.Long.numberOfTrailingZeros(checking)) | checking
+    val evade = if (checking == 0L) ALL else squaresBetween(k, java.lang.Long.numberOfTrailingZeros(checking)) | checking
     var pinned = 0L
-    var snipers = (bishopOpen(k) & bishops) | (rookOpen(k) & rooks)
+    var snipers = snipersOn(k, bishops, rooks)
     while (snipers != 0L) {
-      val onLine = between((k << 6) | java.lang.Long.numberOfTrailingZeros(snipers)) & occ
+      val onLine = squaresBetween(k, java.lang.Long.numberOfTrailingZeros(snipers)) & occ
       snipers &= snipers - 1L
       if (onLine != 0L && !several(onLine)) {
         pinned |= onLine & pawns
@@ -2108,7 +2227,7 @@ object Mateless {
       var targets = (one | two | (pawnHits(pawn, white) & b(other))) & evade
       pawns &= pawns - 1L
       if ((pinned & pawn) != 0L) {
-        targets &= lineOf((k << 6) | from)
+        targets &= lineThrough(k, from)
       }
       if (!(targets == 0L)) {
         if (move >= 0 || several(targets) || (targets & (RANK_1 | RANK_8)) != 0L) {
@@ -2121,9 +2240,9 @@ object Mateless {
   }
 
   // The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-  // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-  private def stalematedSide(p: Position, flagged: Int): Boolean = {
-    val b = p.bb
+  // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+  // en passant right.
+  private def stalematedOn(b: Array[Long], side: Int, castling: Int, flagged: Int): Boolean = {
     val mater = flagged ^ WHITE
     if (b(flagged) != (b(flagged | PAWN) | b(flagged | KING))) {
       return false
@@ -2131,11 +2250,8 @@ object Mateless {
     if ((b(mater | KNIGHT) | b(mater | ROOK) | b(mater | QUEEN)) != 0L) {
       return false
     }
-    if (p.enPassant != NO_SQUARE) {
-      return false
-    }
-    if (p.side == mater) {
-      return everyMoveSticks(b, mater, p.castling, NO_SQUARE, true, false)
+    if (side == mater) {
+      return everyMoveSticks(b, mater, castling, NO_SQUARE, true, false)
     }
     val move = onlyMove(b, flagged)
     if (move < 0) {
@@ -2157,7 +2273,11 @@ object Mateless {
     after(flagged | (if ((b(flagged | KING) & f) != 0L) KING else PAWN)) ^= f | t
     after(flagged) ^= f | t
     val two = (b(flagged | PAWN) & f) != 0L && (to == from + 16 || from == to + 16)
-    return everyMoveSticks(after, mater, p.castling, if (two) (from + to) >> 1 else NO_SQUARE, true, true)
+    return everyMoveSticks(after, mater, castling, if (two) (from + to) >> 1 else NO_SQUARE, true, true)
+  }
+
+  private def stalematedSide(p: Position, flagged: Int): Boolean = {
+    return p.enPassant == NO_SQUARE && stalematedOn(p.bb, p.side, p.castling, flagged)
   }
 
   // Of the sides in ask not yet in proven, those it proves, with proven.
@@ -3410,34 +3530,37 @@ object Mateless {
     var i2 = 0
     while (i2 < 2) {
       val us = if (i2 == 0) WHITE else BLACK
+      val pawns = men(p, us | PAWN)
       var pawnFile = FILE_A
-      var j = 0
-      while (j < 9) {
-        fewest(j) = 0
-        j += 1
-      }
-      var file = 0
-      while (file < 8) {
-        val n = java.lang.Long.bitCount(men(p, us | PAWN) & pawnFile)
-        pawnFile = pawnFile << 1
-        var one = 0
-        while (one < n) {
-          var left = fewest(0)
-          fewest(0) = 99
-          var j2 = 1
-          while (j2 < 9) {
-            val away = if (file > j2 - 1) file - (j2 - 1) else j2 - 1 - file
-            val here = left + away
-            left = fewest(j2)
-            fewest(j2) = if (here < fewest(j2 - 1)) here else fewest(j2 - 1)
-            j2 += 1
-          }
-          one += 1
+      if (!((north(fillNorth(pawns, ALL)) & pawns) == 0L)) {   // no two on one file: each may have stayed on its own
+        var j = 0
+        while (j < 9) {
+          fewest(j) = 0
+          j += 1
         }
-        file += 1
-      }
-      if (fewest(8) > 16 - java.lang.Long.bitCount(men(p, us ^ WHITE))) {
-        return CAPTURES
+        var file = 0
+        while (file < 8) {
+          val n = java.lang.Long.bitCount(pawns & pawnFile)
+          pawnFile = pawnFile << 1
+          var one = 0
+          while (one < n) {
+            var left = fewest(0)
+            fewest(0) = 99
+            var j2 = 1
+            while (j2 < 9) {
+              val away = if (file > j2 - 1) file - (j2 - 1) else j2 - 1 - file
+              val here = left + away
+              left = fewest(j2)
+              fewest(j2) = if (here < fewest(j2 - 1)) here else fewest(j2 - 1)
+              j2 += 1
+            }
+            one += 1
+          }
+          file += 1
+        }
+        if (fewest(8) > 16 - java.lang.Long.bitCount(men(p, us ^ WHITE))) {
+          return CAPTURES
+        }
       }
       i2 += 1
     }

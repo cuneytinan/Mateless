@@ -30,20 +30,14 @@ final class Position
 // more), the squares that answer a check (all of them when there is none), and the pinned men.
 final class Context
 {
-    // What the moves of a position have in common: the king to move, how many men check it (2: two or
-    // more), the squares that answer a check (all of them when there is none), and the pinned men.
     public int $king = 0;
-    // What the moves of a position have in common: the king to move, how many men check it (2: two or
-    // more), the squares that answer a check (all of them when there is none), and the pinned men.
     public int $checks = 0;
-    // What the moves of a position have in common: the king to move, how many men check it (2: two or
-    // more), the squares that answer a check (all of them when there is none), and the pinned men.
     public int $evade = 0;
-    // What the moves of a position have in common: the king to move, how many men check it (2: two or
-    // more), the squares that answer a check (all of them when there is none), and the pinned men.
     public int $pinned = 0;
 }
 
+// What it reads of a position: the pawns, kings and bishops, whose move it is, and for each side the
+// squares where its king's second flight rule does not count (its twin bishops may stand there).
 final class Census
 {
     public int $wp = 0;
@@ -61,26 +55,12 @@ final class Census
 // and the squares that boxed men hold.
 final class Reach
 {
-    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed men hold.
     public int $wCone = 0;
-    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed men hold.
     public int $bCone = 0;
-    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed men hold.
     public int $wKing = 0;
-    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed men hold.
     public int $bKing = 0;
-    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed men hold.
     public int $wBish = 0;
-    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed men hold.
     public int $bBish = 0;
-    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
-    // and the squares that boxed men hold.
     public int $boxed = 0;
 }
 
@@ -88,44 +68,18 @@ final class Reach
 // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
 final class Family
 {
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $wp = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $bp = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $wall = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $wKing = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $bKing = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $wTake = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $bTake = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $wBish = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $bBish = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $wCone = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $bCone = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $wFixed = 0;
-    // A family. In: the pawns, the walls for both sides, and the sets the kings' reaches, the takeable
-    // squares and the bishops' reaches start from. Out: the same sets at the end, the cones, the fixed pawns.
     public int $bFixed = 0;
 }
 
@@ -134,32 +88,15 @@ final class Family
 // it only stands in the way.
 final class Boxes
 {
-    // Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
-    // another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
-    // it only stands in the way.
     public int $wx = 0;
-    // Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
-    // another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
-    // it only stands in the way.
     public int $bx = 0;
-    // Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
-    // another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
-    // it only stands in the way.
     public int $wSteps = 0;
-    // Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
-    // another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
-    // it only stands in the way.
     public int $bSteps = 0;
-    // Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
-    // another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
-    // it only stands in the way.
     public bool $wkHolds = false;
-    // Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
-    // another boxed man, a bishop that cannot move, its frozen king) never moves and attacks nothing free:
-    // it only stands in the way.
     public bool $bkHolds = false;
 }
 
+// The region of one pawn structure and one mater.
 final class Region
 {
     public bool $started = false;
@@ -197,6 +134,7 @@ final class Region
     public int $gapsSize = 0;
 }
 
+// The searches under a move rule (section 11 has the others): one region at a time.
 final class Clock
 {
     public array $regions;   // the last region of each mater: 0 Black, 1 White
@@ -285,11 +223,8 @@ final class Search
 // An answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
 final class Proof
 {
-    // An answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
     public bool $proven = false;
-    // An answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
     public int $reason = 0;
-    // An answer: can the side never be mated, what that rests on or why there is no proof, and the moves the searches played.
     public int $moves = 0;
 }
 
@@ -362,20 +297,12 @@ final class Mateless
     private const RANK_8 = -0x100000000000000;
     private const DARK_SQUARES = -0x55AA55AA55AA55AB;   // a1 is dark
 
-    // The two squares beside every square of the set.
-
     // Every square of the set and its eight neighbours.
     private static function zone(int $w): int
     {
         $v = $w | ($w << 8) | (($w >> 8) & 0xFFFFFFFFFFFFFF);
         return $v | (($v << 1) & ~self::FILE_A) | ((($v >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
     }
-
-    // The four diagonal neighbours of every square of the set.
-
-    // What pawns attack: White's north, Black's south.
-
-    // One step the way a side's pawns go.
 
     // The tables, filled once by buildTables.
 
@@ -617,7 +544,7 @@ final class Mateless
         return $a;
     }
 
-    // Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+    // Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
     private static function enPassantLegal(Position $p, int $from, int $to): bool
     {
         $us = $p->side;
@@ -778,7 +705,7 @@ final class Mateless
         return (self::rookFrom($from, $p->bb[self::WHITE] | $p->bb[self::BLACK]) | self::bishopFrom($from, $p->bb[self::WHITE] | $p->bb[self::BLACK])) & $allowed;
     }
 
-    // The flags of the move from . to of a man of this kind.
+    // The flags of the move from -> to of a man of this kind.
     private static function flagsOf(Position $p, int $kind, int $from, int $to): int
     {
         if ($kind === self::PAWN) {
@@ -1169,16 +1096,17 @@ final class Mateless
     // The bishops' reach from b through the squares of m.
     private static function fillBishops(int $b, int $m): int
     {
+        $notA = $m & ~self::FILE_A;
+        $notH = $m & ~self::FILE_H;
         $last = 0;
         $w = $b;
         while ($w !== $last) {
+            $v = ($w << 8) | (($w >> 8) & 0xFFFFFFFFFFFFFF);
             $last = $w;
-            $w |= (((($t1 = ($w << 8) | (($w >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $m;
+            $w |= (($v << 1) & $notA) | ((($v >> 1) & 0x7FFFFFFFFFFFFFFF) & $notH);
         }
         return $w;
     }
-
-    // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 
     // Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
     // at most one; the king squares where it may not be used.
@@ -1202,15 +1130,14 @@ final class Mateless
         $c->bTwin = self::twinSquares($c->bb);
     }
 
-    // The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-    private static function netLeaks(Census $c, Reach $s, int $flagged): bool
+    // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+    // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+    // where the mater's king can; twins: where the second flight rule does not count.
+    private static function netCatches(int $hits, int $king, int $bishops, int $cone, int $mater, int $boxed, int $twins): bool
     {
-        $white = $flagged === self::WHITE;
-        $hits = $white ? ((($t1 = ($s->bBish << 8) | (($s->bBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | ((($t8 = (($s->bCone >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t8 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) : ((($t1 = ($s->wBish << 8) | (($s->wBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | ((($t9 = $s->wCone << 8) << 1) & ~self::FILE_A) | ((($t9 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
-        $king = $white ? $s->wKing : $s->bKing;
-        $free = ~(($white ? $s->wCone : $s->bCone) | $s->boxed | self::zone($white ? $s->bKing : $s->wKing) | $hits);
-        $spare = $free & ~($white ? $s->wBish : $s->bBish);
-        $two = (($free << 8) | (($free >> 8) & 0xFFFFFFFFFFFFFF)) & ((($free << 1) & ~self::FILE_A) | ((($free >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & ~($white ? $c->wTwin : $c->bTwin);
+        $free = ~($cone | $boxed | self::zone($mater) | $hits);
+        $spare = $free & ~$bishops;
+        $two = (($free << 8) | (($free >> 8) & 0xFFFFFFFFFFFFFF)) & ((($free << 1) & ~self::FILE_A) | ((($free >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & ~$twins;
         return ($hits & $king & ~((($spare << 1) & ~self::FILE_A) | ((($spare >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | ($spare << 8) | (($spare >> 8) & 0xFFFFFFFFFFFFFF) | $two)) !== 0;
     }
 
@@ -1218,25 +1145,23 @@ final class Mateless
     private static function netLeaksTo(Census $c, Reach $s, int $ask): int
     {
         $leaks = 0;
-        if (($ask & self::ASK_WHITE) !== 0 && self::netLeaks($c, $s, self::WHITE)) {
-            $leaks |= self::ASK_WHITE;
+        if (($ask & self::ASK_WHITE) !== 0) {
+            $hits = ((($t1 = ($s->bBish << 8) | (($s->bBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | ((($t8 = (($s->bCone >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t8 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
+            if (self::netCatches($hits, $s->wKing, $s->wBish, $s->wCone, $s->bKing, $s->boxed, $c->wTwin)) {
+                $leaks |= self::ASK_WHITE;
+            }
         }
-        if (($ask & self::ASK_BLACK) !== 0 && self::netLeaks($c, $s, self::BLACK)) {
-            $leaks |= self::ASK_BLACK;
+        if (($ask & self::ASK_BLACK) !== 0) {
+            $hits = ((($t1 = ($s->wBish << 8) | (($s->wBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | ((($t9 = $s->wCone << 8) << 1) & ~self::FILE_A) | ((($t9 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
+            if (self::netCatches($hits, $s->bKing, $s->bBish, $s->bCone, $s->wKing, $s->boxed, $c->bTwin)) {
+                $leaks |= self::ASK_BLACK;
+            }
         }
         return $leaks;
     }
 
-    // Can a pawn promote, or a pawn capture a pawn?
-
     // The frozen king. A king whose every step is held by the pawns may be tried as a wall: `frozen` is its
     // square (0: none), and the level fails if it can move after all.
-
-    // The stalemate guard. A pawn the enemy king may take leaves the wall. It need not when taking it always
-    // ends the game: wherever the owner's king may stand, it defends the pawn or has no step left once the
-    // enemy king stands there, and the owner has nothing else that moves. Of the owner's fixed pawns
-    // `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
-    // squares it can never step to; block: squares a bishop's line never crosses.
     private static function stalemateGuard(int $taken, int $reach, int $shut, int $enemyKing, bool $enemyBishops, int $block): int
     {
         $guard = 0;
@@ -1289,8 +1214,8 @@ final class Mateless
         return $steps;
     }
 
-    // One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-    // . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+    // One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+    // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
     // structure leaks whichever side is asked about, otherwise the sets the net reads.
     private static function lockLevel(Census $c, int $frozen, Reach $out): bool
     {
@@ -1330,8 +1255,12 @@ final class Mateless
             }
             $bHits = ((($t12 = (($bf >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t12 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
             $wHits = ((($t13 = $wf << 8) << 1) & ~self::FILE_A) | ((($t13 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
-            $w = self::fillKing($wKing, ~($wf | $bHits | $nearBlack));
-            $b = self::fillKing($bKing, ~($bf | $wHits | $nearWhite));
+            $w = $wKing;
+            $b = $bKing;
+            $wOpen = ~($wf | $bHits | $nearBlack);
+            $bOpen = ~($bf | $wHits | $nearWhite);
+            $w = self::fillKing($w, $wOpen);
+            $b = self::fillKing($b, $bOpen);
             if (($whiteFrozen && $w !== $wk) || ($blackFrozen && $b !== $bk)) {
                 return false;   // the frozen king can move
             }
@@ -1359,8 +1288,12 @@ final class Mateless
             $bGuard = $bg;
         }
         if (($wGuard | $bGuard) !== 0) {   // a king that takes a guarded pawn ends the game: its reach stops there
-            $wKing = self::fillKing($wSeed, ~($wFixed | ((($t16 = (($bFixed >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t16 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearBlack | ($bp & $bGuard)));
-            $bKing = self::fillKing($bSeed, ~($bFixed | ((($t17 = $wFixed << 8) << 1) & ~self::FILE_A) | ((($t17 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearWhite | ($wp & $wGuard)));
+            $wOpen = ~($wFixed | ((($t16 = (($bFixed >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t16 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearBlack | ($bp & $bGuard));
+            $bOpen = ~($bFixed | ((($t17 = $wFixed << 8) << 1) & ~self::FILE_A) | ((($t17 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearWhite | ($wp & $wGuard));
+            $wKing = $wSeed;
+            $bKing = $bSeed;
+            $wKing = self::fillKing($wKing, $wOpen);
+            $bKing = self::fillKing($bKing, $bOpen);
         }
         $wCone = self::fillNorth($wp, ~$bWall);
         $bCone = self::fillSouth($bp, ~$wWall);
@@ -1370,8 +1303,9 @@ final class Mateless
             return false;
         }
         if (($wBish | $bBish) !== 0) {
-            $wBish = self::fillBishops($wBish, ~($wFixed | $bFixed));
-            $bBish = self::fillBishops($bBish, ~($wFixed | $bFixed));
+            $open = ~($wFixed | $bFixed);
+            $wBish = self::fillBishops($wBish, $open);
+            $bBish = self::fillBishops($bBish, $open);
             if ((((((($t1 = ($wBish << 8) | (($wBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $bCone) | ((((($t1 = ($bBish << 8) | (($bBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $wCone)) !== 0) {
                 return false;   // a bishop meets a pawn's path
             }
@@ -1429,8 +1363,12 @@ final class Mateless
             if ($wWall === $wWallBefore && $bWall === $bWallBefore && $wf === $wFixed && $bf === $bFixed) {
                 break;
             }
-            $w = self::fillKing($wKing, ~($wf | ((($t20 = (($bf >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t20 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearBlack));
-            $b = self::fillKing($bKing, ~($bf | ((($t21 = $wf << 8) << 1) & ~self::FILE_A) | ((($t21 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearWhite));
+            $w = $wKing;
+            $b = $bKing;
+            $wOpen = ~($wf | ((($t20 = (($bf >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t20 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearBlack);
+            $bOpen = ~($bf | ((($t21 = $wf << 8) << 1) & ~self::FILE_A) | ((($t21 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearWhite);
+            $w = self::fillKing($w, $wOpen);
+            $b = self::fillKing($b, $bOpen);
             if (($whiteFrozen && $w !== $wk) || ($blackFrozen && $b !== $bk)) {
                 return false;
             }
@@ -1452,8 +1390,9 @@ final class Mateless
             return false;
         }
         if (($wBish | $bBish) !== 0) {
-            $wBish = self::fillBishops($wBish, ~($wFixed | $bFixed));
-            $bBish = self::fillBishops($bBish, ~($wFixed | $bFixed));
+            $open = ~($wFixed | $bFixed);
+            $wBish = self::fillBishops($wBish, $open);
+            $bBish = self::fillBishops($bBish, $open);
             if ((((((($t1 = ($wBish << 8) | (($wBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $bCone) | ((((($t1 = ($bBish << 8) | (($bBish >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t1 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $wCone)) !== 0) {
                 return false;
             }
@@ -1677,10 +1616,17 @@ final class Mateless
             $bc = self::fillSouth($bCone, ~$wWall);
             $wStill = self::stillBishops($c->wb, $wf | $wBoxed, $bKing | $bBish);
             $bStill = self::stillBishops($c->bb, $bf | $bBoxed, $wKing | $wBish);
-            $w = self::fillKing($wKing, ~($wf | ((($t24 = (($bf >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t24 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearBlack | $wBoxed | $wStill));
-            $b = self::fillKing($bKing, ~($bf | ((($t25 = $wf << 8) << 1) & ~self::FILE_A) | ((($t25 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearWhite | $bBoxed | $bStill));
-            $wb = self::fillBishops($wBish, ~($wf | $bf));
-            $bb = self::fillBishops($bBish, ~($wf | $bf));
+            $w = $wKing;
+            $b = $bKing;
+            $wb = $wBish;
+            $bb = $bBish;
+            $open = ~($wf | $bf);
+            $wOpen = ~($wf | ((($t24 = (($bf >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t24 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearBlack | $wBoxed | $wStill);
+            $bOpen = ~($bf | ((($t25 = $wf << 8) << 1) & ~self::FILE_A) | ((($t25 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) | $nearWhite | $bBoxed | $bStill);
+            $w = self::fillKing($w, $wOpen);
+            $b = self::fillKing($b, $bOpen);
+            $wb = self::fillBishops($wb, $open);
+            $bb = self::fillBishops($bb, $open);
             $bt = ($t26 = $bTake | $b) | ((self::fillSouth($t26 & ~$bWall, ~$bWall) >> 8) & 0xFFFFFFFFFFFFFF);
             $wt = ($t27 = $wTake | $w) | (self::fillNorth($t27 & ~$wWall, ~$wWall) << 8);
             $changed = $wc !== $wCone || $bc !== $bCone || $wf !== $wFixed || $bf !== $bFixed || $w !== $wKing || $b !== $bKing || $wb !== $wBish || $bb !== $bBish || $bt !== $bTake || $wt !== $wTake;
@@ -1860,20 +1806,9 @@ final class Mateless
         return true;
     }
 
-    // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-    private static function lockBoard(array $b, int $side, int $castling, int $ask): int
+    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+    private static function simpleTest(array $b, int $side, int $ask): int
     {
-        $bishops = $b[self::WHITE | self::BISHOP] | $b[self::BLACK | self::BISHOP];
-        $simple = $b[self::WHITE | self::PAWN] | $b[self::BLACK | self::PAWN] | $b[self::WHITE | self::KING] | $b[self::BLACK | self::KING] | $bishops;
-        if (($b[self::WHITE] | $b[self::BLACK]) !== $simple) {
-            return self::rookOrQueenFree($b) ? 0 : self::boxedTest($b, $side, $castling, $ask);
-        }
-        if ($bishops === 0) {
-            $after = array_fill(0, 16, 0);
-            if (self::forcedStep($b, $side, $after)) {
-                return self::lockBoard($after, $side ^ self::WHITE, 0, $ask);
-            }
-        }
         $c = new Census();
         self::takeCensus($b, $side, $c);
         $held = $c->wp | $c->bp | ((($t29 = ($c->wp << 8) | (($c->bp >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t29 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
@@ -1897,18 +1832,32 @@ final class Mateless
                 }
             }
         }
-        if (($open & ($side === self::WHITE ? self::ASK_WHITE : self::ASK_BLACK)) !== 0 && $bishops === 0 && self::materStuck($b, $side)) {
+        if (($open & ($side === self::WHITE ? self::ASK_WHITE : self::ASK_BLACK)) !== 0 && ($c->wb | $c->bb) === 0 && self::materStuck($b, $side)) {
             $open &= ~($side === self::WHITE ? self::ASK_WHITE : self::ASK_BLACK);
         }
         return $ask & ~$open;
     }
 
+    // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+    private static function lockBoard(array $b, int $side, int $castling, int $ask): int
+    {
+        $bishops = $b[self::WHITE | self::BISHOP] | $b[self::BLACK | self::BISHOP];
+        $simple = $b[self::WHITE | self::PAWN] | $b[self::BLACK | self::PAWN] | $b[self::WHITE | self::KING] | $b[self::BLACK | self::KING] | $bishops;
+        if (($b[self::WHITE] | $b[self::BLACK]) !== $simple) {
+            return self::rookOrQueenFree($b) ? 0 : self::boxedTest($b, $side, $castling, $ask);
+        }
+        if ($bishops === 0) {
+            $after = array_fill(0, 16, 0);
+            if (self::forcedStep($b, $side, $after)) {
+                return self::simpleTest($after, $side ^ self::WHITE, $ask);
+            }
+        }
+        return self::simpleTest($b, $side, $ask);
+    }
+
     private static function lockTest(Position $p, int $ask): int
     {
-        if ($p->enPassant !== self::NO_SQUARE) {
-            return 0;
-        }
-        return self::lockBoard($p->bb, $p->side, $p->castling, $ask);
+        return $p->enPassant !== self::NO_SQUARE ? 0 : self::lockBoard($p->bb, $p->side, $p->castling, $ask);
     }
 
     // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1934,8 +1883,6 @@ final class Mateless
         }
         return $proven;
     }
-
-    // Is the side to move in a pawn's check?
 
     // ==== 9. The stuck mater and the stalemated side, move by move ====
 
@@ -1999,7 +1946,7 @@ final class Mateless
         return false;
     }
 
-    // After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+    // After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
     // a legal move? With quiet, a move that gives check counts as one that leaves it a move.
     private static function leavesAMove(array $b, int $side, int $from, int $to, int $kind, int $now, bool $two, bool $enPassant, bool $quiet): bool
     {
@@ -2119,8 +2066,6 @@ final class Mateless
         return $any || ($quiet ? $noneIsRight : !$check);
     }
 
-    // The stuck mater, for the side to move.
-
     // The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
     // has none or more than one.
     private static function onlyMove(array $b, int $side): int
@@ -2180,10 +2125,10 @@ final class Mateless
     }
 
     // The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-    // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-    private static function stalematedSide(Position $p, int $flagged): bool
+    // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+    // en passant right.
+    private static function stalematedOn(array $b, int $side, int $castling, int $flagged): bool
     {
-        $b = $p->bb;
         $mater = $flagged ^ self::WHITE;
         if ($b[$flagged] !== ($b[$flagged | self::PAWN] | $b[$flagged | self::KING])) {
             return false;
@@ -2191,11 +2136,8 @@ final class Mateless
         if (($b[$mater | self::KNIGHT] | $b[$mater | self::ROOK] | $b[$mater | self::QUEEN]) !== 0) {
             return false;
         }
-        if ($p->enPassant !== self::NO_SQUARE) {
-            return false;
-        }
-        if ($p->side === $mater) {
-            return self::everyMoveSticks($b, $mater, $p->castling, self::NO_SQUARE, true, false);
+        if ($side === $mater) {
+            return self::everyMoveSticks($b, $mater, $castling, self::NO_SQUARE, true, false);
         }
         $move = self::onlyMove($b, $flagged);
         if ($move < 0) {
@@ -2215,7 +2157,12 @@ final class Mateless
         $after[$flagged | (($b[$flagged | self::KING] & $f) !== 0 ? self::KING : self::PAWN)] ^= $f | $t;
         $after[$flagged] ^= $f | $t;
         $two = ($b[$flagged | self::PAWN] & $f) !== 0 && ($to === $from + 16 || $from === $to + 16);
-        return self::everyMoveSticks($after, $mater, $p->castling, $two ? ($from + $to) >> 1 : self::NO_SQUARE, true, true);
+        return self::everyMoveSticks($after, $mater, $castling, $two ? ($from + $to) >> 1 : self::NO_SQUARE, true, true);
+    }
+
+    private static function stalematedSide(Position $p, int $flagged): bool
+    {
+        return $p->enPassant === self::NO_SQUARE && self::stalematedOn($p->bb, $p->side, $p->castling, $flagged);
     }
 
     // Of the sides in ask not yet in proven, those it proves, with proven.
@@ -2467,8 +2414,6 @@ final class Mateless
             $c->limit = $cost;
         }
     }
-
-    // Can `open` be left to the helpers? Not the king's own square, and one of them for each square.
 
     // Every way of the mater's men from number j on to cover the net, after `cost` moves that cover `covered`.
     private static function coverNet(Clock $c, int $whole, int $j, int $cost, int $covered): void
@@ -3277,9 +3222,6 @@ final class Mateless
         return $before;
     }
 
-    // Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
-    // pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
-    // side has lost men.
     private static function materialProblem(Position $p): int
     {
         for ($i = 0; $i < 2; $i++) {
@@ -3300,12 +3242,16 @@ final class Mateless
         $fewest = array_fill(0, 9, 0);   // [j]: the fewest file changes for the pawns so far, from the first j starting files
         for ($i = 0; $i < 2; $i++) {
             $us = $i === 0 ? self::WHITE : self::BLACK;
+            $pawns = $p->bb[$us | self::PAWN];
             $pawnFile = self::FILE_A;
+            if (((self::fillNorth($pawns, self::ALL) << 8) & $pawns) === 0) {
+                continue;   // no two on one file: each may have stayed on its own
+            }
             for ($j = 0; $j < 9; $j++) {
                 $fewest[$j] = 0;
             }
             for ($file = 0; $file < 8; $file++) {
-                $n = self::count($p->bb[$us | self::PAWN] & $pawnFile);
+                $n = self::count($pawns & $pawnFile);
                 $pawnFile = $pawnFile << 1;
                 for ($one = 0; $one < $n; $one++) {
                     $left = $fewest[0];

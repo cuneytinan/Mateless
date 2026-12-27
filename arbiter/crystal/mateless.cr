@@ -354,7 +354,7 @@ module Mateless
     return a
   end
 
-  # Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+  # Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
   def self.en_passant_legal(p : Position, from : Int32, to : Int32) : Bool
     us = p.side
     them = us ^ WHITE
@@ -516,7 +516,7 @@ module Mateless
     return (rook_from(from, occupied(p)) | bishop_from(from, occupied(p))) & allowed
   end
 
-  # The flags of the move from . to of a man of this kind.
+  # The flags of the move from -> to of a man of this kind.
   @[AlwaysInline]
   def self.flags_of(p : Position, kind : Int32, from : Int32, to : Int32) : Int32
     if kind == PAWN
@@ -1036,33 +1036,6 @@ module Mateless
     return b | (r & (b >> 32))
   end
 
-  # The king's reach from k through the squares of m.
-  @[AlwaysInline]
-  def self.fill_king(k : UInt64, m : UInt64) : UInt64
-    not_a = m & ~FILE_A
-    not_h = m & ~FILE_H
-    last = 0_u64
-    w = k
-    while w != last
-      v = w | (w << 8) | (w >> 8)
-      last = w
-      w |= (v & m) | ((v << 1) & not_a) | ((v >> 1) & not_h)
-    end
-    return w
-  end
-
-  # The bishops' reach from b through the squares of m.
-  @[AlwaysInline]
-  def self.fill_bishops(b : UInt64, m : UInt64) : UInt64
-    last = 0_u64
-    w = b
-    while w != last
-      last = w
-      w |= diagonal(w) & m
-    end
-    return w
-  end
-
   # The squares a man of either side can take on: its king's reach, and on along the pawns' files.
   @[AlwaysInline]
   def self.takes_south(t : UInt64, wall : UInt64) : UInt64
@@ -1095,26 +1068,31 @@ module Mateless
     c.value.b_twin = twin_squares(c.value.bb)
   end
 
-  # The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-  def self.net_leaks(c : Pointer(Census), s : Pointer(Reach), flagged : Int32) : Bool
-    white = flagged == WHITE
-    hits = white ? diagonal(s.value.b_bish) | sideways(south(s.value.b_cone)) : diagonal(s.value.w_bish) | sideways(north(s.value.w_cone))
-    king = white ? s.value.w_king : s.value.b_king
-    free = ~((white ? s.value.w_cone : s.value.b_cone) | s.value.boxed | zone(white ? s.value.b_king : s.value.w_king) | hits)
-    spare = free & ~(white ? s.value.w_bish : s.value.b_bish)
-    two = (north(free) | south(free)) & sideways(free) & ~(white ? c.value.w_twin : c.value.b_twin)
+  # The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+  # ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+  # where the mater's king can; twins: where the second flight rule does not count.
+  @[AlwaysInline]
+  def self.net_catches(hits : UInt64, king : UInt64, bishops : UInt64, cone : UInt64, mater : UInt64, boxed : UInt64, twins : UInt64) : Bool
+    free = ~(cone | boxed | zone(mater) | hits)
+    spare = free & ~bishops
+    two = (north(free) | south(free)) & sideways(free) & ~twins
     return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0_u64
   end
 
   # Of the sides in ask, those whose king the net can catch.
-  @[AlwaysInline]
   def self.net_leaks_to(c : Pointer(Census), s : Pointer(Reach), ask : Int32) : Int32
     leaks = 0
-    if (ask & ASK_WHITE) != 0 && net_leaks(c, s, WHITE)
-      leaks |= ASK_WHITE
+    if (ask & ASK_WHITE) != 0
+      hits = diagonal(s.value.b_bish) | sideways(south(s.value.b_cone))
+      if net_catches(hits, s.value.w_king, s.value.w_bish, s.value.w_cone, s.value.b_king, s.value.boxed, c.value.w_twin)
+        leaks |= ASK_WHITE
+      end
     end
-    if (ask & ASK_BLACK) != 0 && net_leaks(c, s, BLACK)
-      leaks |= ASK_BLACK
+    if (ask & ASK_BLACK) != 0
+      hits = diagonal(s.value.w_bish) | sideways(north(s.value.w_cone))
+      if net_catches(hits, s.value.b_king, s.value.b_bish, s.value.b_cone, s.value.w_king, s.value.boxed, c.value.b_twin)
+        leaks |= ASK_BLACK
+      end
     end
     return leaks
   end
@@ -1125,8 +1103,8 @@ module Mateless
     return ((w_cone & RANK_8) | (b_cone & RANK_1) | (north(sideways(w_cone)) & b_cone)) != 0_u64
   end
 
-  # One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-  # . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+  # One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+  # -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
   # structure leaks whichever side is asked about, otherwise the sets the net reads.
   def self.lock_level(c : Pointer(Census), out_ : Pointer(Reach)) : Bool
     wp = c.value.wp
@@ -1153,8 +1131,27 @@ module Mateless
       if w_wall == w_wall_before && b_wall == b_wall_before && wf == w_fixed && bf == b_fixed
         break
       end
-      w = fill_king(w_king, ~(wf | sideways(south(bf))))
-      b = fill_king(b_king, ~(bf | sideways(north(wf))))
+      w = w_king
+      b = b_king
+      w_open = ~(wf | sideways(south(bf)))
+      b_open = ~(bf | sideways(north(wf)))
+      # both kings' reaches in one loop, two steps a round: a processor works on the two at once
+      w_east = w_open & ~FILE_A
+      w_west = w_open & ~FILE_H
+      b_east = b_open & ~FILE_A
+      b_west = b_open & ~FILE_H
+      w_seen = 0_u64
+      b_seen = 0_u64
+      while ((w ^ w_seen) | (b ^ b_seen)) != 0_u64
+        v = w | (w << 8) | (w >> 8)
+        u = b | (b << 8) | (b >> 8)
+        w_seen = w | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west)
+        b_seen = b | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west)
+        v = w_seen | (w_seen << 8) | (w_seen >> 8)
+        u = b_seen | (b_seen << 8) | (b_seen >> 8)
+        w = w_seen | (v & w_open) | ((v << 1) & w_east) | ((v >> 1) & w_west)
+        b = b_seen | (u & b_open) | ((u << 1) & b_east) | ((u >> 1) & b_west)
+      end
       bt = takes_south(b_take | b, b_wall)
       wt = takes_north(w_take | w, w_wall)
       changed = wf != w_fixed || bf != b_fixed || w != w_king || b != b_king || bt != b_take || wt != w_take
@@ -1173,8 +1170,22 @@ module Mateless
       return false
     end
     if (w_bish | b_bish) != 0_u64
-      w_bish = fill_bishops(w_bish, ~(w_fixed | b_fixed))
-      b_bish = fill_bishops(b_bish, ~(w_fixed | b_fixed))
+      open = ~(w_fixed | b_fixed)
+      # and both sides' bishops
+      open_east = open & ~FILE_A
+      open_west = open & ~FILE_H
+      wb_seen = 0_u64
+      bb_seen = 0_u64
+      while ((w_bish ^ wb_seen) | (b_bish ^ bb_seen)) != 0_u64
+        v = (w_bish << 8) | (w_bish >> 8)
+        u = (b_bish << 8) | (b_bish >> 8)
+        wb_seen = w_bish | ((v << 1) & open_east) | ((v >> 1) & open_west)
+        bb_seen = b_bish | ((u << 1) & open_east) | ((u >> 1) & open_west)
+        v = (wb_seen << 8) | (wb_seen >> 8)
+        u = (bb_seen << 8) | (bb_seen >> 8)
+        w_bish = wb_seen | ((v << 1) & open_east) | ((v >> 1) & open_west)
+        b_bish = bb_seen | ((u << 1) & open_east) | ((u >> 1) & open_west)
+      end
       if ((diagonal(w_bish) & b_cone) | (diagonal(b_bish) & w_cone)) != 0_u64
         return false # a bishop meets a pawn's path
       end
@@ -1189,26 +1200,32 @@ module Mateless
     return true
   end
 
-  # Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-  # square, no two bishops of one side on one colour.
-  def self.lock_test(p : Position, ask : Int32) : Int32
-    if p.en_passant != NO_SQUARE
+  # Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+  # bishops of one side on one colour.
+  def self.lock_census(c : Pointer(Census), ask : Int32) : Int32
+    if (c.value.w_twin | c.value.b_twin) != 0_u64
       return 0
     end
-    pieces = men(p, WHITE | KNIGHT) | men(p, WHITE | ROOK) | men(p, WHITE | QUEEN) | men(p, BLACK | KNIGHT) | men(p, BLACK | ROOK) | men(p, BLACK | QUEEN)
+    s = Reach.new
+    if !lock_level(c, pointerof(s))
+      return 0
+    end
+    return ask & ~net_leaks_to(c, pointerof(s), ask)
+  end
+
+  # The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+  def self.lock_board(b : Pointer(UInt64), ask : Int32) : Int32
+    pieces = b[WHITE | KNIGHT] | b[WHITE | ROOK] | b[WHITE | QUEEN] | b[BLACK | KNIGHT] | b[BLACK | ROOK] | b[BLACK | QUEEN]
     if pieces != 0_u64
       return 0
     end
     c = Census.new
-    take_census(p.bb, pointerof(c))
-    if (c.w_twin | c.b_twin) != 0_u64
-      return 0
-    end
-    s = Reach.new
-    if !lock_level(pointerof(c), pointerof(s))
-      return 0
-    end
-    return ask & ~net_leaks_to(pointerof(c), pointerof(s), ask)
+    take_census(b, pointerof(c))
+    return lock_census(pointerof(c), ask)
+  end
+
+  def self.lock_test(p : Position, ask : Int32) : Int32
+    return p.en_passant != NO_SQUARE ? 0 : lock_board(p.bb, ask)
   end
 
   # Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1564,15 +1581,20 @@ module Mateless
         return PROMOTED
       end
     end
-    fewest = Pointer(Int32).malloc(9) # [j]: the fewest file changes for the pawns so far, from the first j starting files
+    fewest_room = uninitialized Int32[9] # [j]: the fewest file changes for the pawns so far, from the first j starting files
+    fewest = fewest_room.to_unsafe
     0.upto(2 &- 1) do |i|
       us = i == 0 ? WHITE : BLACK
+      pawns = men(p, us | PAWN)
       pawn_file = FILE_A
+      if (north(fill_north(pawns, ALL)) & pawns) == 0_u64
+        next # no two on one file: each may have stayed on its own
+      end
       0.upto(9 &- 1) do |j|
         fewest[j] = 0
       end
       0.upto(8 &- 1) do |file|
-        n = (men(p, us | PAWN) & pawn_file).popcount.to_i32!
+        n = (pawns & pawn_file).popcount.to_i32!
         pawn_file = pawn_file << 1
         0.upto(n &- 1) do |_|
           left = fewest[0]
@@ -1767,7 +1789,8 @@ module Mateless
   # have given: both colours start alike.
   def self.read_castling(p : Position, text : Pointer(UInt8), from : Int32, to : Int32) : Nil
     king_file = -1
-    rook_files = Pointer(Int32).malloc(2)
+    rook_files_room = uninitialized Int32[2]
+    rook_files = rook_files_room.to_unsafe
     rook_files[0] = -1
     rook_files[1] = -1
     p.castling = 0
@@ -1851,8 +1874,10 @@ module Mateless
 
   # Reads the n bytes of a FEN. Strict refuses what no game can reach; READ or why it is refused.
   def self.read_fen_bytes(p : Position, text : Pointer(UInt8), n : Int32, strict : Bool) : Int32
-    start = Pointer(Int32).malloc(6)
-    end_ = Pointer(Int32).malloc(6)
+    start_room = uninitialized Int32[6]
+    start = start_room.to_unsafe
+    end__room = uninitialized Int32[6]
+    end_ = end__room.to_unsafe
     fields = 0
     i = 0
     build_tables()

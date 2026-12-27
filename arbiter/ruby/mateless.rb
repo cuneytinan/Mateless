@@ -38,19 +38,11 @@ module Mateless
   RANK_8 = 0xFF00000000000000
   DARK_SQUARES = 0xAA55AA55AA55AA55   # a1 is dark
 
-  # The two squares beside every square of the set.
-
   # Every square of the set and its eight neighbours.
   def self.zone(w)
     v = (w | (w << 8) | (w >> 8)) & ALL
     return v | ((v << 1) & 0xFEFEFEFEFEFEFEFE) | ((v >> 1) & 0x7F7F7F7F7F7F7F7F)
   end
-
-  # The four diagonal neighbours of every square of the set.
-
-  # What pawns attack: White's north, Black's south.
-
-  # One step the way a side's pawns go.
 
   # The tables, filled once by build_tables.
 
@@ -255,7 +247,7 @@ module Mateless
     return a
   end
 
-  # Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+  # Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
   def self.en_passant_legal(p, from, to)
     us = p.side
     them = us ^ WHITE
@@ -420,7 +412,7 @@ module Mateless
     return (ROOK_FROM[from][(p.bb[WHITE] | p.bb[BLACK]) & ROOK_MASK[from]] | BISHOP_FROM[from][(p.bb[WHITE] | p.bb[BLACK]) & BISHOP_MASK[from]]) & allowed
   end
 
-  # The flags of the move from . to of a man of this kind.
+  # The flags of the move from -> to of a man of this kind.
   def self.flags_of(p, kind, from, to)
     if kind == PAWN
       if to == p.en_passant
@@ -823,16 +815,17 @@ module Mateless
 
   # The bishops' reach from b through the squares of m.
   def self.fill_bishops(b, m)
+    not_a = m & 0xFEFEFEFEFEFEFEFE
+    not_h = m & 0x7F7F7F7F7F7F7F7F
     last = 0
     w = b
     while w != last
+      v = ((w << 8) | (w >> 8)) & ALL
       last = w
-      w |= ((((t1 = ((w << 8) | (w >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F)) & m
+      w |= ((v << 1) & not_a) | ((v >> 1) & not_h)
     end
     return w
   end
-
-  # The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 
   # Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
   # at most one; the king squares where it may not be used.
@@ -853,33 +846,36 @@ module Mateless
     c.b_twin = twin_squares(c.bb)
   end
 
-  # The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-  def self.net_leaks(c, s, flagged)
-    white = flagged == WHITE
-    hits = white ? (((t1 = ((s.b_bish << 8) | (s.b_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t8 = s.b_cone >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t8 >> 1) & 0x7F7F7F7F7F7F7F7F) : (((t1 = ((s.w_bish << 8) | (s.w_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t9 = (s.w_cone << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t9 >> 1) & 0x7F7F7F7F7F7F7F7F)
-    king = white ? s.w_king : s.b_king
-    free = ((white ? s.w_cone : s.b_cone) | s.boxed | zone(white ? s.b_king : s.w_king) | hits) ^ ALL
-    spare = free & ~(white ? s.w_bish : s.b_bish)
-    two = ((free << 8) | (free >> 8)) & (((free << 1) & 0xFEFEFEFEFEFEFEFE) | ((free >> 1) & 0x7F7F7F7F7F7F7F7F)) & ~(white ? c.w_twin : c.b_twin)
+  # The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+  # ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+  # where the mater's king can; twins: where the second flight rule does not count.
+  def self.net_catches(hits, king, bishops, cone, mater, boxed, twins)
+    free = (cone | boxed | zone(mater) | hits) ^ ALL
+    spare = free & ~bishops
+    two = ((free << 8) | (free >> 8)) & (((free << 1) & 0xFEFEFEFEFEFEFEFE) | ((free >> 1) & 0x7F7F7F7F7F7F7F7F)) & ~twins
     return (hits & king & ~((((spare << 1) & 0xFEFEFEFEFEFEFEFE) | ((spare >> 1) & 0x7F7F7F7F7F7F7F7F) | (spare << 8) | (spare >> 8) | two) & ALL)) != 0
   end
 
   # Of the sides in ask, those whose king the net can catch.
   def self.net_leaks_to(c, s, ask)
     leaks = 0
-    if (ask & ASK_WHITE) != 0 && net_leaks(c, s, WHITE)
-      leaks |= ASK_WHITE
+    if (ask & ASK_WHITE) != 0
+      hits = (((t1 = ((s.b_bish << 8) | (s.b_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t8 = s.b_cone >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t8 >> 1) & 0x7F7F7F7F7F7F7F7F)
+      if net_catches(hits, s.w_king, s.w_bish, s.w_cone, s.b_king, s.boxed, c.w_twin)
+        leaks |= ASK_WHITE
+      end
     end
-    if (ask & ASK_BLACK) != 0 && net_leaks(c, s, BLACK)
-      leaks |= ASK_BLACK
+    if (ask & ASK_BLACK) != 0
+      hits = (((t1 = ((s.w_bish << 8) | (s.w_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F) | (((t9 = (s.w_cone << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t9 >> 1) & 0x7F7F7F7F7F7F7F7F)
+      if net_catches(hits, s.b_king, s.b_bish, s.b_cone, s.w_king, s.boxed, c.b_twin)
+        leaks |= ASK_BLACK
+      end
     end
     return leaks
   end
 
-  # Can a pawn promote, or a pawn capture a pawn?
-
-  # One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-  # . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+  # One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+  # -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
   # structure leaks whichever side is asked about, otherwise the sets the net reads.
   def self.lock_level(c, out)
     wp = c.wp
@@ -906,8 +902,12 @@ module Mateless
       if w_wall == w_wall_before && b_wall == b_wall_before && wf == w_fixed && bf == b_fixed
         break
       end
-      w = fill_king(w_king, (wf | (((t12 = bf >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t12 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL)
-      b = fill_king(b_king, (bf | (((t13 = (wf << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t13 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL)
+      w = w_king
+      b = b_king
+      w_open = (wf | (((t12 = bf >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t12 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL
+      b_open = (bf | (((t13 = (wf << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t13 >> 1) & 0x7F7F7F7F7F7F7F7F)) ^ ALL
+      w = fill_king(w, w_open)
+      b = fill_king(b, b_open)
       bt = (t14 = b_take | b) | (fill_south(t14 & ~b_wall, b_wall ^ ALL) >> 8)
       wt = ((t15 = w_take | w) | (fill_north(t15 & ~w_wall, w_wall ^ ALL) << 8)) & ALL
       changed = wf != w_fixed || bf != b_fixed || w != w_king || b != b_king || bt != b_take || wt != w_take
@@ -926,8 +926,9 @@ module Mateless
       return false
     end
     if (w_bish | b_bish) != 0
-      w_bish = fill_bishops(w_bish, (w_fixed | b_fixed) ^ ALL)
-      b_bish = fill_bishops(b_bish, (w_fixed | b_fixed) ^ ALL)
+      open = (w_fixed | b_fixed) ^ ALL
+      w_bish = fill_bishops(w_bish, open)
+      b_bish = fill_bishops(b_bish, open)
       if ((((((t1 = ((w_bish << 8) | (w_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F)) & b_cone) | (((((t1 = ((b_bish << 8) | (b_bish >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t1 >> 1) & 0x7F7F7F7F7F7F7F7F)) & w_cone)) != 0
         return false   # a bishop meets a pawn's path
       end
@@ -942,18 +943,9 @@ module Mateless
     return true
   end
 
-  # Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-  # square, no two bishops of one side on one colour.
-  def self.lock_test(p, ask)
-    if p.en_passant != NO_SQUARE
-      return 0
-    end
-    pieces = p.bb[WHITE | KNIGHT] | p.bb[WHITE | ROOK] | p.bb[WHITE | QUEEN] | p.bb[BLACK | KNIGHT] | p.bb[BLACK | ROOK] | p.bb[BLACK | QUEEN]
-    if pieces != 0
-      return 0
-    end
-    c = Census.new
-    take_census(p.bb, c)
+  # Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+  # bishops of one side on one colour.
+  def self.lock_census(c, ask)
     if (c.w_twin | c.b_twin) != 0
       return 0
     end
@@ -962,6 +954,21 @@ module Mateless
       return 0
     end
     return ask & ~net_leaks_to(c, s, ask)
+  end
+
+  # The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+  def self.lock_board(b, ask)
+    pieces = b[WHITE | KNIGHT] | b[WHITE | ROOK] | b[WHITE | QUEEN] | b[BLACK | KNIGHT] | b[BLACK | ROOK] | b[BLACK | QUEEN]
+    if pieces != 0
+      return 0
+    end
+    c = Census.new
+    take_census(b, c)
+    return lock_census(c, ask)
+  end
+
+  def self.lock_test(p, ask)
+    return p.en_passant != NO_SQUARE ? 0 : lock_board(p.bb, ask)
   end
 
   # Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -986,8 +993,6 @@ module Mateless
     end
     return proven
   end
-
-  # Is the side to move in a pawn's check?
 
   # ==== 11. The searches ====
 
@@ -1293,9 +1298,6 @@ module Mateless
     return before
   end
 
-  # Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
-  # pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
-  # side has lost men.
   def self.material_problem(p)
     0.upto(1) do |i|
       us = i == 0 ? WHITE : BLACK
@@ -1315,12 +1317,16 @@ module Mateless
     fewest = Array.new(9, 0)   # [j]: the fewest file changes for the pawns so far, from the first j starting files
     0.upto(1) do |i|
       us = i == 0 ? WHITE : BLACK
+      pawns = p.bb[us | PAWN]
       pawn_file = FILE_A
+      if ((fill_north(pawns, ALL) << 8) & pawns) == 0
+        next   # no two on one file: each may have stayed on its own
+      end
       0.upto(8) do |j|
         fewest[j] = 0
       end
       0.upto(7) do |file|
-        n = count(p.bb[us | PAWN] & pawn_file)
+        n = count(pawns & pawn_file)
         pawn_file = (pawn_file << 1) & ALL
         0.upto(n - 1) do |_one|
           left = fewest[0]

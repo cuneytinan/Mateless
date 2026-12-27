@@ -36,7 +36,7 @@ class Java(Lang):
     def newarr(l,t,n): return f'new {l.tname(t)}[{n}]'
     def newstruct(l,n): return f'new {n}()'
     def d_enum(l,d):
-        for n,v,line in d['items']: l.w(f'public static final int {l.ename(n)} = {v};')
+        for n,v,line in d['items']: l.w(f'{"private" if l.u.lock else "public"} static final int {l.ename(n)} = {v};')
     def d_global(l,g):
         t=l.tname(g.ty)
         if g.init is None: l.w(f'private static final {t} {g.out} = {l.newarr(g.ty[1],g.n)};')
@@ -52,7 +52,7 @@ class Java(Lang):
             line+=x
         l.w(l.IND+line.rstrip())
     def d_struct(l,s):
-        l.w(f'public static final class {s["name"]} {{'); l.level+=1
+        l.w(f'{"private" if l.u.lock and s["name"]!="Pieces" else "public"} static final class {s["name"]} {{'); l.level+=1
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); t=l.tname(f['ty']); n=l.field(f['name'])
             if f['n'] and is_struct(f['ty'][1]): l.w(f'final {t} {n} = {{{", ".join(["new "+f["ty"][1][1]+"()"]*f["n"])}}};')
@@ -111,5 +111,18 @@ def build(full):
     u=Unit(full); l=Java(u); l.level=1; body=l.run()
     starts=''.join(f'        setStart(s.{x});\n' for x in (['seen','drawn','ruleSeen','ruleDead'] if full else ['seen']))
     return HEAD%(', full version' if full else '','import java.util.Arrays;\n' if full else '')+body+TAIL.replace('@STARTS@',starts)
+LOCK_TAIL='''
+    /** The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. */
+    public static Pieces fromFen(String fen) {
+        Pieces p = new Pieces();
+        readPieces(p, fen.getBytes(StandardCharsets.ISO_8859_1), fen.length());
+        return p;
+    }
+}
+'''
+def make_lock(v):
+    full=v=='lock-full'; l=Java(Unit(full,True)); l.level=1; body=l.run()
+    head=''.join('// '+x+'\n' for x in about(full))+'import java.nio.charset.StandardCharsets;\n\npublic final class Lock {\n    private Lock() { }\n\n'
+    write('java',v,'Lock.java',head+body.rstrip('\n')+'\n'+LOCK_TAIL)
 def make(v):
     write('java',v,'Mateless.java',build(v=='full')); write('java',v,'Test.java',test('Test.java',v=='full'))

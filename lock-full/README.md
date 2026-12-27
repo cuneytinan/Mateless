@@ -1,15 +1,14 @@
 # The full lock detector, alone
 
-The lock detector of [Mateless](https://github.com/cuneytinan/Mateless)'s full version, in its
-simplest form, in 23 languages, the same ones as the fast version's
-([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)). Each is 600 to 1,000 lines (Rust,
-as rustfmt lays it out, 1,170) and uses its language's standard library only. All of them are the same
-algorithm, line for line, and all give the answers of Mateless's full version on the 66,903 positions
-of `positions.tsv`.
+The lock detector of [Mateless](https://github.com/cuneytinan/Mateless)'s full version, in 23
+languages, the same ones as the fast version's
+([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)), written for speed. Each version is one
+file of 1,100 to 3,000 lines on its language's standard library. All of them are the same algorithm, step
+for step, and all give the answers of Mateless's full version on the 66,914 positions of `positions.tsv`.
 
 [Türkçe](README.tr.md) · [The fast version](https://github.com/cuneytinan/Mateless/tree/main/lock)
 
-**Which one?** The fast version is two hundred lines, returns at once when a knight, rook or queen
+**Which one?** The fast version is a few hundred lines, returns at once when a knight, rook or queen
 stands, and finds the locks of real games: it is the one proposed to Lichess. The full one proves
 more, rarely needed in play, at the price of more code. The rest of the full version, with the board,
 the moves and a game, is in [`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full),
@@ -70,6 +69,8 @@ detector proves a little less, never wrongly.
 ```
 pieces = fromFen(fen)              // or fill Pieces from your own bitboards
 cannotBeMated(pieces, white)       // true: White (false: Black) can never be mated
+neverMated(pieces)                 // both sides, in the time of one: 1 White, 2 Black, 3 both (a dead
+                                   // position), 0 neither
 ```
 
 Its two halves can be called apart, `locked` and `stalematedFlagged` (the last rule), so that a
@@ -101,6 +102,10 @@ stands, the king may still castle away, so it holds nothing. Mateless also drops
 files disagree with the other side's (one castling skeleton for both); this version keeps such a
 right, so on such a FEN it may prove less than Mateless, never more.
 
+JavaScript and TypeScript count fast in 32 bits, not in 64, so there each set is two numbers,
+`whitePawnsLo` (a1 to h4) and `whitePawnsHi` (a5 to h8). Elixir makes its pieces with
+`Lock.new(white_king: …, black_king: …)`, a field left out being empty.
+
 ## The languages
 
 | language | folder | test, from inside the folder | tested with |
@@ -108,23 +113,23 @@ right, so on such a FEN it may prove less than Mateless, never more.
 | C | [`c/`](c/) | `cc -O2 -o test test.c lock.c && ./test` | GCC 13.3, Clang 18 |
 | C++ | [`cpp/`](cpp/) | `c++ -std=c++17 -O2 -o test test.cpp && ./test` | GCC 13.3, Clang 18 |
 | C# | [`csharp/`](csharp/) | `dotnet run -c Release -- ../positions.tsv` | .NET 8 |
-| Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr -- ../positions.tsv` | Crystal 1.14 |
+| Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr -- ../positions.tsv` | Crystal 1.11 |
 | Dart | [`dart/`](dart/) | `dart run test.dart` | Dart 3.14 (needs 3.0 or later) |
-| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex test.exs` | Elixir 1.14, 1.18 |
-| Go | [`go/`](go/) | `go test -v` | Go 1.24 |
+| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex test.exs` | Elixir 1.14 |
+| Go | [`go/`](go/) | `go test -v` | Go 1.27 |
 | Haskell | [`haskell/`](haskell/) | `ghc -O2 -outputdir build -o test Test.hs && ./test` | GHC 9.4 |
 | Java | [`java/`](java/) | `javac Lock.java Test.java && java Test` | Java 21 (needs 17 or later) |
 | JavaScript | [`javascript/`](javascript/) | `node test.mjs` | Node 22 |
-| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Lock.kt Test.kt -include-runtime -d lock.jar && java -jar lock.jar` | Kotlin 1.3, 2.1 |
-| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (needs 5.3 or later) |
+| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Lock.kt Test.kt -include-runtime -d lock.jar && java -jar lock.jar` | Kotlin 1.3 |
+| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (needs 5.4 or later) |
 | Nim | [`nim/`](nim/) | `nim c -d:release --hints:off -r test.nim` | Nim 1.6 |
-| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -o test lock.mli lock.ml test.ml && ./test` | OCaml 4.14 |
-| Pascal | [`pascal/`](pascal/) | `fpc -O2 test.pas && ./test` | Free Pascal 3.2 |
+| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -O3 -unsafe -inline 200 -o test lock.mli lock.ml test.ml && ./test` | OCaml 4.14 |
+| Pascal | [`pascal/`](pascal/) | `fpc -O3 test.pas && ./test` | Free Pascal 3.2 |
 | PHP | [`php/`](php/) | `php test.php` | PHP 8.3 |
 | Python | [`python/`](python/) | `python3 test.py` | Python 3.13 |
 | Ruby | [`ruby/`](ruby/) | `ruby test.rb` | Ruby 3.3 (needs 3.0 or later) |
-| Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.97 |
-| Scala | [`scala/`](scala/) | `scalac Lock.scala Test.scala && scala Test` | Scala 2.11, 3.8 (from 3.5 on: `scala run -cp . -M Test`) |
+| Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.100 |
+| Scala | [`scala/`](scala/) | `scalac Lock.scala Test.scala && scala Test` | Scala 2.11; not compiled with 2.13 or 3 yet |
 | Swift | [`swift/`](swift/) | `swiftc -O -o test Lock.swift Test.swift && ./test` | Swift 6.1 |
 | TypeScript | [`typescript/`](typescript/) | `node test.ts` | Node 22.18 or later (it strips the types); `tsc --strict` checks them |
 | Zig | [`zig/`](zig/) | `zig run -O ReleaseFast test.zig` | Zig 0.17 |
@@ -133,11 +138,11 @@ On the web, the Dart version works compiled to WebAssembly. Dart compiled to Jav
 integers and refuses to build it; there, call the JavaScript version.
 
 `fromFen` does not check the FEN. The answers hold for positions a game can reach; on any other board
-(a king missing, the two side by side, a pawn on the last rank) every language still returns, with the
-same answer, but the answer means nothing.
+every language still returns, with the same answer: false when a king is missing or the two stand side by
+side.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each test answers both sides for
-every position and prints `<language>: 66903 positions, 0 wrong`.
+every position and prints `<language>: 66914 positions, 0 wrong`.
 
 ## How it was tested
 
@@ -162,9 +167,11 @@ the Mateless repository (`lockCannotMate`). The positions are:
   without bishops, with a promotion or a double step among its moves), from chasolver's list of 19
   November and positions a move or two on, with their mirror images and near misses;
 - locks with two or three open pairs, made by pulling apart the rams of locks with one, and near
-  misses: no other position here decides that rule for more than one pair.
+  misses: no other position here decides that rule for more than one pair;
+- eleven positions, each of which catches a change in the detector that all the others let through. We
+  looked for such changes one by one: 2,376 in the C version.
 
-Of the 39,306 answers "can never be mated", 31,113 are the fast version's. The rest come from the
+Of the 39,313 answers "can never be mated", 31,116 are the fast version's. The rest come from the
 rules added here:
 
 | rule | answers |
@@ -173,23 +180,58 @@ rules added here:
 | the new level: twin bishops, the stalemate guard, the check seed | 5,663 |
 | the forced step | 618 |
 | boxed knights, rooks and queens (466 of them with a still bishop or a king among the walls) | 580 |
-| the stalemated flagged side | 114 |
+| the stalemated flagged side | 117 |
 | open pawn pairs (585 of them with two pairs, 300 with three) | 993 |
-| the stuck mater | 78 |
+| the stuck mater | 79 |
 
-The first 20 languages also give Mateless's answers on 183,461 other positions, on 206,149 positions
-written to try the castling field (king, rooks and bishops on the first rank over a pawn chain,
-under every castling field the board allows) and on 848,240 positions of kings, pawns and bishops
-only (the endings of chasolver's lists and of Lichess, and positions one and two moves on), where
-the stalemated flagged side proves 785 answers. Dart, Elixir and Swift, added in December 2026, give
-the JavaScript version's answers on 415,902 other positions, 120,000 of them written to try the
-castling field.
+The C version also gave the answers of the version before it, which was written apart, on 100 million
+positions changed at random, 40 million of them by the fast detector. The other languages give C's answers
+on 110,000 more: broken FENs, boards no game can reach, and positions of real games.
 
 The labels are checked by `tools/lock-full-positions.js` in the Mateless repository.
 
-These versions are meant to be read and carried into other programs. The quick implementations are
-Mateless's own, in its [`site/second/`](https://github.com/cuneytinan/Mateless/tree/main/site/second):
-`mateless.js` and `rust/src/lock.rs` (also as WebAssembly). How each rule works, and how it was checked:
+## How fast
+
+The average time to read a position of `positions.tsv` from its FEN and answer for both sides, on one core
+of a 2-vCPU cloud machine, the test's own work (reading the lines, comparing the answers) included.
+Starting the program is not counted:
+
+| language | µs |
+|---|---|
+| Zig | 0.40 |
+| C | 0.40 |
+| C++ | 0.43 |
+| Rust | 0.52 |
+| Go | 0.54 |
+| Crystal | 0.77 |
+| OCaml | 0.88 |
+| Nim | 0.98 |
+| Pascal | 1.00 |
+| C# | 1.17 |
+| Scala | 1.27 |
+| Java | 1.41 |
+| Dart | 1.54 |
+| Kotlin | 1.71 |
+| JavaScript | 1.83 |
+| TypeScript | 2.2 |
+| Swift | 4.1 |
+| Haskell | 4.3 |
+| PHP | 17.1 |
+| Lua | 22 |
+| Elixir | 25 |
+| Python | 64 |
+| Ruby | 95 |
+
+What makes it fast is told in the
+[fast version's README](https://github.com/cuneytinan/Mateless/tree/main/lock#why-it-is-fast). Here each rule
+is asked only where its own situation is on the board, the cheapest question first.
+
+All 23 files are written from one source by one program, `tools/arbiter/` in the Mateless repository, so
+the steps are the same in each. To change something, change the source there and run
+`python3 tools/arbiter/build.py`. The same source gives the detector inside
+[`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full) and inside the full version's
+own engine, [`site/second/`](https://github.com/cuneytinan/Mateless/tree/main/site/second): `mateless.js`,
+`rust/src/lock_core.rs` and WebAssembly. How each rule works, and how it was checked:
 [docs/DESIGN-FULL.md](https://github.com/cuneytinan/Mateless/blob/main/docs/DESIGN-FULL.md).
 
 ## Licence

@@ -13,7 +13,8 @@
  * The source is in layers, one ES module each (src/); tools/build.js joins them into mateless.js,
  * one dependency-free file. Mateless itself, what this library adds:
  *   material.js   rung 1: the material test
- *   lock.js       rung 2: the lock detector, and the two static tests together
+ *   lock-core.js  rung 2: the lock detector itself, on bitboards
+ *   lock.js       when to ask it, its certificates, and the two static tests together
  *   domino.js     rung 3: the Domino search
  *   ladder.js     when each rung is asked, and the two flags a game keeps
  * Around it, so that it runs on its own:
@@ -375,6 +376,21 @@ class CastlingFiles {
   get isStandard() { return this.skeleton === STANDARD_SKELETON; }
 }
 const STANDARD_FILES = new CastlingFiles();
+/** The castling files of a FEN: the king's file and the rooks' (-1: no right on that side). They never change, so every
+    position with the same ones shares them. */
+const KNOWN_FILES = new Array(8 * 81).fill(null);
+KNOWN_FILES[4 * 81 + 9 * 8 + 1] = STANDARD_FILES;
+function castlingFilesOf(king, kingRook, queenRook) {
+  const i = 81 * king + 9 * (kingRook + 1) + queenRook + 1;
+  if (KNOWN_FILES[i] === null) {
+    const digits = [0, 0, 0, 0, 0, 0, 0, 0];
+    digits[king] = 3;
+    if (kingRook >= 0) digits[kingRook] = 1;
+    if (queenRook >= 0) digits[queenRook] = 2;
+    KNOWN_FILES[i] = new CastlingFiles(digits.join(''));
+  }
+  return KNOWN_FILES[i];
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // 4. Position
@@ -441,6 +457,15 @@ class Position {
     this.lo[piece & WHITE] &= ~SQ_LO[sq]; this.hi[piece & WHITE] &= ~SQ_HI[sq];
   }
 
+  /** Puts a man (or 0) on a square and returns the one that stood there. */
+  replace(sq, piece) {
+    const before = this.board[sq], lo = this.lo, hi = this.hi, bLo = SQ_LO[sq], bHi = SQ_HI[sq];
+    if (before) { lo[before] &= ~bLo; hi[before] &= ~bHi; lo[before & WHITE] &= ~bLo; hi[before & WHITE] &= ~bHi; }
+    if (piece) { lo[piece] |= bLo; hi[piece] |= bHi; lo[piece & WHITE] |= bLo; hi[piece & WHITE] |= bHi; }
+    this.board[sq] = piece;
+    return before;
+  }
+
   /** The square of the king of `color`. */
   kingSquare(color) {
     const lo = this.lo[color | KING];
@@ -481,6 +506,18 @@ function attackedBy(pos, sq, by, occLo, occHi) {
 /** Is `sq` attacked by a piece of colour `by`? Pieces block rays as they stand. */
 function isAttacked(pos, sq, by) {
   return attackedBy(pos, sq, by, pos.lo[0] | pos.lo[8], pos.hi[0] | pos.hi[8]);
+}
+
+/** The men of colour `by` that attack `sq`, its king left out, returned through attackersLo / attackersHi. */
+let attackersLo = 0, attackersHi = 0;
+function findAttackers(pos, sq, by) {
+  const lo = pos.lo, hi = pos.hi, i = 2 * sq, occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
+  const pawnFrom = by === WHITE ? BLACK_PAWN_ATTACKS : WHITE_PAWN_ATTACKS;
+  const r = rookIndex(sq, occLo, occHi), b = bishopIndex(sq, occLo, occHi);
+  attackersLo = (pawnFrom[i] & lo[by | PAWN]) | (KNIGHT_STEPS[i] & lo[by | KNIGHT]) |
+                (ROOK_LO[r] & (lo[by | ROOK] | lo[by | QUEEN])) | (BISHOP_LO[b] & (lo[by | BISHOP] | lo[by | QUEEN]));
+  attackersHi = (pawnFrom[i + 1] & hi[by | PAWN]) | (KNIGHT_STEPS[i + 1] & hi[by | KNIGHT]) |
+                (ROOK_HI[r] & (hi[by | ROOK] | hi[by | QUEEN])) | (BISHOP_HI[b] & (hi[by | BISHOP] | hi[by | QUEEN]));
 }
 
 /** Is the side to move in check? */
@@ -963,11 +1000,15 @@ function growUndo(pos) {
   pos.undo = undo; pos.undoHalfmove = half;
 }
 
-/** The generated move from → to, or -1 when it is not legal. */
-function findLegalMove(pos, from, to, buffer = new Int32Array(MOVE_STRIDE)) {
-  const count = generateLegalMoves(pos, buffer, 0), wanted = from | (to << 6);
-  for (let k = 0; k < count; k++) if ((buffer[k] & 4095) === wanted) return buffer[k];
-  return -1;
+/** The generated move from → to, or -1 when it is not legal: only the moves of the man on `from` are looked at. */
+function findLegalMove(pos, from, to) {
+  if (!(from >= 0 && from < 64 && to >= 0 && to < 64)) return -1;
+  from |= 0; to |= 0;
+  if (!((pos.lo[pos.side] & SQ_LO[from]) | (pos.hi[pos.side] & SQ_HI[from]))) return -1;
+  computeContext(pos, SHARED_CONTEXT);
+  legalTargets(pos, from, SHARED_CONTEXT);
+  if (!((targetsLo & SQ_LO[to]) | (targetsHi & SQ_HI[to]))) return -1;
+  return from | (to << 6) | (flagsOf(pos, pos.board[from] & 7, from, to) << 12);
 }
 
 function checkPromotion(promotion) {
@@ -1092,11 +1133,51 @@ function positionKey(pos) {
 // 9. FEN
 // ═══════════════════════════════════════════════════════════════════════════════════════
 
-const FEN_PIECES = {   // by the letter itself: a look-alike (the Kelvin sign, whose lower case is k) is no piece
-  P: WHITE | PAWN, K: WHITE | KING, Q: WHITE | QUEEN, N: WHITE | KNIGHT, R: WHITE | ROOK, B: WHITE | BISHOP,
-  p: BLACK | PAWN, k: BLACK | KING, q: BLACK | QUEEN, n: BLACK | KNIGHT, r: BLACK | ROOK, b: BLACK | BISHOP,
-};
-const MAX_CLOCK = 2 ** 32 - 1;   // the highest halfmove clock kept, the Rust port's; a longer number is read as this
+/* What each character of a FEN's board stands for: a piece, 16 + the number of empty squares, 32 for a slash, 0 for
+   anything else. */
+const FEN_SIGNS = new Uint8Array(128);
+for (let piece = 1; piece < 16; piece++) if (piece & 7) FEN_SIGNS[PIECE_LETTERS.charCodeAt(piece)] = piece;
+for (let empty = 1; empty <= 8; empty++) FEN_SIGNS[48 + empty] = 16 + empty;
+FEN_SIGNS[32] = 0; FEN_SIGNS[47] = 32;
+const MAX_CLOCK = 1e9;   // the highest halfmove clock kept, as in the Rust engine: a longer number is read as this
+
+/* The fields of a FEN, split at white space. */
+function fenFields(text) {
+  const n = text.length, fields = [];
+  let i = 0;
+  while (fields.length < 6) {
+    let c = 0;
+    while (i < n && ((c = text.charCodeAt(i)) === 32 || (c >= 9 && c <= 13))) i++;
+    if (i === n) break;
+    const start = i;
+    while (i < n && (c = text.charCodeAt(i)) !== 32 && (c < 9 || c > 13)) {
+      if (c > 127) return text.trim().split(/\s+/);   // it may be one of Unicode's spaces
+      i++;
+    }
+    fields.push(text.slice(start, i));
+  }
+  return fields;
+}
+/* What is malformed in the board of a FEN that cannot be read. */
+function boardFault(placement) {
+  const rows = placement.split('/');
+  if (rows.length !== 8) return { error: 'syntax', detail: ['nranks', rows.length] };
+  for (let r = 0; r < 8; r++) {
+    let file = 0;
+    for (const ch of rows[r]) {
+      const sign = ch.charCodeAt(0) < 128 && ch.length === 1 ? FEN_SIGNS[ch.charCodeAt(0)] : 0;
+      if (!sign) return { error: 'syntax', detail: ['char', ch] };
+      file += sign > 16 ? sign - 16 : 1;
+      if (file > 8) break;
+    }
+    if (file !== 8) return { error: 'syntax', detail: ['rankw', 8 - r] };
+  }
+  return null;
+}
+function isNumber(field) {
+  for (let i = 0; i < field.length; i++) { const c = field.charCodeAt(i); if (c < 48 || c > 57) return false; }
+  return true;
+}
 
 /** Reads a FEN as it is written: the first step of fromFen (fen.js), which then refuses a
     position no game can reach. Returns { position, halfmoveGiven, fullmove, fullmoveRead, fixed,
@@ -1119,80 +1200,76 @@ const MAX_CLOCK = 2 ** 32 - 1;   // the highest halfmove clock kept, the Rust po
       fullmove     at least 1, and at least what the halfmove clock needs (the clock counts plies
                    played: at most 2 × (fullmove − 1), plus one with Black to move). */
 function readFen(fen) {
-  const fields = String(fen).trim().split(/\s+/), fixed = [];
-  if (fields.length < 2 || !fields[0]) return { error: 'syntax', detail: ['fields'] };
-  const rows = fields[0].split('/');
-  if (rows.length !== 8) return { error: 'syntax', detail: ['nranks', rows.length] };
-  const pieces = new Uint8Array(64);
-  let whiteKings = 0, blackKings = 0;
-  for (let r = 0; r < 8; r++) {
-    const rank = 7 - r;
-    let file = 0;
-    for (const ch of rows[r]) {
-      if (ch >= '1' && ch <= '8') { file += +ch; if (file > 8) return { error: 'syntax', detail: ['rankw', rank + 1] }; continue; }
-      const piece = FEN_PIECES[ch];
-      if (!piece) return { error: 'syntax', detail: ['char', ch] };
-      if (file > 7) return { error: 'syntax', detail: ['rankw', rank + 1] };
-      if (piece === (WHITE | KING)) whiteKings++; else if (piece === (BLACK | KING)) blackKings++;
-      pieces[8 * rank + file++] = piece;
+  const fields = fenFields(String(fen));
+  if (fields.length < 2) return { error: 'syntax', detail: ['fields'] };
+  const placement = fields[0], pos = new Position(), board = pos.board, lo = pos.lo, hi = pos.hi;
+  let rank = 56, file = 0;
+  for (let i = 0; i < placement.length; i++) {
+    const c = placement.charCodeAt(i), sign = c < 128 ? FEN_SIGNS[c] : 0;
+    if (sign === 32) {
+      if (file !== 8 || rank === 0) return boardFault(placement);
+      rank -= 8; file = 0;
+    } else if (sign > 16) file += sign - 16;
+    else {
+      if (sign === 0 || file > 7) return boardFault(placement);
+      const sq = rank + file++;
+      board[sq] = sign;
+      if (sq < 32) { lo[sign] |= 1 << sq; lo[sign & WHITE] |= 1 << sq; } else { hi[sign] |= 1 << sq; hi[sign & WHITE] |= 1 << sq; }
     }
-    if (file !== 8) return { error: 'syntax', detail: ['rankw', rank + 1] };
   }
+  if (file !== 8 || rank !== 0) return boardFault(placement);
   if (fields[1] !== 'w' && fields[1] !== 'b') return { error: 'syntax', detail: ['side', fields[1]] };
-  const castlingField = fields[2] || '-', epField = fields[3] || '-';
+  const castlingField = fields[2] || '-', epField = fields[3] || '-', clock = fields[4] || '-', number = fields[5] || '-';
   if (castlingField !== '-' && !/^[KQkqA-Ha-h]+$/.test(castlingField)) return { error: 'syntax', detail: ['castling', castlingField] };
   if (epField !== '-' && !/^[a-h][1-8]$/.test(epField)) return { error: 'syntax', detail: ['epf', epField] };
-  for (let i = 4; i < 6 && i < fields.length; i++)
-    if (fields[i] !== '-' && !/^\d+$/.test(fields[i])) return { error: 'syntax', detail: ['num', fields[i]] };
-  if (whiteKings !== 1 || blackKings !== 1) return { error: 'kings', detail: [whiteKings, blackKings] };
-  for (let f = 0; f < 8; f++) for (const sq of [f, 56 + f])
-    if ((pieces[sq] & 7) === PAWN) return { error: 'pawnrank', detail: [squareName(sq)] };
+  if (clock !== '-' && !isNumber(clock)) return { error: 'syntax', detail: ['num', clock] };
+  if (number !== '-' && !isNumber(number)) return { error: 'syntax', detail: ['num', number] };
+  const wkLo = lo[WHITE | KING], wkHi = hi[WHITE | KING], bkLo = lo[BLACK | KING], bkHi = hi[BLACK | KING];
+  if (!isSingle(wkLo, wkHi) || !isSingle(bkLo, bkHi))
+    return { error: 'kings', detail: [popcount(wkLo) + popcount(wkHi), popcount(bkLo) + popcount(bkHi)] };
+  if (((lo[WHITE | PAWN] | lo[BLACK | PAWN]) & RANK_1) | ((hi[WHITE | PAWN] | hi[BLACK | PAWN]) & RANK_8))
+    for (let f = 0; f < 8; f++) for (const sq of [f, 56 + f])
+      if ((board[sq] & 7) === PAWN) return { error: 'pawnrank', detail: [squareName(sq)] };
 
-  // Castling rights and the skeleton they imply.
-  const skeleton = [0, 0, 0, 0, 0, 0, 0, 0];
+  // Castling rights and the files they imply: the king's, and the rooks' on either side of it (-1: none yet).
+  const fixed = [];
   let castling = 0;
-  for (const ch of castlingField === '-' ? '' : castlingField) {
-    const up = ch.toUpperCase(), white = ch === up, base = white ? 0 : 56;
-    const king = pieces.indexOf(white ? WHITE | KING : BLACK | KING) - base;
-    const rook = white ? WHITE | ROOK : BLACK | ROOK;
-    let rookFile = -1;
-    if (king >= 0 && king <= 7) {
-      if (up === 'K') { for (let f = 7; f > king; f--) if (pieces[base + f] === rook) { rookFile = f; break; } }
-      else if (up === 'Q') { for (let f = 0; f < king; f++) if (pieces[base + f] === rook) { rookFile = f; break; } }
-      else { const f = up.charCodeAt(0) - 65; if (f !== king && pieces[base + f] === rook) rookFile = f; }
+  if (castlingField !== '-') {
+    let kingFile = -1, kingRook = -1, queenRook = -1, dropped = false;
+    for (let i = 0; i < castlingField.length; i++) {
+      const c = castlingField.charCodeAt(i), white = c < 97, letter = c | 32;
+      const kings = white ? wkLo & RANK_1 : bkHi >>> 24;
+      let rooks = kings ? (white ? lo[WHITE | ROOK] & RANK_1 : hi[BLACK | ROOK] >>> 24) : 0;
+      if (letter === 107) rooks &= ~(2 * kings - 1); else if (letter === 113) rooks &= kings - 1; else rooks &= 1 << (letter - 97);
+      if (!rooks) { dropped = true; continue; }                    // its king or its rook is not there
+      const king = lowestBit(kings), rook = letter === 113 ? lowestBit(rooks) : 31 - Math.clz32(rooks), kingSide = rook > king;
+      // files the rights before it have already given to another king or rook
+      if ((kingFile >= 0 && kingFile !== king) || (kingSide ? kingRook >= 0 && kingRook !== rook : queenRook >= 0 && queenRook !== rook)) { dropped = true; continue; }
+      kingFile = king;
+      if (kingSide) kingRook = rook; else queenRook = rook;
+      castling |= (kingSide ? 1 : 2) << (white ? 0 : 2);
     }
-    if (rookFile < 0) { fixed.push('castling'); continue; }          // its king or its rook is not there
-    const digit = rookFile > king ? 1 : 2, bit = digit << (white ? 0 : 2);
-    if ((castling & bit) && skeleton[rookFile] === digit) continue;  // the same right written twice
-    // a second rook for one side, or files the skeleton has already given to another king or rook
-    if ((castling & bit) || (skeleton[king] && skeleton[king] !== 3) || (skeleton[rookFile] && skeleton[rookFile] !== digit) ||
-        skeleton.some((d, f) => (d === 3 && f !== king) || (d === digit && f !== rookFile))) { fixed.push('castling'); continue; }
-    skeleton[king] = 3;
-    skeleton[rookFile] = digit;
-    castling |= bit;
+    if (dropped) fixed.push('castling');
+    if (castling) pos.castlingFiles = castlingFilesOf(kingFile, kingRook, queenRook);
   }
-
-  const pos = new Position(castling ? new CastlingFiles(skeleton.join('')) : STANDARD_FILES);
-  for (let sq = 0; sq < 64; sq++) if (pieces[sq]) pos.put(sq, pieces[sq]);
   pos.side = fields[1] === 'w' ? WHITE : BLACK;
   pos.castling = castling;
-  const clock = fields[4], halfmoveGiven = clock !== undefined && clock !== '-';
-  pos.halfmove = halfmoveGiven ? Math.min(+clock, MAX_CLOCK) : 0;
+  const halfmoveGiven = clock !== '-';
+  if (halfmoveGiven) pos.halfmove = Math.min(+clock, MAX_CLOCK);
   let epDeclared = NO_SQUARE;
   if (epField !== '-') {
     // The square must lie behind an enemy pawn that has just advanced two squares from its start.
     const sq = parseSquare(epField), dir = pos.side === WHITE ? 8 : -8, pawnSq = sq - dir, startSq = sq + dir;
-    if (rankOf(sq) === (pos.side === WHITE ? 5 : 2) && !pos.board[sq] && !pos.board[startSq] &&
-        pos.board[pawnSq] === ((pos.side ^ WHITE) | PAWN) && pos.halfmove === 0) {
+    if (rankOf(sq) === (pos.side === WHITE ? 5 : 2) && !board[sq] && !board[startSq] &&
+        board[pawnSq] === ((pos.side ^ WHITE) | PAWN) && pos.halfmove === 0) {
       epDeclared = sq;
       if (canCaptureEnPassant(pos, sq)) pos.ep = sq;
     } else fixed.push('en passant');
   }
-  const fullmoveRead = fields[5] !== undefined && fields[5] !== '-' ? Math.min(+fields[5], Number.MAX_SAFE_INTEGER) : 1;
-  let fullmove = fullmoveRead;
+  const fullmoveRead = number !== '-' ? Math.min(+number, Number.MAX_SAFE_INTEGER) : 1;
   const least = Math.max(1, Math.ceil((pos.halfmove - (pos.side === BLACK ? 1 : 0)) / 2) + 1);
-  if (fullmove < least) { if (fields[5] !== undefined && fields[5] !== '-') fixed.push('fullmove'); fullmove = least; }
-  return { position: pos, halfmoveGiven, fullmove, fullmoveRead, fixed: [...new Set(fixed)], epDeclared };
+  if (fullmoveRead < least && number !== '-') fixed.push('fullmove');
+  return { position: pos, halfmoveGiven, fullmove: Math.max(fullmoveRead, least), fullmoveRead, fixed, epDeclared };
 }
 
 /** The castling field: KQkq for the standard skeleton, Shredder file letters otherwise. */
@@ -1211,20 +1288,21 @@ function castlingField(pos) {
 }
 
 function toFen(pos, fullmove = 1) {
-  let placement = '';
-  for (let rank = 7; rank >= 0; rank--) {
+  const board = pos.board;
+  let fen = '';
+  for (let rank = 56; rank >= 0; rank -= 8) {
     let empty = 0;
-    for (let file = 0; file < 8; file++) {
-      const piece = pos.board[8 * rank + file];
+    for (let sq = rank; sq < rank + 8; sq++) {
+      const piece = board[sq];
       if (!piece) { empty++; continue; }
-      if (empty) { placement += empty; empty = 0; }
-      placement += PIECE_LETTERS[piece];
+      if (empty) { fen += empty; empty = 0; }
+      fen += PIECE_LETTERS[piece];
     }
-    if (empty) placement += empty;
-    if (rank) placement += '/';
+    if (empty) fen += empty;
+    if (rank) fen += '/';
   }
-  return [placement, pos.side === WHITE ? 'w' : 'b', castlingField(pos),
-          pos.ep === NO_SQUARE ? '-' : squareName(pos.ep), pos.halfmove, fullmove].join(' ');
+  return fen + (pos.side === WHITE ? ' w ' : ' b ') + castlingField(pos) + ' ' +
+         (pos.ep === NO_SQUARE ? '-' : squareName(pos.ep)) + ' ' + pos.halfmove + ' ' + fullmove;
 }
 
 /** Chess960 starting arrangement number n (0..959) by Scharnagl's numbering; 518 is standard
@@ -1283,91 +1361,61 @@ function chess960Arrangement(n) {
    needs to work (the syntax, the kings, no pawn on an edge rank, the side not to move out of
    check), for composed positions and test sets. */
 
-const LEAPS_N = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
-const STEPS_K = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-const RAYS_D = [[1, 1], [1, -1], [-1, 1], [-1, -1]], RAYS_S = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const on = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
-const BOARD = new Uint8Array(64);                             // the board the last move is made back on
-
-/** The men of colour `by` that attack square k on the mailbox board b (64 piece codes): their
-    squares, each with the squares strictly between it and k when it attacks along a line. With
-    first: stops at the first one. */
-function attackers(b, k, by, first = false) {
-  const kf = k & 7, kr = k >> 3, out = [];
-  for (const [df, dr] of LEAPS_N) if (on(kf + df, kr + dr) && b[8 * (kr + dr) + kf + df] === (by | KNIGHT)) { out.push({ sq: 8 * (kr + dr) + kf + df, line: null }); if (first) return out; }
-  for (const [df, dr] of STEPS_K) if (on(kf + df, kr + dr) && b[8 * (kr + dr) + kf + df] === (by | KING)) { out.push({ sq: 8 * (kr + dr) + kf + df, line: null }); if (first) return out; }
-  const pr = kr + (by === WHITE ? -1 : 1);                    // a white pawn attacks from one rank below
-  for (const df of [-1, 1]) if (on(kf + df, pr) && b[8 * pr + kf + df] === (by | PAWN)) { out.push({ sq: 8 * pr + kf + df, line: null }); if (first) return out; }
-  for (const [rays, slider] of [[RAYS_D, BISHOP], [RAYS_S, ROOK]])
-    for (const [df, dr] of rays) {
-      let f = kf + df, r = kr + dr;
-      const line = [];
-      while (on(f, r)) {
-        const p = b[8 * r + f];
-        if (p) { if (p === (by | slider) || p === (by | QUEEN)) { out.push({ sq: 8 * r + f, line }); if (first) return out; } break; }
-        line.push(8 * r + f);
-        f += df; r += dr;
-      }
-    }
-  return out;
-}
-/** Is square k attacked by colour `by` on the mailbox board b? */
-function attacked(b, k, by) {
-  const kf = k & 7, kr = k >> 3;
-  for (let i = 0; i < 8; i++) {
-    let f = kf + LEAPS_N[i][0], r = kr + LEAPS_N[i][1];
-    if (on(f, r) && b[8 * r + f] === (by | KNIGHT)) return true;
-    f = kf + STEPS_K[i][0]; r = kr + STEPS_K[i][1];
-    if (on(f, r) && b[8 * r + f] === (by | KING)) return true;
-  }
-  const pr = kr + (by === WHITE ? -1 : 1);
-  if (pr >= 0 && pr < 8 && ((kf > 0 && b[8 * pr + kf - 1] === (by | PAWN)) || (kf < 7 && b[8 * pr + kf + 1] === (by | PAWN)))) return true;
-  for (let i = 0; i < 8; i++) {
-    const [df, dr] = STEPS_K[i], diagonal = df !== 0 && dr !== 0;
-    let f = kf + df, r = kr + dr;
-    while (on(f, r)) {
-      const p = b[8 * r + f];
-      if (p) { if (p === (by | QUEEN) || p === (by | (diagonal ? BISHOP : ROOK))) return true; break; }
-      f += df; r += dr;
-    }
-  }
-  return false;
-}
-
 /** Material: at most 8 pawns and 16 men a side, the men beyond the starting set paid for by
     missing pawns (bishops counted by the colour of their squares), and captures: a pawn that left
     its file captured once for each file it moved; the side's pawns start on files of their own (a
     fewest-moves matching of their files to the eight starting files), and each capture took an
     enemy man, so they need no more captures than enemy men are missing. */
 function materialProblem(pos) {
-  const lo = pos.lo, hi = pos.hi, count = i => popcount(lo[i]) + popcount(hi[i]);
-  for (const c of [WHITE, BLACK]) {
-    const side = c === WHITE ? 'w' : 'b', pawns = count(c | PAWN), men = count(c);
-    if (pawns > 8) return { error: 'pawns', detail: [side, pawns] };
-    if (men > 16) return { error: 'pieces', detail: [side, men] };
-    const dark = popcount(lo[c | BISHOP] & DARK_SQUARES) + popcount(hi[c | BISHOP] & DARK_SQUARES), light = count(c | BISHOP) - dark;
-    const extra = Math.max(0, count(c | QUEEN) - 1) + Math.max(0, count(c | ROOK) - 2) + Math.max(0, count(c | KNIGHT) - 2) +
-                  Math.max(0, light - 1) + Math.max(0, dark - 1);
-    if (extra > 8 - pawns) return { error: 'promo', detail: [side, extra, 8 - pawns] };
+  const lo = pos.lo, hi = pos.hi;
+  for (let i = 0; i < 2; i++) {
+    const c = i ? BLACK : WHITE, pawns = popcount(lo[c | PAWN]) + popcount(hi[c | PAWN]), men = popcount(lo[c]) + popcount(hi[c]);
+    if (pawns > 8) return { error: 'pawns', detail: [i ? 'b' : 'w', pawns] };
+    if (men > 16) return { error: 'pieces', detail: [i ? 'b' : 'w', men] };
+    const bLo = lo[c | BISHOP], bHi = hi[c | BISHOP];
+    const extra = Math.max(0, popcount(lo[c | QUEEN]) + popcount(hi[c | QUEEN]) - 1) + Math.max(0, popcount(lo[c | ROOK]) + popcount(hi[c | ROOK]) - 2) +
+                  Math.max(0, popcount(lo[c | KNIGHT]) + popcount(hi[c | KNIGHT]) - 2) +
+                  Math.max(0, popcount(bLo & DARK_SQUARES) + popcount(bHi & DARK_SQUARES) - 1) +
+                  Math.max(0, popcount(bLo & ~DARK_SQUARES) + popcount(bHi & ~DARK_SQUARES) - 1);
+    if (extra > 8 - pawns) return { error: 'promo', detail: [i ? 'b' : 'w', extra, 8 - pawns] };
   }
-  for (const c of [WHITE, BLACK]) {
-    // the pawns' files, from a to h: a pawn on each file the bits of each half say
-    const files = [];
-    for (let f = 0; f < 8; f++) {
-      const mask = 0x01010101 << f;
-      for (let k = popcount(lo[c | PAWN] & mask) + popcount(hi[c | PAWN] & mask); k > 0; k--) files.push(f);
+  for (let i = 0; i < 2; i++) {
+    const c = i ? BLACK : WHITE, pLo = lo[c | PAWN], pHi = hi[c | PAWN];
+    // no two pawns on one file: each can have stayed on its own
+    let ahead = pLo << 8; ahead |= ahead << 8; ahead |= ahead << 16;
+    let above = pHi << 8; above |= above << 8; above |= above << 16;
+    const files = pLo | (pLo << 8), below = (files | (files << 16)) >>> 24;
+    if (!((ahead & pLo) | (above & pHi) | (Math.imul(below, 0x01010101) & pHi))) continue;
+    // fewest[j]: the fewest file changes for the pawns so far, from the first j starting files
+    const fewest = FEWEST;
+    fewest.fill(0);
+    for (let file = 0; file < 8; file++) {
+      const mask = 0x01010101 << file;
+      for (let k = popcount(pLo & mask) + popcount(pHi & mask); k > 0; k--) {
+        let left = fewest[0];
+        fewest[0] = 99;
+        for (let j = 1; j < 9; j++) {
+          const here = left + Math.abs(file - (j - 1));
+          left = fewest[j];
+          fewest[j] = Math.min(here, fewest[j - 1]);
+        }
+      }
     }
-    // row[j]: the fewest file changes for the pawns so far, from the first j starting files
-    let row = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-    for (let i = 1; i <= files.length; i++) {
-      const next = [1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9];
-      for (let j = i; j <= 8; j++) next[j] = Math.min(next[j - 1], row[j - 1] + Math.abs(files[i - 1] - (j - 1)));
-      row = next;
-    }
-    const need = files.length ? row[8] : 0, missing = 16 - count(c ^ WHITE);
-    if (need > missing) return { error: 'captures', detail: [c === WHITE ? 'w' : 'b', need, missing] };
+    const need = fewest[8], missing = 16 - popcount(lo[c ^ WHITE]) - popcount(hi[c ^ WHITE]);
+    if (need > missing) return { error: 'captures', detail: [i ? 'b' : 'w', need, missing] };
   }
   return null;
+}
+const FEWEST = new Int32Array(9);
+
+/* Would the king of the side to move be out of check with man a on square A, b on B and (C >= 0) c on C? The position
+   is put back as it was. */
+function safeWith(pos, A, a, B, b, C = -1, c = 0) {
+  const oldA = pos.replace(A, a), oldB = pos.replace(B, b), oldC = C >= 0 ? pos.replace(C, c) : 0;
+  const safe = !inCheck(pos);
+  if (C >= 0) pos.replace(C, oldC);
+  pos.replace(B, oldB); pos.replace(A, oldA);
+  return safe;
 }
 
 /** Did the checks on the side to move come from a last move? True when some move of the other
@@ -1375,79 +1423,78 @@ function materialProblem(pos) {
     ep: the en passant square the FEN keeps (NO_SQUARE: none); then the last move is the two-square
     advance it records, and only that move is made back. A move made back can only help when every
     checking man is the man that moved, or attacks along a line that a square the move fills again
-    lies on; the others are not tried. quiet: only moves that leave the halfmove clock running (no
-    pawn move, no capture: a piece's move or castling). */
-function checksExplained(b, side, ep, quietOnly = false) {
-  const mover = side ^ WHITE, king = b.indexOf(side | KING), up = mover === WHITE ? 8 : -8;
-  const first = mover === WHITE ? 0 : 7, last = 7 - first;
-  // b with the squares sq set to the pieces ps: is the king out of check there?
-  const quiet = (sqs, ps) => {
-    const old = sqs.map(q => b[q]);
-    sqs.forEach((q, i) => { b[q] = ps[i]; });
-    const free = !attacked(b, king, mover);
-    sqs.forEach((q, i) => { b[q] = old[i]; });
-    return free;
+    lies on; the others are not tried. quietOnly: only moves that leave the halfmove clock running
+    (no pawn move, no capture: a piece's move or castling). The position is put back as it was. */
+function checksExplained(pos, ep, quietOnly = false) {
+  const side = pos.side, mover = side ^ WHITE, king = pos.kingSquare(side), white = mover === WHITE, up = white ? 8 : -8;
+  const pawn = mover | PAWN, lo = pos.lo, hi = pos.hi, board = pos.board;
+  if (ep !== NO_SQUARE) return safeWith(pos, ep - up, pawn, ep + up, 0);
+  findAttackers(pos, king, mover);
+  const checkLo = attackersLo, checkHi = attackersHi;
+  // could the move from s, filling the squares (fLo, fHi), take every check away?
+  const helps = (s, fLo, fHi) => {
+    let cLo = checkLo & ~SQ_LO[s], cHi = checkHi & ~SQ_HI[s];
+    while (cLo | cHi) {
+      let c;
+      if (cLo) { c = lowestBit(cLo); cLo &= cLo - 1; } else { c = 32 + lowestBit(cHi); cHi &= cHi - 1; }
+      const line = 2 * (64 * king + c);
+      if (!((BETWEEN[line] & fLo) | (BETWEEN[line + 1] & fHi))) return false;
+    }
+    return true;
   };
-  if (ep !== NO_SQUARE) return quiet([ep - up, ep + up], [b[ep + up], 0]);
-  const checkers = attackers(b, king, mover);
-  // could the move from s, filling the squares filled, take every check away?
-  const helps = (s, filled) => checkers.every(c => c.sq === s || (c.line && filled.some(q => c.line.includes(q))));
-  let men = 0, pawns = 0, moverPawns = 0;
-  for (let q = 0; q < 64; q++) {
-    const p = b[q];
-    if (!p) continue;
-    if ((p & WHITE) === side) { men++; pawns += (p & 7) === PAWN; } else moverPawns += (p & 7) === PAWN;
-  }
-  const blocker = men < 16 && !quietOnly ? side | KNIGHT : 0;   // a man captured by the last move, put back (any man blocks)
-  const passant = men < 16 && pawns < 8, promotion = moverPawns < 8;   // the pawn taken en passant; the pawn that promoted
-  // the piece `moved` came to s from x; s held `captured` (0: nothing); extra: more squares filled
-  const back = (s, x, moved, captured, extraSq = [], extraPiece = []) =>
-    helps(s, [x, ...extraSq]) && quiet([x, s, ...extraSq], [moved, captured, ...extraPiece]);
-  for (let s = 0; s < 64; s++) {
-    const p = b[s];
-    if (!p || (p & WHITE) !== mover) continue;
-    const t = p & 7, sf = s & 7, sr = s >> 3, behind = sr - up / 8;
-    if (t === PAWN) {
-      if (quietOnly) continue;
-      const one = s - up, rel = mover === WHITE ? sr : 7 - sr;         // rel: the pawn's rank from its side
-      if (rel >= 2 && !b[one] && back(s, one, p, 0)) return true;      // a one-square advance
-      if (rel === 3 && !b[one] && !b[one - up] && back(s, one - up, p, 0)) return true;   // two squares
-      if (rel < 2) continue;
-      for (const df of [-1, 1]) {
-        if (!on(sf + df, behind) || b[one + df]) continue;
-        if (blocker && back(s, one + df, p, blocker)) return true;     // a capture
-        if (passant && rel === 5 && !b[one] && back(s, one + df, p, 0, [one], [side | PAWN])) return true;   // en passant
-      }
-      continue;
-    }
-    if (t === KNIGHT || t === KING) {
-      for (const [df, dr] of t === KNIGHT ? LEAPS_N : STEPS_K) {
-        if (!on(sf + df, sr + dr)) continue;
-        const x = 8 * (sr + dr) + sf + df;
-        if (!b[x] && back(s, x, p, blocker)) return true;
-      }
-    } else {
-      const rays = t === BISHOP ? RAYS_D : t === ROOK ? RAYS_S : RAYS_D.concat(RAYS_S);
-      for (const [df, dr] of rays) {
-        let f = sf + df, r = sr + dr;
-        while (on(f, r) && !b[8 * r + f]) { if (back(s, 8 * r + f, p, blocker)) return true; f += df; r += dr; }
-      }
-    }
-    if (promotion && !quietOnly && t !== KING && sr === last) {                      // a promotion, by an advance or a capture
+  const missing = popcount(lo[side]) + popcount(hi[side]) < 16;
+  const captured = missing && !quietOnly ? side | KNIGHT : 0;   // a man captured by the last move, put back (any man blocks)
+  // the pawn taken en passant; the pawn that promoted
+  const passant = missing && popcount(lo[side | PAWN]) + popcount(hi[side | PAWN]) < 8, promotion = popcount(lo[pawn]) + popcount(hi[pawn]) < 8;
+  // the man that came to s stood on x, and s held `taken` (0: nothing)
+  const back = (s, x, stood, taken) => !board[x] && helps(s, SQ_LO[x], SQ_HI[x]) && safeWith(pos, x, stood, s, taken);
+  let mLo = lo[mover], mHi = hi[mover];
+  while (mLo | mHi) {
+    let s;
+    if (mLo) { s = lowestBit(mLo); mLo &= mLo - 1; } else { s = 32 + lowestBit(mHi); mHi &= mHi - 1; }
+    const man = board[s], type = man & 7, file = s & 7, rank = white ? s >> 3 : 7 - (s >> 3);   // rank: from the mover's side
+    if (!quietOnly && (type === PAWN ? rank >= 2 : promotion && type !== KING && rank === 7)) {   // a pawn's advance or capture
       const one = s - up;
-      if (!b[one] && back(s, one, mover | PAWN, 0)) return true;
-      for (const df of [-1, 1]) if (blocker && on(sf + df, behind) && !b[one + df] && back(s, one + df, mover | PAWN, blocker)) return true;
+      if (back(s, one, pawn, 0)) return true;
+      if (type === PAWN && rank === 3 && !board[one] && back(s, one - up, pawn, 0)) return true;
+      for (let df = -1; df <= 1; df += 2) {
+        if (file + df < 0 || file + df > 7) continue;
+        const x = one + df;
+        if (captured && back(s, x, pawn, captured)) return true;
+        if (type === PAWN && passant && rank === 5 && !board[one] && !board[x] &&
+            helps(s, SQ_LO[x] | SQ_LO[one], SQ_HI[x] | SQ_HI[one]) && safeWith(pos, x, pawn, s, 0, one, side | PAWN)) return true;
+      }
     }
-    if (t === KING && sr === first && (sf === 2 || sf === 6)) {        // castling: the king beside its rook
-      const rookSq = s + (sf === 6 ? -1 : 1), base = 8 * first;
-      if (b[rookSq] !== (mover | ROOK)) continue;
-      for (let kx = 1; kx <= 6; kx++) for (let rx = 0; rx <= 7; rx++) {
-        if (rx === kx || (sf === 6 ? rx < kx : rx > kx)) continue;   // the rook started beyond the king, on its side
+    if (type === PAWN) continue;
+    const occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
+    let tLo, tHi;
+    if (type === KNIGHT) { tLo = KNIGHT_STEPS[2 * s]; tHi = KNIGHT_STEPS[2 * s + 1]; }
+    else if (type === KING) { tLo = KING_STEPS[2 * s]; tHi = KING_STEPS[2 * s + 1]; }
+    else {
+      tLo = 0; tHi = 0;
+      if (type !== ROOK) { const b = bishopIndex(s, occLo, occHi); tLo |= BISHOP_LO[b]; tHi |= BISHOP_HI[b]; }
+      if (type !== BISHOP) { const r = rookIndex(s, occLo, occHi); tLo |= ROOK_LO[r]; tHi |= ROOK_HI[r]; }
+    }
+    tLo &= ~occLo; tHi &= ~occHi;
+    while (tLo | tHi) {
+      let x;
+      if (tLo) { x = lowestBit(tLo); tLo &= tLo - 1; } else { x = 32 + lowestBit(tHi); tHi &= tHi - 1; }
+      if (back(s, x, man, captured)) return true;
+    }
+    if (type === KING && rank === 0 && (file === 2 || file === 6)) {        // castling: the king beside its rook
+      const kingSide = file === 6, rookSq = kingSide ? s - 1 : s + 1, base = s & 56;
+      if (board[rookSq] !== (mover | ROOK)) continue;
+      for (let kx = 1; kx < 7; kx++) for (let rx = 0; rx < 8; rx++) {
+        if (rx === kx || kingSide !== rx > kx) continue;   // the rook started beyond the king, on its side
         const kSq = base + kx, rSq = base + rx;
-        if ((b[kSq] && kSq !== s && kSq !== rookSq) || (b[rSq] && rSq !== s && rSq !== rookSq)) continue;
-        const sqs = [s, rookSq, kSq, rSq], ps = [0, 0, mover | KING, mover | ROOK];
-        if (!checkers.every(c => c.line ? c.line.includes(kSq) || c.line.includes(rSq) || c.sq === rookSq : c.sq === rookSq)) continue;
-        if (quiet(sqs, ps)) return true;
+        if ((board[kSq] && kSq !== s && kSq !== rookSq) || (board[rSq] && rSq !== s && rSq !== rookSq)) continue;
+        if (!helps(rookSq, SQ_LO[kSq] | SQ_LO[rSq], SQ_HI[kSq] | SQ_HI[rSq])) continue;
+        pos.replace(s, 0); pos.replace(rookSq, 0);
+        pos.replace(kSq, man); pos.replace(rSq, mover | ROOK);
+        const safe = !inCheck(pos);
+        pos.replace(kSq, 0); pos.replace(rSq, 0);
+        pos.replace(s, man); pos.replace(rookSq, mover | ROOK);
+        if (safe) return true;
       }
     }
   }
@@ -1469,25 +1516,23 @@ function fromFen(fen, { strict = true } = {}) {
     const m = materialProblem(pos);
     if (m) return m;
     let ep = r.epDeclared;
-    const check = inCheck(pos);
-    if (ep !== NO_SQUARE || check) {
-      const b = BOARD;
-      b.set(pos.board);
-      if (ep !== NO_SQUARE && !checksExplained(b, side, ep)) { ep = NO_SQUARE; pos.ep = NO_SQUARE; fixed.push('en passant'); }
-      if (ep === NO_SQUARE && check && !(pos.halfmove > 0 && checksExplained(b, side, NO_SQUARE, true))) {
-        if (!checksExplained(b, side, NO_SQUARE)) return { error: 'checks', detail: [attackers(b, pos.kingSquare(side), side ^ WHITE).length] };
-        if (pos.halfmove > 0) {   // only a capture or a pawn move gives these checks: the clock starts again
-          pos.halfmove = 0;
-          fixed = fixed.filter(f => f !== 'fullmove');   // the move number that clock needed is needed no more
-          fixed.push('halfmove');
-          fullmove = Math.max(1, r.fullmoveRead);
-          if (r.fullmoveRead < 1) fixed.push('fullmove');
-        }
+    if (ep !== NO_SQUARE && !checksExplained(pos, ep)) { ep = NO_SQUARE; pos.ep = NO_SQUARE; fixed.push('en passant'); }
+    if (ep === NO_SQUARE && inCheck(pos) && !(pos.halfmove > 0 && checksExplained(pos, NO_SQUARE, true))) {
+      if (!checksExplained(pos, NO_SQUARE)) {
+        findAttackers(pos, pos.kingSquare(side), side ^ WHITE);
+        return { error: 'checks', detail: [popcount(attackersLo) + popcount(attackersHi)] };
+      }
+      if (pos.halfmove > 0) {   // only a capture or a pawn move gives these checks: the clock starts again
+        pos.halfmove = 0;
+        fixed = fixed.filter(f => f !== 'fullmove');   // the move number that clock needed is needed no more
+        fixed.push('halfmove');
+        fullmove = Math.max(1, r.fullmoveRead);
+        if (r.fullmoveRead < 1) fixed.push('fullmove');
       }
     }
   }
   return { position: pos, halfmoveGiven: r.halfmoveGiven, fullmove,
-           fixed: FIXED_ORDER.filter(f => fixed.includes(f)), fen: toFen(pos, fullmove) };
+           fixed: fixed.length > 1 ? FIXED_ORDER.filter(f => fixed.includes(f)) : fixed, fen: toFen(pos, fullmove) };
 }
 const FIXED_ORDER = ['castling', 'en passant', 'halfmove', 'fullmove'];
 
@@ -1530,6 +1575,406 @@ function materialTest(pos, flagged) {
 function materialCannotMate(pos, flagged) { return materialTest(pos, flagged); }
 
 
+/* ═══ Mateless · lock-core.js — the lock detector ═══
+
+   The lock detector itself, on bitboards: of the sides in ask (1 White, 2 Black), those that can never be mated because
+   the pawns, kings and bishops are locked. Written by tools/arbiter/build.py from tools/arbiter/source, the one source of
+   the arbiter and of the lock detector in every language: edit it there. lock.js says what it computes and when the
+   ladder asks it; it keeps the same detector written out set by set, for the certificates (lockSets). */
+const lockBoard = (() => {
+  let high = 0;   // a function that gives a set returns its lo and leaves its hi here
+
+  // ==== 1. Pieces, colours, squares ====
+
+  // A square is 0..63: a1 = 0, b1 = 1, ..., h8 = 63. A man is its colour | its kind; 0 is an empty square.
+  const BLACK = 0;
+  const WHITE = 8;
+  const PAWN = 1;
+  const KING = 2;
+  const QUEEN = 3;
+  const KNIGHT = 4;
+  const ROOK = 5;
+  const BISHOP = 6;
+
+  // ==== 2. Bitboards ====
+
+  // Every square of the set and its eight neighbours.
+  function zone(wLo, wHi) {
+    const vLo = wLo | (wLo << 8) | (wLo >>> 8) | (wHi << 24);
+    const vHi = wHi | (wHi << 8) | (wLo >>> 24) | (wHi >>> 8);
+    high = vHi | ((vHi << 1) & -0x01010102) | ((vHi >>> 1) & 0x7f7f7f7f);
+    return vLo | ((vLo << 1) & -0x01010102) | ((vLo >>> 1) & 0x7f7f7f7f);
+  }
+
+  // ==== 3. The static tests: the sides that can never be mated ====
+
+  // The side asked about is the one that is to be proven unable to be mated (the flagged side); the
+  // other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
+  // these bits.
+  const ASK_WHITE = 1;
+  const ASK_BLACK = 2;
+
+  // The lock detector: pawns, kings and bishops that no series of legal moves can open. It reads the
+  // bitboards, the side to move and the en passant square; it plays no move.
+
+  // What it reads of a position: the pawns, kings and bishops, whose move it is, and for each side the
+  // squares where its king's second flight rule does not count (its twin bishops may stand there).
+  class Census {
+    constructor() {
+      this.wpLo = 0;
+      this.wpHi = 0;
+      this.bpLo = 0;
+      this.bpHi = 0;
+      this.wkLo = 0;
+      this.wkHi = 0;
+      this.bkLo = 0;
+      this.bkHi = 0;
+      this.wbLo = 0;
+      this.wbHi = 0;
+      this.bbLo = 0;
+      this.bbHi = 0;
+      this.wTwinLo = 0;
+      this.wTwinHi = 0;
+      this.bTwinLo = 0;
+      this.bTwinHi = 0;
+    }
+  }
+
+  // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
+  // and the squares that boxed men hold.
+  class Reach {
+    constructor() {
+      this.wConeLo = 0;
+      this.wConeHi = 0;
+      this.bConeLo = 0;
+      this.bConeHi = 0;
+      this.wKingLo = 0;
+      this.wKingHi = 0;
+      this.bKingLo = 0;
+      this.bKingHi = 0;
+      this.wBishLo = 0;
+      this.wBishHi = 0;
+      this.bBishLo = 0;
+      this.bBishHi = 0;
+      this.boxedLo = 0;
+      this.boxedHi = 0;
+    }
+  }
+
+  // Every square reachable from g by steps north (south) through squares of p, in three shifts.
+  function fillNorth(gLo, gHi, pLo, pHi) {
+    const aLo = gLo | (pLo & (gLo << 8));
+    const aHi = gHi | (pHi & ((gHi << 8) | (gLo >>> 24)));
+    const qLo = pLo & (pLo << 8);
+    const qHi = pHi & ((pHi << 8) | (pLo >>> 24));
+    const bLo = aLo | (qLo & (aLo << 16));
+    const bHi = aHi | (qHi & ((aHi << 16) | (aLo >>> 16)));
+    const rHi = qHi & ((qHi << 16) | (qLo >>> 16));
+    high = bHi | (rHi & bLo);
+    return bLo;
+  }
+
+  function fillSouth(gLo, gHi, pLo, pHi) {
+    const aLo = gLo | (pLo & ((gLo >>> 8) | (gHi << 24)));
+    const aHi = gHi | (pHi & (gHi >>> 8));
+    const qLo = pLo & ((pLo >>> 8) | (pHi << 24));
+    const qHi = pHi & (pHi >>> 8);
+    const bLo = aLo | (qLo & ((aLo >>> 16) | (aHi << 16)));
+    const bHi = aHi | (qHi & (aHi >>> 16));
+    const rLo = qLo & ((qLo >>> 16) | (qHi << 16));
+    high = bHi;
+    return bLo | (rLo & bHi);
+  }
+
+  // Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
+  // at most one; the king squares where it may not be used.
+  function twinSquares(bLo, bHi) {
+    const darkLo = bLo & -0x55aa55ab;
+    const darkHi = bHi & -0x55aa55ab;
+    const lightLo = bLo & 0x55aa55aa;
+    const lightHi = bHi & 0x55aa55aa;
+    const t18 = ((darkLo & (darkLo - 1)) | (darkLo !== 0 ? darkHi : darkHi & (darkHi - 1))) !== 0;
+    const t19 = ((lightLo & (lightLo - 1)) | (lightLo !== 0 ? lightHi : lightHi & (lightHi - 1))) !== 0;
+    high = (t18 ? 0x55aa55aa : 0) | (t19 ? -0x55aa55ab : 0);
+    return (t18 ? 0x55aa55aa : 0) | (t19 ? -0x55aa55ab : 0);
+  }
+
+  function takeCensus(lo, hi, c) {
+    c.wpLo = lo[WHITE | PAWN];
+    c.wpHi = hi[WHITE | PAWN];
+    c.bpLo = lo[BLACK | PAWN];
+    c.bpHi = hi[BLACK | PAWN];
+    c.wkLo = lo[WHITE | KING];
+    c.wkHi = hi[WHITE | KING];
+    c.bkLo = lo[BLACK | KING];
+    c.bkHi = hi[BLACK | KING];
+    c.wbLo = lo[WHITE | BISHOP];
+    c.wbHi = hi[WHITE | BISHOP];
+    c.bbLo = lo[BLACK | BISHOP];
+    c.bbHi = hi[BLACK | BISHOP];
+    const t20 = twinSquares(c.wbLo, c.wbHi), t21 = high;
+    c.wTwinLo = t20;
+    c.wTwinHi = t21;
+    const t22 = twinSquares(c.bbLo, c.bbHi), t23 = high;
+    c.bTwinLo = t22;
+    c.bTwinHi = t23;
+  }
+
+  // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+  // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+  // where the mater's king can; twins: where the second flight rule does not count.
+  function netCatches(hitsLo, hitsHi, kingLo, kingHi, bishopsLo, bishopsHi, coneLo, coneHi, materLo, materHi, boxedLo, boxedHi, twinsLo, twinsHi) {
+    const t24 = zone(materLo, materHi), t25 = high;
+    const freeLo = ~(coneLo | boxedLo | t24 | hitsLo);
+    const freeHi = ~(coneHi | boxedHi | t25 | hitsHi);
+    const spareLo = freeLo & ~bishopsLo;
+    const spareHi = freeHi & ~bishopsHi;
+    const twoLo = ((freeLo << 8) | (freeLo >>> 8) | (freeHi << 24)) & (((freeLo << 1) & -0x01010102) | ((freeLo >>> 1) & 0x7f7f7f7f)) & ~twinsLo;
+    const twoHi = ((freeHi << 8) | (freeLo >>> 24) | (freeHi >>> 8)) & (((freeHi << 1) & -0x01010102) | ((freeHi >>> 1) & 0x7f7f7f7f)) & ~twinsHi;
+    return ((hitsLo & kingLo & ~(((spareLo << 1) & -0x01010102) | ((spareLo >>> 1) & 0x7f7f7f7f) | (spareLo << 8) | (spareLo >>> 8) | (spareHi << 24) | twoLo)) | (hitsHi & kingHi & ~(((spareHi << 1) & -0x01010102) | ((spareHi >>> 1) & 0x7f7f7f7f) | (spareHi << 8) | (spareLo >>> 24) | (spareHi >>> 8) | twoHi))) !== 0;
+  }
+
+  // Of the sides in ask, those whose king the net can catch.
+  function netLeaksTo(c, s, ask) {
+    let leaks = 0;
+    if ((ask & ASK_WHITE) !== 0) {
+      const t2Lo = (s.bBishLo << 8) | (s.bBishLo >>> 8) | (s.bBishHi << 24);
+      const t2Hi = (s.bBishHi << 8) | (s.bBishLo >>> 24) | (s.bBishHi >>> 8);
+      const t3Lo = (s.bConeLo >>> 8) | (s.bConeHi << 24);
+      const t3Hi = s.bConeHi >>> 8;
+      const hitsLo = ((t2Lo << 1) & -0x01010102) | ((t2Lo >>> 1) & 0x7f7f7f7f) | ((t3Lo << 1) & -0x01010102) | ((t3Lo >>> 1) & 0x7f7f7f7f);
+      const hitsHi = ((t2Hi << 1) & -0x01010102) | ((t2Hi >>> 1) & 0x7f7f7f7f) | ((t3Hi << 1) & -0x01010102) | ((t3Hi >>> 1) & 0x7f7f7f7f);
+      if (netCatches(hitsLo, hitsHi, s.wKingLo, s.wKingHi, s.wBishLo, s.wBishHi, s.wConeLo, s.wConeHi, s.bKingLo, s.bKingHi, s.boxedLo, s.boxedHi, c.wTwinLo, c.wTwinHi)) {
+        leaks |= ASK_WHITE;
+      }
+    }
+    if ((ask & ASK_BLACK) !== 0) {
+      const t4Lo = (s.wBishLo << 8) | (s.wBishLo >>> 8) | (s.wBishHi << 24);
+      const t4Hi = (s.wBishHi << 8) | (s.wBishLo >>> 24) | (s.wBishHi >>> 8);
+      const t5Lo = s.wConeLo << 8;
+      const t5Hi = (s.wConeHi << 8) | (s.wConeLo >>> 24);
+      const hitsLo = ((t4Lo << 1) & -0x01010102) | ((t4Lo >>> 1) & 0x7f7f7f7f) | ((t5Lo << 1) & -0x01010102) | ((t5Lo >>> 1) & 0x7f7f7f7f);
+      const hitsHi = ((t4Hi << 1) & -0x01010102) | ((t4Hi >>> 1) & 0x7f7f7f7f) | ((t5Hi << 1) & -0x01010102) | ((t5Hi >>> 1) & 0x7f7f7f7f);
+      if (netCatches(hitsLo, hitsHi, s.bKingLo, s.bKingHi, s.bBishLo, s.bBishHi, s.bConeLo, s.bConeHi, s.wKingLo, s.wKingHi, s.boxedLo, s.boxedHi, c.bTwinLo, c.bTwinHi)) {
+        leaks |= ASK_BLACK;
+      }
+    }
+    return leaks;
+  }
+
+  // One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+  // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+  // structure leaks whichever side is asked about, otherwise the sets the net reads.
+  function lockLevel(c, out) {
+    const wpLo = c.wpLo;
+    const wpHi = c.wpHi;
+    const bpLo = c.bpLo;
+    const bpHi = c.bpHi;
+    const t27 = fillNorth(wpLo, wpHi, ~(bpLo & ~c.wkLo), ~(bpHi & ~c.wkHi)), t28 = high;
+    const t6Lo = t27;
+    const t6Hi = t28;
+    const t29 = fillSouth(bpLo, bpHi, ~(wpLo & ~c.bkLo), ~(wpHi & ~c.bkHi)), t30 = high;
+    const t7Lo = t29;
+    const t7Hi = t30;
+    const t31 = ((t6Lo << 1) & -0x01010102) | ((t6Lo >>> 1) & 0x7f7f7f7f);
+    if (((t7Lo & 0x000000ff) | ((t31 << 8) & t7Lo) | (t6Hi & -0x01000000) | ((((((t6Hi << 1) & -0x01010102) | ((t6Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t31 >>> 24)) & t7Hi)) !== 0) {
+      return false;
+    }
+    let wFixedLo = wpLo;
+    let wFixedHi = wpHi;
+    let bFixedLo = bpLo;
+    let bFixedHi = bpHi;
+    let wKingLo = c.wkLo;
+    let wKingHi = c.wkHi;
+    let bKingLo = c.bkLo;
+    let bKingHi = c.bkHi;
+    let wTakeLo = c.wkLo;
+    let wTakeHi = c.wkHi;
+    let bTakeLo = c.bkLo;
+    let bTakeHi = c.bkHi;
+    let wWallLo = -1;
+    let wWallHi = -1;
+    let bWallLo = -1;
+    let bWallHi = -1;
+    let changed = true;
+    while (changed) {
+      const wWallBeforeLo = wWallLo;
+      const wWallBeforeHi = wWallHi;
+      const bWallBeforeLo = bWallLo;
+      const bWallBeforeHi = bWallHi;
+      wWallLo = wpLo & ~bTakeLo;
+      wWallHi = wpHi & ~bTakeHi;
+      bWallLo = bpLo & ~wTakeLo;
+      bWallHi = bpHi & ~wTakeHi;
+      const t32 = bWallHi | wFixedHi;
+      const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t32 << 24));
+      const wfHi = wFixedHi & wWallHi & (t32 >>> 8);
+      const t33 = wWallLo | bFixedLo;
+      const bfLo = bFixedLo & bWallLo & (t33 << 8);
+      const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t33 >>> 24));
+      if (wWallLo === wWallBeforeLo && wWallHi === wWallBeforeHi && bWallLo === bWallBeforeLo && bWallHi === bWallBeforeHi && wfLo === wFixedLo && wfHi === wFixedHi && bfLo === bFixedLo && bfHi === bFixedHi) {
+        break;
+      }
+      let wLo = wKingLo;
+      let wHi = wKingHi;
+      let bLo = bKingLo;
+      let bHi = bKingHi;
+      const t8Lo = (bfLo >>> 8) | (bfHi << 24);
+      const t8Hi = bfHi >>> 8;
+      const wOpenLo = ~(wfLo | ((t8Lo << 1) & -0x01010102) | ((t8Lo >>> 1) & 0x7f7f7f7f));
+      const wOpenHi = ~(wfHi | ((t8Hi << 1) & -0x01010102) | ((t8Hi >>> 1) & 0x7f7f7f7f));
+      const t9Lo = wfLo << 8;
+      const t9Hi = (wfHi << 8) | (wfLo >>> 24);
+      const bOpenLo = ~(bfLo | ((t9Lo << 1) & -0x01010102) | ((t9Lo >>> 1) & 0x7f7f7f7f));
+      const bOpenHi = ~(bfHi | ((t9Hi << 1) & -0x01010102) | ((t9Hi >>> 1) & 0x7f7f7f7f));
+      // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+      const wEastLo = wOpenLo & -0x01010102;
+      const wEastHi = wOpenHi & -0x01010102;
+      const wWestLo = wOpenLo & 0x7f7f7f7f;
+      const wWestHi = wOpenHi & 0x7f7f7f7f;
+      const bEastLo = bOpenLo & -0x01010102;
+      const bEastHi = bOpenHi & -0x01010102;
+      const bWestLo = bOpenLo & 0x7f7f7f7f;
+      const bWestHi = bOpenHi & 0x7f7f7f7f;
+      let wSeenLo = 0;
+      let wSeenHi = 0;
+      let bSeenLo = 0;
+      let bSeenHi = 0;
+      while (((wLo ^ wSeenLo) | (bLo ^ bSeenLo) | (wHi ^ wSeenHi) | (bHi ^ bSeenHi)) !== 0) {
+        let vLo = wLo | (wLo << 8) | (wLo >>> 8) | (wHi << 24);
+        let vHi = wHi | (wHi << 8) | (wLo >>> 24) | (wHi >>> 8);
+        let uLo = bLo | (bLo << 8) | (bLo >>> 8) | (bHi << 24);
+        let uHi = bHi | (bHi << 8) | (bLo >>> 24) | (bHi >>> 8);
+        wSeenLo = wLo | (vLo & wOpenLo) | ((vLo << 1) & wEastLo) | ((vLo >>> 1) & wWestLo);
+        wSeenHi = wHi | (vHi & wOpenHi) | ((vHi << 1) & wEastHi) | ((vHi >>> 1) & wWestHi);
+        bSeenLo = bLo | (uLo & bOpenLo) | ((uLo << 1) & bEastLo) | ((uLo >>> 1) & bWestLo);
+        bSeenHi = bHi | (uHi & bOpenHi) | ((uHi << 1) & bEastHi) | ((uHi >>> 1) & bWestHi);
+        vLo = wSeenLo | (wSeenLo << 8) | (wSeenLo >>> 8) | (wSeenHi << 24);
+        vHi = wSeenHi | (wSeenHi << 8) | (wSeenLo >>> 24) | (wSeenHi >>> 8);
+        uLo = bSeenLo | (bSeenLo << 8) | (bSeenLo >>> 8) | (bSeenHi << 24);
+        uHi = bSeenHi | (bSeenHi << 8) | (bSeenLo >>> 24) | (bSeenHi >>> 8);
+        wLo = wSeenLo | (vLo & wOpenLo) | ((vLo << 1) & wEastLo) | ((vLo >>> 1) & wWestLo);
+        wHi = wSeenHi | (vHi & wOpenHi) | ((vHi << 1) & wEastHi) | ((vHi >>> 1) & wWestHi);
+        bLo = bSeenLo | (uLo & bOpenLo) | ((uLo << 1) & bEastLo) | ((uLo >>> 1) & bWestLo);
+        bHi = bSeenHi | (uHi & bOpenHi) | ((uHi << 1) & bEastHi) | ((uHi >>> 1) & bWestHi);
+      }
+      const t10Lo = bTakeLo | bLo;
+      const t10Hi = bTakeHi | bHi;
+      const t34 = fillSouth(t10Lo & ~bWallLo, t10Hi & ~bWallHi, ~bWallLo, ~bWallHi), t35 = high;
+      const btLo = t10Lo | (t34 >>> 8) | (t35 << 24);
+      const btHi = t10Hi | (t35 >>> 8);
+      const t11Lo = wTakeLo | wLo;
+      const t11Hi = wTakeHi | wHi;
+      const t36 = fillNorth(t11Lo & ~wWallLo, t11Hi & ~wWallHi, ~wWallLo, ~wWallHi), t37 = high;
+      const wtLo = t11Lo | (t36 << 8);
+      const wtHi = t11Hi | (t37 << 8) | (t36 >>> 24);
+      changed = wfLo !== wFixedLo || wfHi !== wFixedHi || bfLo !== bFixedLo || bfHi !== bFixedHi || wLo !== wKingLo || wHi !== wKingHi || bLo !== bKingLo || bHi !== bKingHi || btLo !== bTakeLo || btHi !== bTakeHi || wtLo !== wTakeLo || wtHi !== wTakeHi;
+      wFixedLo = wfLo;
+      wFixedHi = wfHi;
+      bFixedLo = bfLo;
+      bFixedHi = bfHi;
+      wKingLo = wLo;
+      wKingHi = wHi;
+      bKingLo = bLo;
+      bKingHi = bHi;
+      wTakeLo = wtLo;
+      wTakeHi = wtHi;
+      bTakeLo = btLo;
+      bTakeHi = btHi;
+    }
+    const wConeLo = fillNorth(wpLo, wpHi, ~bWallLo, ~bWallHi), wConeHi = high;
+    const bConeLo = fillSouth(bpLo, bpHi, ~wWallLo, ~wWallHi), bConeHi = high;
+    let wBishLo = c.wbLo;
+    let wBishHi = c.wbHi;
+    let bBishLo = c.bbLo;
+    let bBishHi = c.bbHi;
+    const t42 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
+    if (((bConeLo & 0x000000ff) | ((t42 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t42 >>> 24)) & bConeHi)) !== 0) {
+      return false;
+    }
+    if ((wBishLo | bBishLo | wBishHi | bBishHi) !== 0) {
+      const openLo = ~(wFixedLo | bFixedLo);
+      const openHi = ~(wFixedHi | bFixedHi);
+      // and both sides' bishops
+      const openEastLo = openLo & -0x01010102;
+      const openEastHi = openHi & -0x01010102;
+      const openWestLo = openLo & 0x7f7f7f7f;
+      const openWestHi = openHi & 0x7f7f7f7f;
+      let wbSeenLo = 0;
+      let wbSeenHi = 0;
+      let bbSeenLo = 0;
+      let bbSeenHi = 0;
+      while (((wBishLo ^ wbSeenLo) | (bBishLo ^ bbSeenLo) | (wBishHi ^ wbSeenHi) | (bBishHi ^ bbSeenHi)) !== 0) {
+        let vLo = (wBishLo << 8) | (wBishLo >>> 8) | (wBishHi << 24);
+        let vHi = (wBishHi << 8) | (wBishLo >>> 24) | (wBishHi >>> 8);
+        let uLo = (bBishLo << 8) | (bBishLo >>> 8) | (bBishHi << 24);
+        let uHi = (bBishHi << 8) | (bBishLo >>> 24) | (bBishHi >>> 8);
+        wbSeenLo = wBishLo | ((vLo << 1) & openEastLo) | ((vLo >>> 1) & openWestLo);
+        wbSeenHi = wBishHi | ((vHi << 1) & openEastHi) | ((vHi >>> 1) & openWestHi);
+        bbSeenLo = bBishLo | ((uLo << 1) & openEastLo) | ((uLo >>> 1) & openWestLo);
+        bbSeenHi = bBishHi | ((uHi << 1) & openEastHi) | ((uHi >>> 1) & openWestHi);
+        vLo = (wbSeenLo << 8) | (wbSeenLo >>> 8) | (wbSeenHi << 24);
+        vHi = (wbSeenHi << 8) | (wbSeenLo >>> 24) | (wbSeenHi >>> 8);
+        uLo = (bbSeenLo << 8) | (bbSeenLo >>> 8) | (bbSeenHi << 24);
+        uHi = (bbSeenHi << 8) | (bbSeenLo >>> 24) | (bbSeenHi >>> 8);
+        wBishLo = wbSeenLo | ((vLo << 1) & openEastLo) | ((vLo >>> 1) & openWestLo);
+        wBishHi = wbSeenHi | ((vHi << 1) & openEastHi) | ((vHi >>> 1) & openWestHi);
+        bBishLo = bbSeenLo | ((uLo << 1) & openEastLo) | ((uLo >>> 1) & openWestLo);
+        bBishHi = bbSeenHi | ((uHi << 1) & openEastHi) | ((uHi >>> 1) & openWestHi);
+      }
+      const t12Lo = (wBishLo << 8) | (wBishLo >>> 8) | (wBishHi << 24);   // a bishop meets a pawn's path
+      const t12Hi = (wBishHi << 8) | (wBishLo >>> 24) | (wBishHi >>> 8);
+      const t13Lo = (bBishLo << 8) | (bBishLo >>> 8) | (bBishHi << 24);
+      const t13Hi = (bBishHi << 8) | (bBishLo >>> 24) | (bBishHi >>> 8);
+      if ((((((t12Lo << 1) & -0x01010102) | ((t12Lo >>> 1) & 0x7f7f7f7f)) & bConeLo) | ((((t13Lo << 1) & -0x01010102) | ((t13Lo >>> 1) & 0x7f7f7f7f)) & wConeLo) | ((((t12Hi << 1) & -0x01010102) | ((t12Hi >>> 1) & 0x7f7f7f7f)) & bConeHi) | ((((t13Hi << 1) & -0x01010102) | ((t13Hi >>> 1) & 0x7f7f7f7f)) & wConeHi)) !== 0) {
+        return false;
+      }
+    }
+    out.wConeLo = wConeLo;
+    out.wConeHi = wConeHi;
+    out.bConeLo = bConeLo;
+    out.bConeHi = bConeHi;
+    out.wKingLo = wKingLo;
+    out.wKingHi = wKingHi;
+    out.bKingLo = bKingLo;
+    out.bKingHi = bKingHi;
+    out.wBishLo = wBishLo;
+    out.wBishHi = wBishHi;
+    out.bBishLo = bBishLo;
+    out.bBishHi = bBishHi;
+    out.boxedLo = 0;
+    out.boxedHi = 0;
+    return true;
+  }
+
+  // Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+  // bishops of one side on one colour.
+  const LOCK_CENSUS_S = new Reach();
+  function lockCensus(c, ask) {
+    if ((c.wTwinLo | c.bTwinLo | c.wTwinHi | c.bTwinHi) !== 0) {
+      return 0;
+    }
+    if (!lockLevel(c, LOCK_CENSUS_S)) {
+      return 0;
+    }
+    return ask & ~netLeaksTo(c, LOCK_CENSUS_S, ask);
+  }
+
+  // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+  const LOCK_BOARD_C = new Census();
+  function lockBoard(lo, hi, ask) {
+    const piecesLo = lo[WHITE | KNIGHT] | lo[WHITE | ROOK] | lo[WHITE | QUEEN] | lo[BLACK | KNIGHT] | lo[BLACK | ROOK] | lo[BLACK | QUEEN];
+    const piecesHi = hi[WHITE | KNIGHT] | hi[WHITE | ROOK] | hi[WHITE | QUEEN] | hi[BLACK | KNIGHT] | hi[BLACK | ROOK] | hi[BLACK | QUEEN];
+    if ((piecesLo | piecesHi) !== 0) {
+      return 0;
+    }
+    takeCensus(lo, hi, LOCK_BOARD_C);
+    return lockCensus(LOCK_BOARD_C, ask);
+  }
+  return lockBoard;
+})();
+
+
 /* ═══ Mateless · lock.js — rung 2: the lock detector, and the two static tests together ═════
 
    Two tests prove, without searching, that the flagged side can never be mated:
@@ -1543,6 +1988,12 @@ function materialCannotMate(pos, flagged) { return materialTest(pos, flagged); }
    them on a fact or two, so both read the bitboards directly and return at the first fact that
    decides. Only a position that passes the lock detector's quick checks gets the full census
    below, which its fixed point reads.
+
+   The detector itself is lock-core.js: lockBoard, on bitboards, for one side or both, written by
+   tools/arbiter/build.py from the source that the arbiter in every language is written from. Here
+   are its callers, when to ask it (testsAfter), and the same detector written out set by set, which
+   gives a lock's certificate, the sets themselves (lockSets): the ladder never runs that one, the
+   tests and the page do.
 
    From the board it needs the piece sets, the en passant square and a few shifts of a set of
    squares; it generates no move and searches nothing. */
@@ -1562,13 +2013,6 @@ function takeCensus(pos) {
     c[C_WHITE_KING + at] = lo[color | KING];    c[C_WHITE_KING + at + 1] = hi[color | KING];
     c[C_WHITE_BISHOPS + at] = lo[color | BISHOP]; c[C_WHITE_BISHOPS + at + 1] = hi[color | BISHOP];
   }
-}
-
-/** Does a side have two bishops on squares of one colour (only a promotion makes that)? */
-function twinBishops(lo, hi) {
-  if (!(lo | hi)) return false;
-  return popcount(lo & DARK_SQUARES) + popcount(hi & DARK_SQUARES) > 1 ||
-         popcount(lo & ~DARK_SQUARES) + popcount(hi & ~DARK_SQUARES) > 1;
 }
 
 /* ─── The lock detector ────────────────────────────────────────────────────────────────
@@ -1597,7 +2041,7 @@ function twinBishops(lo, hi) {
      wWall   white pawns that are walls: those Black can never take
      bWall   the same for Black
    The plain loop updates all ten sets on every pass (the Rust engine keeps it as
-   lock_leaks_reference, and rust/examples/lockcheck.rs compares the two). They do not all
+   lock_test_reference, and rust/examples/lockcheck.rs compares the two). They do not all
    depend on each other, though. The cycle is walls -> fixed pawns -> king reaches ->
    capture squares -> walls; the cones and the bishops' reaches are read only by the leak tests,
    never by the cycle. So the cycle runs alone, on six sets, flooding each king reach and capture
@@ -1661,14 +2105,6 @@ let netWFixedL = 0, netWFixedH = 0, netBFixedL = 0, netBFixedH = 0;
 
 /** Does the structure leak to the flagged king? */
 function lockLeaks(flagged) { return lockLevelLeaks() || netLeaks(flagged); }
-
-/** The same for both sides: of the sides in `ask` (FLAGGED_* bits), those whose king the
-    structure leaks to. */
-function lockLeaks2(ask) {
-  if (lockLevelLeaks()) return ask;
-  return ((ask & FLAGGED_WHITE) && netLeaks(WHITE) ? FLAGGED_WHITE : 0) |
-         ((ask & FLAGGED_BLACK) && netLeaks(BLACK) ? FLAGGED_BLACK : 0);
-}
 
 /** The structure up to the mating net: true when it leaks whichever side is flagged. */
 function lockLevelLeaks() {
@@ -1797,15 +2233,7 @@ function netLeaks(flagged) {
 
 /** The lock detector: can `flagged` never be mated, by the structure of pawns, kings and bishops? */
 function lockTest(pos, flagged) {
-  const lo = pos.lo, hi = pos.hi;
-  // No knight, rook or queen may stand on the board (the usual case in a game: tested first).
-  if (lo[WHITE | KNIGHT] | hi[WHITE | KNIGHT] | lo[BLACK | KNIGHT] | hi[BLACK | KNIGHT] |
-      lo[WHITE | ROOK] | hi[WHITE | ROOK] | lo[BLACK | ROOK] | hi[BLACK | ROOK] |
-      lo[WHITE | QUEEN] | hi[WHITE | QUEEN] | lo[BLACK | QUEEN] | hi[BLACK | QUEEN]) return false;
-  if (pos.ep !== NO_SQUARE) return false;
-  if (twinBishops(lo[WHITE | BISHOP], hi[WHITE | BISHOP]) || twinBishops(lo[BLACK | BISHOP], hi[BLACK | BISHOP])) return false;
-  takeCensus(pos);
-  return !lockLeaks(flagged);
+  return pos.ep === NO_SQUARE && lockBoard(pos.lo, pos.hi, flagged === WHITE ? FLAGGED_WHITE : FLAGGED_BLACK) !== 0;
 }
 
 /** The certificate itself, for tests and for showing a lock: null when the lock detector does not
@@ -1833,16 +2261,7 @@ function cannotMate(pos, flagged) { return materialTest(pos, flagged) || lockTes
 /** The lock detector for both sides at once: of the sides in `ask` (FLAGGED_* bits), those it
     proves unable to be mated, the same answers as lockTest with each side flagged. The structure
     is computed once for both, its mating net once for each. */
-function lockTest2(pos, ask) {
-  const lo = pos.lo, hi = pos.hi;
-  if (lo[WHITE | KNIGHT] | hi[WHITE | KNIGHT] | lo[BLACK | KNIGHT] | hi[BLACK | KNIGHT] |
-      lo[WHITE | ROOK] | hi[WHITE | ROOK] | lo[BLACK | ROOK] | hi[BLACK | ROOK] |
-      lo[WHITE | QUEEN] | hi[WHITE | QUEEN] | lo[BLACK | QUEEN] | hi[BLACK | QUEEN]) return 0;
-  if (pos.ep !== NO_SQUARE) return 0;
-  if (twinBishops(lo[WHITE | BISHOP], hi[WHITE | BISHOP]) || twinBishops(lo[BLACK | BISHOP], hi[BLACK | BISHOP])) return 0;
-  takeCensus(pos);
-  return ask & ~lockLeaks2(ask);
-}
+function lockTest2(pos, ask) { return pos.ep === NO_SQUARE ? lockBoard(pos.lo, pos.hi, ask) : 0; }
 
 /** The static tests for both sides at once: of the sides in `ask` (FLAGGED_* bits), those the
     material test or the lock detector proves unable to be mated (cannotMate with each side flagged). */
@@ -2536,7 +2955,6 @@ class Game {
     this.position = position.clone();
     this.history = new Int32Array(KEY_WORDS * 64);
     this.length = 0;
-    this.buffer = new Int32Array(MOVE_STRIDE);
     this.record();
     /** How many times the current position has occurred. */
     this.repetitions = 1;
@@ -2579,7 +2997,7 @@ class Game {
   /** Plays a legal move and returns the game status after it. */
   play(from, to, promotion = QUEEN) {
     checkPromotion(promotion);
-    const move = findLegalMove(this.position, from, to, this.buffer);
+    const move = findLegalMove(this.position, from, to);
     if (move < 0) fail('illegal move ' + squareName(from) + squareName(to));
     doMove(this.position, move, promotion);
     this.position.undoTop = 0;

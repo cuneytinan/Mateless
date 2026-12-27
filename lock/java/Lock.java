@@ -1,183 +1,402 @@
-/**
- * Mateless's lock detector, in its simplest form.
- *
- * <p>Can a side never be mated? The lock detector answers yes when pawns, kings and bishops form a
- * structure that no series of legal moves can open (FIDE 5.2.2 dead position, 6.9 flag fall). It
- * reads bitboards only: it generates no move and searches nothing.
- *
- * <p>Each king's reach (every square it may ever stand on) is grown from its square, never onto a
- * square that a pawn which can never move attacks. The pawns that can never move are those
- * blocked by a wall: a pawn the other side can never take. The squares where a side may take a
- * pawn grow from its king's reach, and so on, until nothing changes. The structure leaks if a
- * pawn can promote or capture, a bishop can reach a pawn's path, or the king of the side asked
- * about can reach a square the other side attacks where it has no sure flight.
- *
- * <p>A knight, rook or queen on the board, two bishops of one side on squares of one colour, or a
- * possible en passant capture fails it at once. Sound, not complete: a structure it passes can
- * never be opened; one it fails may still be dead.
- *
- * <p>Squares: a1 = 0, b1 = 1, ..., h8 = 63. A set of squares (a bitboard) is a {@code long}. Java
- * has no unsigned {@code long}, so a set is shifted right with {@code >>>}.
- */
+// Mateless's lock detector: which side can never be mated, whatever legal moves are played, because the pawns, kings
+// and bishops are locked. On the standard library only; see ../README.md. A set of squares is a 64-bit integer, bit 0 =
+// a1, bit 1 = b1, ..., bit 63 = h8.
+import java.nio.charset.StandardCharsets;
+
 public final class Lock {
+    private Lock() { }
+
+    // ==== 1. What the lock detector reads ====
+
+    // What the lock detector reads from a position: sets of squares, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.
+    public static final class Pieces {
+        public long whitePawns;
+        public long blackPawns;
+        public long whiteKing;
+        public long blackKing;
+        public long whiteBishops;
+        public long blackBishops;
+        public long others;   // knights, rooks and queens of both sides
+        public boolean enPassant;   // the side to move can capture en passant
+    }
+
+    // ==== 2. Bitboards ====
+
+    private static final long ALL = 0xFFFFFFFFFFFFFFFFL;
     private static final long FILE_A = 0x0101010101010101L;
     private static final long FILE_H = 0x8080808080808080L;
-    private static final long RANK_1 = 0x00000000000000FFL;
+    private static final long RANK_1 = 0xFFL;
     private static final long RANK_8 = 0xFF00000000000000L;
-    private static final long DARK = 0xAA55AA55AA55AA55L;   // the dark squares; a1 is dark
+    private static final long DARK_SQUARES = 0xAA55AA55AA55AA55L;   // a1 is dark
+    private static long bit(int sq) {
+        return ((long) 1) << sq;
+    }
 
-    private Lock() {}
+    private static boolean several(long w) {
+        return (w & (w - 1L)) != 0L;
+    }
 
-    private static long north(long s) { return s << 8; }
-    private static long south(long s) { return s >>> 8; }
-    private static long sideways(long s) { return ((s << 1) & ~FILE_A) | ((s >>> 1) & ~FILE_H); }
-    private static long zone(long s) { long v = s | north(s) | south(s); return v | sideways(v); }  // s and every square next to it
-    private static long diagonal(long s) { return sideways(north(s) | south(s)); }                // the squares diagonally next to s
-    private static int count(long s) { return Long.bitCount(s); }
+    // The two squares beside every square of the set.
+    private static long sideways(long w) {
+        return ((w << 1) & ~FILE_A) | ((w >>> 1) & ~FILE_H);
+    }
 
-    /** Every square reachable from g by steps north through squares of p. */
+    private static long north(long w) {
+        return w << 8;
+    }
+
+    private static long south(long w) {
+        return w >>> 8;
+    }
+
+    // Every square of the set and its eight neighbours.
+    private static long zone(long w) {
+        long v = w | (w << 8) | (w >>> 8);
+        return v | sideways(v);
+    }
+
+    // The four diagonal neighbours of every square of the set.
+    private static long diagonal(long w) {
+        return sideways((w << 8) | (w >>> 8));
+    }
+
+    // ==== 3. The static tests: the sides that can never be mated ====
+
+    // The side asked about is the one that is to be proven unable to be mated (the flagged side); the
+    // other one is the mater. Both sides are asked about at once: `ask` and the answers are sets of
+    // these bits.
+    private static final int ASK_WHITE = 1;
+    private static final int ASK_BLACK = 2;
+    private static final int ASK_BOTH = 3;
+
+    // The lock detector: pawns, kings and bishops that no series of legal moves can open. It reads the
+    // bitboards, the side to move and the en passant square; it plays no move.
+
+    // What it reads of a position: the pawns, kings and bishops, whose move it is, and for each side the
+    // squares where its king's second flight rule does not count (its twin bishops may stand there).
+    private static final class Census {
+        public long wp;
+        public long bp;
+        public long wk;
+        public long bk;
+        public long wb;
+        public long bb;
+        public long wTwin;
+        public long bTwin;
+    }
+
+    // What the mating net reads at the end: the squares each side's pawns, king and bishops can reach,
+    // and the squares that boxed men hold.
+    private static final class Reach {
+        public long wCone;
+        public long bCone;
+        public long wKing;
+        public long bKing;
+        public long wBish;
+        public long bBish;
+        public long boxed;
+    }
+
+    // Every square reachable from g by steps north (south) through squares of p, in three shifts.
     private static long fillNorth(long g, long p) {
-        g |= p & (g << 8);
-        p &= p << 8;
-        g |= p & (g << 16);
-        p &= p << 16;
-        return g | (p & (g << 32));
+        long a = g | (p & (g << 8));
+        long q = p & (p << 8);
+        long b = a | (q & (a << 16));
+        long r = q & (q << 16);
+        return b | (r & (b << 32));
     }
 
-    /** Every square reachable from g by steps south through squares of p. */
     private static long fillSouth(long g, long p) {
-        g |= p & (g >>> 8);
-        p &= p >>> 8;
-        g |= p & (g >>> 16);
-        p &= p >>> 16;
-        return g | (p & (g >>> 32));
+        long a = g | (p & (g >>> 8));
+        long q = p & (p >>> 8);
+        long b = a | (q & (a >>> 16));
+        long r = q & (q >>> 16);
+        return b | (r & (b >>> 32));
     }
 
-    /** What the lock detector reads from a position. */
-    public record Pieces(
-            long whitePawns, long blackPawns,
-            long whiteKing, long blackKing,
-            long whiteBishops, long blackBishops,
-            long others,          // knights, rooks and queens of both sides
-            boolean enPassant     // the side to move can capture en passant
-    ) {}
+    // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
+    private static long takesSouth(long t, long wall) {
+        return t | south(fillSouth(t & ~wall, ~wall));
+    }
+
+    private static long takesNorth(long t, long wall) {
+        return t | north(fillNorth(t & ~wall, ~wall));
+    }
+
+    // Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
+    // at most one; the king squares where it may not be used.
+    private static long twinSquares(long b) {
+        long dark = b & DARK_SQUARES;
+        long light = b & ~DARK_SQUARES;
+        return (several(dark) ? ~DARK_SQUARES : 0L) | (several(light) ? DARK_SQUARES : 0L);
+    }
+
+    // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+    // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+    // where the mater's king can; twins: where the second flight rule does not count.
+    private static boolean netCatches(long hits, long king, long bishops, long cone, long mater, long boxed, long twins) {
+        long free = ~(cone | boxed | zone(mater) | hits);
+        long spare = free & ~bishops;
+        long two = (north(free) | south(free)) & sideways(free) & ~twins;
+        return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0L;
+    }
+
+    // Of the sides in ask, those whose king the net can catch.
+    private static int netLeaksTo(Census c, Reach s, int ask) {
+        int leaks = 0;
+        if ((ask & ASK_WHITE) != 0) {
+            long hits = diagonal(s.bBish) | sideways(south(s.bCone));
+            if (netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin)) {
+                leaks |= ASK_WHITE;
+            }
+        }
+        if ((ask & ASK_BLACK) != 0) {
+            long hits = diagonal(s.wBish) | sideways(north(s.wCone));
+            if (netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin)) {
+                leaks |= ASK_BLACK;
+            }
+        }
+        return leaks;
+    }
+
+    // Can a pawn promote, or a pawn capture a pawn?
+    private static boolean pawnsBreak(long wCone, long bCone) {
+        return ((wCone & RANK_8) | (bCone & RANK_1) | (north(sideways(wCone)) & bCone)) != 0L;
+    }
+
+    // One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+    // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+    // structure leaks whichever side is asked about, otherwise the sets the net reads.
+    private static boolean lockLevel(Census c, Reach out) {
+        long wp = c.wp;
+        long bp = c.bp;
+        if (pawnsBreak(fillNorth(wp, ~(bp & ~c.wk)), fillSouth(bp, ~(wp & ~c.bk)))) {
+            return false;
+        }
+        long wFixed = wp;
+        long bFixed = bp;
+        long wKing = c.wk;
+        long bKing = c.bk;
+        long wTake = c.wk;
+        long bTake = c.bk;
+        long wWall = ALL;
+        long bWall = ALL;
+        boolean changed = true;
+        while (changed) {
+            long wWallBefore = wWall;
+            long bWallBefore = bWall;
+            wWall = wp & ~bTake;
+            bWall = bp & ~wTake;
+            long wf = wFixed & wWall & south(bWall | wFixed);
+            long bf = bFixed & bWall & north(wWall | bFixed);
+            if (wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed) {
+                break;
+            }
+            long w = wKing;
+            long b = bKing;
+            long wOpen = ~(wf | sideways(south(bf)));
+            long bOpen = ~(bf | sideways(north(wf)));
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            long wEast = wOpen & ~FILE_A;
+            long wWest = wOpen & ~FILE_H;
+            long bEast = bOpen & ~FILE_A;
+            long bWest = bOpen & ~FILE_H;
+            long wSeen = 0L;
+            long bSeen = 0L;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+                long v = w | (w << 8) | (w >>> 8);
+                long u = b | (b << 8) | (b >>> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >>> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >>> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+            }
+            long bt = takesSouth(bTake | b, bWall);
+            long wt = takesNorth(wTake | w, wWall);
+            changed = wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake;
+            wFixed = wf;
+            bFixed = bf;
+            wKing = w;
+            bKing = b;
+            wTake = wt;
+            bTake = bt;
+        }
+        long wCone = fillNorth(wp, ~bWall);
+        long bCone = fillSouth(bp, ~wWall);
+        long wBish = c.wb;
+        long bBish = c.bb;
+        if (pawnsBreak(wCone, bCone)) {
+            return false;
+        }
+        if ((wBish | bBish) != 0L) {
+            long open = ~(wFixed | bFixed);
+            // and both sides' bishops
+            long openEast = open & ~FILE_A;
+            long openWest = open & ~FILE_H;
+            long wbSeen = 0L;
+            long bbSeen = 0L;
+            while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0L) {
+                long v = (wBish << 8) | (wBish >>> 8);
+                long u = (bBish << 8) | (bBish >>> 8);
+                wbSeen = wBish | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bbSeen = bBish | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >>> 8);
+                u = (bbSeen << 8) | (bbSeen >>> 8);
+                wBish = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bBish = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+            }
+            if (((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0L) {
+                return false;   // a bishop meets a pawn's path
+            }
+        }
+        out.wCone = wCone;
+        out.bCone = bCone;
+        out.wKing = wKing;
+        out.bKing = bKing;
+        out.wBish = wBish;
+        out.bBish = bBish;
+        out.boxed = 0L;
+        return true;
+    }
+
+    // Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+    // bishops of one side on one colour.
+    private static int lockCensus(Census c, int ask) {
+        if ((c.wTwin | c.bTwin) != 0L) {
+            return 0;
+        }
+        Reach s = new Reach();
+        if (!lockLevel(c, s)) {
+            return 0;
+        }
+        return ask & ~netLeaksTo(c, s, ask);
+    }
+
+    // ==== 4. The answers ====
+
+    // No game reaches a board without both kings, or with the two side by side.
+    private static boolean kingsStand(Pieces p) {
+        if (p.whiteKing == 0L || p.blackKing == 0L || several(p.whiteKing) || several(p.blackKing)) {
+            return false;
+        }
+        return (zone(p.whiteKing) & p.blackKing) == 0L;
+    }
+
+    // Of the sides in ask, those the lock proves.
+    private static int provenSides(Pieces p, int ask) {
+        if (p.others != 0L || p.enPassant || !kingsStand(p)) {
+            return 0;
+        }
+        Census c = new Census();
+        c.wp = p.whitePawns;
+        c.bp = p.blackPawns;
+        c.wk = p.whiteKing;
+        c.bk = p.blackKing;
+        c.wb = p.whiteBishops;
+        c.bb = p.blackBishops;
+        c.wTwin = twinSquares(c.wb);
+        c.bTwin = twinSquares(c.bb);
+        return lockCensus(c, ask);
+    }
+
+    // Can White (white = true) or Black never be mated, by the lock detector?
+    public static boolean cannotBeMated(Pieces p, boolean white) {
+        return provenSides(p, white ? ASK_WHITE : ASK_BLACK) != 0;
+    }
+
+    // Both sides at once, in the time of one: 1, White can never be mated; 2, Black; 3, neither (a dead position).
+    public static int neverMated(Pieces p) {
+        return provenSides(p, ASK_BOTH);
+    }
+
+    // ==== 5. A FEN's pieces ====
+
+    // The first byte of the text's next field from i on: past what is left of this one, and the spaces.
+    private static int nextField(byte[] text, int n, int i) {
+        while (i < n && text[i] != ' ') {
+            i++;
+        }
+        while (i < n && text[i] == ' ') {
+            i++;
+        }
+        return i;
+    }
+
+    // For every byte that a FEN's men are written with: in the low four bits the set it goes to (P p K k B b N n R r Q q, 0 to
+    // 11; anything unknown is a q; 12: a number, no man), above them how many squares it passes, less one.
+    private static final byte[] FEN_MAN = {
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 12, 28, 44, 60, 76,
+        92, 108, 124, 11, 11, 11, 11, 11, 11, 11, 11, 11, 4, 11, 11, 11, 11, 11, 11, 11, 11, 2, 11, 11, 6, 11, 0, 10,
+        8, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 5, 11, 11, 11, 11, 11, 11, 11, 11, 3, 11, 11,
+        7, 11, 1, 11, 9, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11
+    };
+
+    // The men of a FEN, given as its n bytes, into p, which is empty. Where its next field begins.
+    private static int readBoard(Pieces p, byte[] text, int n) {
+        long[] sets = new long[13];
+        int i = 0;
+        int sq = 56;
+        int end = 64;
+        for (int k = 0; k < 13; k++) {
+            sets[k] = 0L;
+        }
+        while (i < n && text[i] != ' ') {
+            int c = text[i];
+            i++;
+            if (c == '/') {
+                end -= 8;
+                sq = end - 8;
+                if (end == 0) {
+                    break;
+                }
+                continue;
+            }
+            int man = c < 128 ? FEN_MAN[c] : 11;
+            if (sq < end) {
+                sets[man & 15] |= bit(sq);
+            }
+            sq += (man >> 4) + 1;
+        }
+        p.whitePawns = sets[0];
+        p.blackPawns = sets[1];
+        p.whiteKing = sets[2];
+        p.blackKing = sets[3];
+        p.whiteBishops = sets[4];
+        p.blackBishops = sets[5];
+        p.others = sets[6] | sets[7] | sets[8] | sets[9] | sets[10] | sets[11];
+        return nextField(text, n, i);
+    }
+
+    // The fields after them, from i on: whose move it is, the castling rights and the en passant square, which counts only if
+    // a pawn can capture onto it.
+    private static void readFields(Pieces p, byte[] text, int n, int from) {
+        boolean white = from >= n || text[from] != 'b';
+        int i = nextField(text, n, from);
+        i = nextField(text, n, i);
+        if (i + 1 >= n) {
+            return;
+        }
+        int targetFile = text[i] - 'a';
+        int targetRank = text[i + 1] - '1';
+        if (targetFile < 0 || targetFile > 7 || targetRank < 0 || targetRank > 7) {
+            return;
+        }
+        long target = bit(8 * targetRank + targetFile);
+        p.enPassant = (white ? sideways(south(target)) & p.whitePawns : sideways(north(target)) & p.blackPawns) != 0L;
+    }
+
+    private static void readPieces(Pieces p, byte[] text, int n) {
+        int from = readBoard(p, text, n);
+        readFields(p, text, n, from);
+    }
 
     /** The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. */
     public static Pieces fromFen(String fen) {
-        String[] fields = fen.split(" ");
-        long whitePawns = 0, blackPawns = 0, whiteKing = 0, blackKing = 0;
-        long whiteBishops = 0, blackBishops = 0, others = 0;
-        int rank = 7, file = 0;
-        for (char c : fields[0].toCharArray()) {
-            if (c == '/') { rank--; file = 0; continue; }
-            if (c >= '1' && c <= '8') { file += c - '0'; continue; }
-            long sq = 1L << (8 * rank + file++);
-            switch (c) {
-                case 'P' -> whitePawns |= sq;
-                case 'p' -> blackPawns |= sq;
-                case 'K' -> whiteKing |= sq;
-                case 'k' -> blackKing |= sq;
-                case 'B' -> whiteBishops |= sq;
-                case 'b' -> blackBishops |= sq;
-                default -> others |= sq;   // N R Q n r q
-            }
-        }
-        boolean whiteToMove = fields.length < 2 || fields[1].equals("w");
-        boolean enPassant = false;
-        if (fields.length > 3 && !fields[3].equals("-")) {   // past the side to move and castling
-            long target = 1L << ((fields[3].charAt(0) - 'a') + 8 * (fields[3].charAt(1) - '1'));
-            enPassant = whiteToMove ? (sideways(south(target)) & whitePawns) != 0
-                                    : (sideways(north(target)) & blackPawns) != 0;
-        }
-        return new Pieces(whitePawns, blackPawns, whiteKing, blackKing, whiteBishops, blackBishops, others, enPassant);
-    }
-
-    /** Two bishops on squares of one colour (only a promotion makes them). */
-    private static boolean twinBishops(long b) { return count(b & DARK) > 1 || count(b & ~DARK) > 1; }
-
-    /** Can White (white = true) or Black never be mated, by the lock detector? */
-    public static boolean cannotBeMated(Pieces p, boolean white) {
-        if (p.others() != 0 || p.enPassant()) return false;
-        if (twinBishops(p.whiteBishops()) || twinBishops(p.blackBishops())) return false;
-        return !leaks(p, white);
-    }
-
-    /** Does the structure leak to the king asked about? */
-    private static boolean leaks(Pieces p, boolean white) {
-        long wp = p.whitePawns(), bp = p.blackPawns(), wk = p.whiteKing(), bk = p.blackKing();
-
-        // Quick: the pawns' paths against the first walls already show a promotion or a capture.
-        long wCone = fillNorth(wp, ~(bp & ~wk));
-        long bCone = fillSouth(bp, ~(wp & ~bk));
-        if (((wCone & RANK_8) | (bCone & RANK_1) | (north(sideways(wCone)) & bCone)) != 0) return true;
-
-        // The cycle: walls -> pawns that can never move -> king reaches -> capture squares -> walls.
-        long wFixed = wp, bFixed = bp;     // pawns that can never move      (shrink)
-        long wKing = wk, bKing = bk;       // squares each king may reach    (grow)
-        long wTake = wk, bTake = bk;       // squares where a side may take an enemy pawn (grow)
-        long wWall = ~0L, bWall = ~0L;     // pawns the other side can never take
-        for (;;) {
-            long lastWWall = wWall, lastBWall = bWall;
-            wWall = wp & ~bTake;
-            bWall = bp & ~wTake;
-            long newWFixed = wFixed & wWall & south(bWall | wFixed);
-            long newBFixed = bFixed & bWall & north(wWall | bFixed);
-            if (wWall == lastWWall && bWall == lastBWall && newWFixed == wFixed && newBFixed == bFixed)
-                break;
-            // Both kings' reaches, flooded: never onto a fixed pawn or a square it attacks.
-            long wMask = ~(newWFixed | sideways(south(newBFixed)));
-            long bMask = ~(newBFixed | sideways(north(newWFixed)));
-            long newWKing = wKing, newBKing = bKing;
-            for (;;) {
-                long a = newWKing | (zone(newWKing) & wMask);
-                long d = newBKing | (zone(newBKing) & bMask);
-                if (a == newWKing && d == newBKing) break;
-                newWKing = a;
-                newBKing = d;
-            }
-            // A side may take a pawn where its king goes, and on any square a pawn may walk into.
-            long t = bTake | newBKing;
-            long newBTake = t | south(fillSouth(t & ~bWall, ~bWall));
-            t = wTake | newWKing;
-            long newWTake = t | north(fillNorth(t & ~wWall, ~wWall));
-            boolean changed = newWFixed != wFixed || newBFixed != bFixed || newWKing != wKing ||
-                              newBKing != bKing || newWTake != wTake || newBTake != bTake;
-            wFixed = newWFixed; bFixed = newBFixed; wKing = newWKing; bKing = newBKing;
-            wTake = newWTake; bTake = newBTake;
-            if (!changed) break;
-        }
-
-        // The pawns' cones: every square they may still reach.
-        wCone = fillNorth(wp, ~bWall);
-        bCone = fillSouth(bp, ~wWall);
-        if (((wCone & RANK_8) | (bCone & RANK_1)) != 0) return true;   // a pawn can promote
-        if ((north(sideways(wCone)) & bCone) != 0) return true;        // a pawn can capture
-        // The bishops' reaches: every square they may reach, around the fixed pawns.
-        long wBish = p.whiteBishops(), bBish = p.blackBishops(), open = ~(wFixed | bFixed);
-        for (;;) {
-            long a = wBish | (diagonal(wBish) & open);
-            long d = bBish | (diagonal(bBish) & open);
-            if (a == wBish && d == bBish) break;
-            wBish = a;
-            bBish = d;
-        }
-        if (((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0) return true;   // a bishop meets a pawn's path
-
-        // The mating net: can the other side's pawns and bishops catch the king asked about?
-        long attack, reach, free, spare;
-        if (white) {
-            attack = diagonal(bBish) | sideways(south(bCone));
-            reach = wKing;
-            free = ~(wCone | zone(bKing) | attack);   // never occupied, attacked or next to the mater
-            spare = free & ~wBish;                    // ... nor reached by the king's own bishops
-        } else {
-            attack = diagonal(wBish) | sideways(north(wCone));
-            reach = bKing;
-            free = ~(bCone | zone(wKing) | attack);
-            spare = free & ~bBish;
-        }
-        // A king next to a spare square, or with free squares beside it both ways, always has a flight.
-        long flight = sideways(spare) | north(spare) | south(spare) | ((north(free) | south(free)) & sideways(free));
-        return (attack & reach & ~flight) != 0;
+        Pieces p = new Pieces();
+        readPieces(p, fen.getBytes(StandardCharsets.ISO_8859_1), fen.length());
+        return p;
     }
 }

@@ -39,12 +39,6 @@ local function zone(w)
   return v | ((v << 1) & ~FILE_A) | ((v >> 1) & ~FILE_H)
 end
 
--- The four diagonal neighbours of every square of the set.
-
--- What pawns attack: White's north, Black's south.
-
--- One step the way a side's pawns go.
-
 -- The tables, filled once by build_tables.
 
 -- Magic numbers, found once by random search; building the tables checks every one of them.
@@ -254,7 +248,7 @@ local function attacks_of(bb, by, occ)
   return a
 end
 
--- Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+-- Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 local function en_passant_legal(p, from, to)
   local us = p.side
   local them = us ~ 8
@@ -408,7 +402,7 @@ local function targets_of(p, from, c)
   return (rook_from(from, p.bb[8] | p.bb[0]) | bishop_from(from, p.bb[8] | p.bb[0])) & allowed
 end
 
--- The flags of the move from . to of a man of this kind.
+-- The flags of the move from -> to of a man of this kind.
 local function flags_of(p, kind, from, to)
   if kind == 1 then
     if to == p.en_passant then
@@ -779,17 +773,17 @@ end
 
 -- The bishops' reach from b through the squares of m.
 local function fill_bishops(b, m)
+  local not_a = m & ~FILE_A
+  local not_h = m & ~FILE_H
   local last = 0
   local w = b
   while w ~= last do
+    local v = (w << 8) | (w >> 8)
     last = w
-    local t4 = (w << 8) | (w >> 8)
-    w = w | ((((t4 << 1) & ~FILE_A) | ((t4 >> 1) & ~FILE_H)) & m)
+    w = w | ((v << 1) & not_a) | ((v >> 1) & not_h)
   end
   return w
 end
-
--- The squares a man of either side can take on: its king's reach, and on along the pawns' files.
 
 -- Two bishops of one side on one colour come from a promotion. The net's second flight rule counts on
 -- at most one; the king squares where it may not be used.
@@ -810,42 +804,47 @@ local function take_census(b, c)
   c.b_twin = twin_squares(c.bb)
 end
 
--- The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-local function net_leaks(c, s, flagged)
-  local white = flagged == 8
-  local t5 = (s.b_bish << 8) | (s.b_bish >> 8)
-  local t6 = (s.w_bish << 8) | (s.w_bish >> 8)
-  local hits = white and (((t5 << 1) & ~FILE_A) | ((t5 >> 1) & ~FILE_H) | sideways(s.b_cone >> 8)) or (((t6 << 1) & ~FILE_A) | ((t6 >> 1) & ~FILE_H) | sideways(s.w_cone << 8))
-  local king = white and s.w_king or s.b_king
-  local free = ~((white and s.w_cone or s.b_cone) | s.boxed | zone(white and s.b_king or s.w_king) | hits)
-  local spare = free & ~(white and s.w_bish or s.b_bish)
-  local two = ((free << 8) | (free >> 8)) & (((free << 1) & ~FILE_A) | ((free >> 1) & ~FILE_H)) & ~(white and c.w_twin or c.b_twin)
+-- The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+-- ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+-- where the mater's king can; twins: where the second flight rule does not count.
+local function net_catches(hits, king, bishops, cone, mater, boxed, twins)
+  local free = ~(cone | boxed | zone(mater) | hits)
+  local spare = free & ~bishops
+  local two = ((free << 8) | (free >> 8)) & (((free << 1) & ~FILE_A) | ((free >> 1) & ~FILE_H)) & ~twins
   return (hits & king & ~(((spare << 1) & ~FILE_A) | ((spare >> 1) & ~FILE_H) | (spare << 8) | (spare >> 8) | two)) ~= 0
 end
 
 -- Of the sides in ask, those whose king the net can catch.
 local function net_leaks_to(c, s, ask)
   local leaks = 0
-  if (ask & 1) ~= 0 and net_leaks(c, s, 8) then
-    leaks = leaks | 1
+  if (ask & 1) ~= 0 then
+    local t4 = (s.b_bish << 8) | (s.b_bish >> 8)
+    local t5 = s.b_cone >> 8
+    local hits = ((t4 << 1) & ~FILE_A) | ((t4 >> 1) & ~FILE_H) | ((t5 << 1) & ~FILE_A) | ((t5 >> 1) & ~FILE_H)
+    if net_catches(hits, s.w_king, s.w_bish, s.w_cone, s.b_king, s.boxed, c.w_twin) then
+      leaks = leaks | 1
+    end
   end
-  if (ask & 2) ~= 0 and net_leaks(c, s, 0) then
-    leaks = leaks | 2
+  if (ask & 2) ~= 0 then
+    local t6 = (s.w_bish << 8) | (s.w_bish >> 8)
+    local t7 = s.w_cone << 8
+    local hits = ((t6 << 1) & ~FILE_A) | ((t6 >> 1) & ~FILE_H) | ((t7 << 1) & ~FILE_A) | ((t7 >> 1) & ~FILE_H)
+    if net_catches(hits, s.b_king, s.b_bish, s.b_cone, s.w_king, s.boxed, c.b_twin) then
+      leaks = leaks | 2
+    end
   end
   return leaks
 end
 
--- Can a pawn promote, or a pawn capture a pawn?
-
--- One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
--- . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+-- One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+-- -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 -- structure leaks whichever side is asked about, otherwise the sets the net reads.
 local function lock_level(c, out)
   local wp = c.wp
   local bp = c.bp
-  local t7 = fill_north(wp, ~(bp & ~c.wk))
-  local t8 = fill_south(bp, ~(wp & ~c.bk))
-  if ((t7 & RANK_8) | (t8 & RANK_1) | (((((t7 << 1) & ~FILE_A) | ((t7 >> 1) & ~FILE_H)) << 8) & t8)) ~= 0 then
+  local t8 = fill_north(wp, ~(bp & ~c.wk))
+  local t9 = fill_south(bp, ~(wp & ~c.bk))
+  if ((t8 & RANK_8) | (t9 & RANK_1) | (((((t8 << 1) & ~FILE_A) | ((t8 >> 1) & ~FILE_H)) << 8) & t9)) ~= 0 then
     return false
   end
   local w_fixed = wp
@@ -867,14 +866,18 @@ local function lock_level(c, out)
     if w_wall == w_wall_before and b_wall == b_wall_before and wf == w_fixed and bf == b_fixed then
       break
     end
-    local t9 = bf >> 8
-    local w = fill_king(w_king, ~(wf | ((t9 << 1) & ~FILE_A) | ((t9 >> 1) & ~FILE_H)))
-    local t10 = wf << 8
-    local b = fill_king(b_king, ~(bf | ((t10 << 1) & ~FILE_A) | ((t10 >> 1) & ~FILE_H)))
-    local t11 = b_take | b
-    local bt = t11 | (fill_south(t11 & ~b_wall, ~b_wall) >> 8)
-    local t12 = w_take | w
-    local wt = t12 | (fill_north(t12 & ~w_wall, ~w_wall) << 8)
+    local w = w_king
+    local b = b_king
+    local t10 = bf >> 8
+    local w_open = ~(wf | ((t10 << 1) & ~FILE_A) | ((t10 >> 1) & ~FILE_H))
+    local t11 = wf << 8
+    local b_open = ~(bf | ((t11 << 1) & ~FILE_A) | ((t11 >> 1) & ~FILE_H))
+    w = fill_king(w, w_open)
+    b = fill_king(b, b_open)
+    local t12 = b_take | b
+    local bt = t12 | (fill_south(t12 & ~b_wall, ~b_wall) >> 8)
+    local t13 = w_take | w
+    local wt = t13 | (fill_north(t13 & ~w_wall, ~w_wall) << 8)
     changed = wf ~= w_fixed or bf ~= b_fixed or w ~= w_king or b ~= b_king or bt ~= b_take or wt ~= w_take
     w_fixed = wf
     b_fixed = bf
@@ -891,11 +894,12 @@ local function lock_level(c, out)
     return false
   end
   if (w_bish | b_bish) ~= 0 then
-    w_bish = fill_bishops(w_bish, ~(w_fixed | b_fixed))
-    b_bish = fill_bishops(b_bish, ~(w_fixed | b_fixed))
-    local t13 = (w_bish << 8) | (w_bish >> 8)   -- a bishop meets a pawn's path
-    local t14 = (b_bish << 8) | (b_bish >> 8)
-    if (((((t13 << 1) & ~FILE_A) | ((t13 >> 1) & ~FILE_H)) & b_cone) | ((((t14 << 1) & ~FILE_A) | ((t14 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
+    local open = ~(w_fixed | b_fixed)
+    w_bish = fill_bishops(w_bish, open)
+    b_bish = fill_bishops(b_bish, open)
+    local t14 = (w_bish << 8) | (w_bish >> 8)   -- a bishop meets a pawn's path
+    local t15 = (b_bish << 8) | (b_bish >> 8)
+    if (((((t14 << 1) & ~FILE_A) | ((t14 >> 1) & ~FILE_H)) & b_cone) | ((((t15 << 1) & ~FILE_A) | ((t15 >> 1) & ~FILE_H)) & w_cone)) ~= 0 then
       return false
     end
   end
@@ -909,18 +913,9 @@ local function lock_level(c, out)
   return true
 end
 
--- Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
--- square, no two bishops of one side on one colour.
-local function lock_test(p, ask)
-  if p.en_passant ~= -1 then
-    return 0
-  end
-  local pieces = p.bb[8 | 4] | p.bb[8 | 5] | p.bb[8 | 3] | p.bb[0 | 4] | p.bb[0 | 5] | p.bb[0 | 3]
-  if pieces ~= 0 then
-    return 0
-  end
-  local c = {}
-  take_census(p.bb, c)
+-- Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+-- bishops of one side on one colour.
+local function lock_census(c, ask)
   if (c.w_twin | c.b_twin) ~= 0 then
     return 0
   end
@@ -929,6 +924,21 @@ local function lock_test(p, ask)
     return 0
   end
   return ask & ~net_leaks_to(c, s, ask)
+end
+
+-- The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+local function lock_board(b, ask)
+  local pieces = b[8 | 4] | b[8 | 5] | b[8 | 3] | b[0 | 4] | b[0 | 5] | b[0 | 3]
+  if pieces ~= 0 then
+    return 0
+  end
+  local c = {}
+  take_census(b, c)
+  return lock_census(c, ask)
+end
+
+local function lock_test(p, ask)
+  return p.en_passant ~= -1 and 0 or lock_board(p.bb, ask)
 end
 
 -- Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -951,8 +961,6 @@ local function static_tests(p, ask, tests)
   end
   return proven
 end
-
--- Is the side to move in a pawn's check?
 
 -- ==== 11. The searches ====
 
@@ -1236,20 +1244,17 @@ local function put(p, sq, man)
   return before
 end
 
--- Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
--- pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
--- side has lost men.
 local function material_problem(p)
   for i = 0, 1 do
     local us = i == 0 and 8 or 0
     local pawns = count(p.bb[us | 1])
     local bishops = p.bb[us | 6]
-    local t15 = count(p.bb[us | 3])
-    local t16 = count(p.bb[us | 5])
-    local t17 = count(p.bb[us | 4])
-    local t18 = count(bishops & DARK_SQUARES)
-    local t19 = count(bishops & ~DARK_SQUARES)
-    local extra = (t15 > 1 and (t15 - 1) or 0) + (t16 > 2 and (t16 - 2) or 0) + (t17 > 2 and (t17 - 2) or 0) + (t18 > 1 and (t18 - 1) or 0) + (t19 > 1 and (t19 - 1) or 0)
+    local t16 = count(p.bb[us | 3])
+    local t17 = count(p.bb[us | 5])
+    local t18 = count(p.bb[us | 4])
+    local t19 = count(bishops & DARK_SQUARES)
+    local t20 = count(bishops & ~DARK_SQUARES)
+    local extra = (t16 > 1 and (t16 - 1) or 0) + (t17 > 2 and (t17 - 2) or 0) + (t18 > 2 and (t18 - 2) or 0) + (t19 > 1 and (t19 - 1) or 0) + (t20 > 1 and (t20 - 1) or 0)
     if pawns > 8 then
       return 5
     end
@@ -1263,12 +1268,16 @@ local function material_problem(p)
   local fewest = zeros(9)   -- [j]: the fewest file changes for the pawns so far, from the first j starting files
   for i = 0, 1 do
     local us = i == 0 and 8 or 0
+    local pawns = p.bb[us | 1]
     local pawn_file = FILE_A
+    if ((fill_north(pawns, ALL) << 8) & pawns) == 0 then
+      goto continue   -- no two on one file: each may have stayed on its own
+    end
     for j = 0, 8 do
       fewest[j] = 0
     end
     for file = 0, 7 do
-      local n = count(p.bb[us | 1] & pawn_file)
+      local n = count(pawns & pawn_file)
       pawn_file = pawn_file << 1
       for one = 0, n - 1 do
         local left = fewest[0]
@@ -1284,6 +1293,7 @@ local function material_problem(p)
     if fewest[8] > 16 - count(p.bb[us ~ 8]) then
       return 8
     end
+    ::continue::
   end
   return 0
 end
@@ -1351,13 +1361,13 @@ local function check_explained(p, en_passant, quiet)
     local rank = white and (s >> 3) or (7 - (s >> 3))
     local one = s - up
     all = all & (all - 1)
-    local t20
+    local t21
     if kind == 1 then
-      t20 = rank >= 2
+      t21 = rank >= 2
     else
-      t20 = promoted and kind ~= 2 and rank == 7
+      t21 = promoted and kind ~= 2 and rank == 7
     end
-    if not quiet and t20 then   -- a pawn's advance or capture
+    if not quiet and t21 then   -- a pawn's advance or capture
       local free = (empty & (1 << one)) ~= 0
       if free and answers_all(king, checking, s, 1 << one) and safe_with(p, one, mover | 1, s, 0, -1, 0) then
         return true

@@ -337,7 +337,7 @@ public final class Mateless {
         return a;
     }
 
-    // Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+    // Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
     private static boolean enPassantLegal(Position p, int from, int to) {
         int us = p.side;
         int them = us ^ WHITE;
@@ -498,7 +498,7 @@ public final class Mateless {
         return (rookFrom(from, occupied(p)) | bishopFrom(from, occupied(p))) & allowed;
     }
 
-    // The flags of the move from . to of a man of this kind.
+    // The flags of the move from -> to of a man of this kind.
     private static int flagsOf(Position p, int kind, int from, int to) {
         if (kind == PAWN) {
             if (to == p.enPassant) {
@@ -1004,31 +1004,6 @@ public final class Mateless {
         return b | (r & (b >>> 32));
     }
 
-    // The king's reach from k through the squares of m.
-    private static long fillKing(long k, long m) {
-        long notA = m & ~FILE_A;
-        long notH = m & ~FILE_H;
-        long last = 0L;
-        long w = k;
-        while (w != last) {
-            long v = w | (w << 8) | (w >>> 8);
-            last = w;
-            w |= (v & m) | ((v << 1) & notA) | ((v >>> 1) & notH);
-        }
-        return w;
-    }
-
-    // The bishops' reach from b through the squares of m.
-    private static long fillBishops(long b, long m) {
-        long last = 0L;
-        long w = b;
-        while (w != last) {
-            last = w;
-            w |= diagonal(w) & m;
-        }
-        return w;
-    }
-
     // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
     private static long takesSouth(long t, long wall) {
         return t | south(fillSouth(t & ~wall, ~wall));
@@ -1057,25 +1032,30 @@ public final class Mateless {
         c.bTwin = twinSquares(c.bb);
     }
 
-    // The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-    private static boolean netLeaks(Census c, Reach s, int flagged) {
-        boolean white = flagged == WHITE;
-        long hits = white ? diagonal(s.bBish) | sideways(south(s.bCone)) : diagonal(s.wBish) | sideways(north(s.wCone));
-        long king = white ? s.wKing : s.bKing;
-        long free = ~((white ? s.wCone : s.bCone) | s.boxed | zone(white ? s.bKing : s.wKing) | hits);
-        long spare = free & ~(white ? s.wBish : s.bBish);
-        long two = (north(free) | south(free)) & sideways(free) & ~(white ? c.wTwin : c.bTwin);
+    // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+    // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+    // where the mater's king can; twins: where the second flight rule does not count.
+    private static boolean netCatches(long hits, long king, long bishops, long cone, long mater, long boxed, long twins) {
+        long free = ~(cone | boxed | zone(mater) | hits);
+        long spare = free & ~bishops;
+        long two = (north(free) | south(free)) & sideways(free) & ~twins;
         return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0L;
     }
 
     // Of the sides in ask, those whose king the net can catch.
     private static int netLeaksTo(Census c, Reach s, int ask) {
         int leaks = 0;
-        if ((ask & ASK_WHITE) != 0 && netLeaks(c, s, WHITE)) {
-            leaks |= ASK_WHITE;
+        if ((ask & ASK_WHITE) != 0) {
+            long hits = diagonal(s.bBish) | sideways(south(s.bCone));
+            if (netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin)) {
+                leaks |= ASK_WHITE;
+            }
         }
-        if ((ask & ASK_BLACK) != 0 && netLeaks(c, s, BLACK)) {
-            leaks |= ASK_BLACK;
+        if ((ask & ASK_BLACK) != 0) {
+            long hits = diagonal(s.wBish) | sideways(north(s.wCone));
+            if (netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin)) {
+                leaks |= ASK_BLACK;
+            }
         }
         return leaks;
     }
@@ -1085,8 +1065,8 @@ public final class Mateless {
         return ((wCone & RANK_8) | (bCone & RANK_1) | (north(sideways(wCone)) & bCone)) != 0L;
     }
 
-    // One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-    // . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+    // One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+    // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
     // structure leaks whichever side is asked about, otherwise the sets the net reads.
     private static boolean lockLevel(Census c, Reach out) {
         long wp = c.wp;
@@ -1113,8 +1093,27 @@ public final class Mateless {
             if (wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed) {
                 break;
             }
-            long w = fillKing(wKing, ~(wf | sideways(south(bf))));
-            long b = fillKing(bKing, ~(bf | sideways(north(wf))));
+            long w = wKing;
+            long b = bKing;
+            long wOpen = ~(wf | sideways(south(bf)));
+            long bOpen = ~(bf | sideways(north(wf)));
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            long wEast = wOpen & ~FILE_A;
+            long wWest = wOpen & ~FILE_H;
+            long bEast = bOpen & ~FILE_A;
+            long bWest = bOpen & ~FILE_H;
+            long wSeen = 0L;
+            long bSeen = 0L;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+                long v = w | (w << 8) | (w >>> 8);
+                long u = b | (b << 8) | (b >>> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >>> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >>> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+            }
             long bt = takesSouth(bTake | b, bWall);
             long wt = takesNorth(wTake | w, wWall);
             changed = wf != wFixed || bf != bFixed || w != wKing || b != bKing || bt != bTake || wt != wTake;
@@ -1133,8 +1132,22 @@ public final class Mateless {
             return false;
         }
         if ((wBish | bBish) != 0L) {
-            wBish = fillBishops(wBish, ~(wFixed | bFixed));
-            bBish = fillBishops(bBish, ~(wFixed | bFixed));
+            long open = ~(wFixed | bFixed);
+            // and both sides' bishops
+            long openEast = open & ~FILE_A;
+            long openWest = open & ~FILE_H;
+            long wbSeen = 0L;
+            long bbSeen = 0L;
+            while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0L) {
+                long v = (wBish << 8) | (wBish >>> 8);
+                long u = (bBish << 8) | (bBish >>> 8);
+                wbSeen = wBish | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bbSeen = bBish | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >>> 8);
+                u = (bbSeen << 8) | (bbSeen >>> 8);
+                wBish = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bBish = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+            }
             if (((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0L) {
                 return false;   // a bishop meets a pawn's path
             }
@@ -1149,18 +1162,9 @@ public final class Mateless {
         return true;
     }
 
-    // Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
-    // square, no two bishops of one side on one colour.
-    private static int lockTest(Position p, int ask) {
-        if (p.enPassant != NO_SQUARE) {
-            return 0;
-        }
-        long pieces = men(p, WHITE | KNIGHT) | men(p, WHITE | ROOK) | men(p, WHITE | QUEEN) | men(p, BLACK | KNIGHT) | men(p, BLACK | ROOK) | men(p, BLACK | QUEEN);
-        if (pieces != 0L) {
-            return 0;
-        }
-        Census c = new Census();
-        takeCensus(p.bb, c);
+    // Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+    // bishops of one side on one colour.
+    private static int lockCensus(Census c, int ask) {
         if ((c.wTwin | c.bTwin) != 0L) {
             return 0;
         }
@@ -1169,6 +1173,21 @@ public final class Mateless {
             return 0;
         }
         return ask & ~netLeaksTo(c, s, ask);
+    }
+
+    // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+    private static int lockBoard(long[] b, int ask) {
+        long pieces = b[WHITE | KNIGHT] | b[WHITE | ROOK] | b[WHITE | QUEEN] | b[BLACK | KNIGHT] | b[BLACK | ROOK] | b[BLACK | QUEEN];
+        if (pieces != 0L) {
+            return 0;
+        }
+        Census c = new Census();
+        takeCensus(b, c);
+        return lockCensus(c, ask);
+    }
+
+    private static int lockTest(Position p, int ask) {
+        return p.enPassant != NO_SQUARE ? 0 : lockBoard(p.bb, ask);
     }
 
     // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1523,12 +1542,16 @@ public final class Mateless {
         int[] fewest = new int[9];   // [j]: the fewest file changes for the pawns so far, from the first j starting files
         for (int i = 0; i < 2; i++) {
             int us = i == 0 ? WHITE : BLACK;
+            long pawns = men(p, us | PAWN);
             long pawnFile = FILE_A;
+            if ((north(fillNorth(pawns, ALL)) & pawns) == 0L) {
+                continue;   // no two on one file: each may have stayed on its own
+            }
             for (int j = 0; j < 9; j++) {
                 fewest[j] = 0;
             }
             for (int file = 0; file < 8; file++) {
-                int n = Long.bitCount(men(p, us | PAWN) & pawnFile);
+                int n = Long.bitCount(pawns & pawnFile);
                 pawnFile = pawnFile << 1;
                 for (int one = 0; one < n; one++) {
                     int left = fewest[0];

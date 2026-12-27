@@ -16,9 +16,13 @@ class CSharp(Lang):
     def cast(l,ty,x): return ('(ulong)(uint)' if ty==U64 else '('+l.tname(ty)+')')+l.atom(x),'shift'
     def small(l,x): return is_struct(x.ty) and x.ty[1] in SMALL
     def arg(l,x): return ('ref ' if l.small(x) else '')+l.e(x)
+    def call(l,f,args):
+        ps=next((g.params for g in l.u.funcs if g.name==f),[])
+        if ps and ps[0].ty==Str('Pieces'): return l.fnames[f]+'('+', '.join((('in ' if q.const else 'ref ') if q.ty==Str('Pieces') else '')+l.arg(x) for x,q in zip(args,ps))+')'
+        return super().call(f,args)
     def param(l,p):
         if is_arr(p.ty): return f'Span<{l.tname(p.ty[1])}> {l.var(p)}'
-        return ('ref ' if is_struct(p.ty) and p.ty[1] in SMALL else '')+l.tname(p.ty)+' '+l.var(p)
+        return ('ref ' if is_struct(p.ty) and p.ty[1] in SMALL else ('in ' if p.const else 'ref ') if p.ty==Str('Pieces') else '')+l.tname(p.ty)+' '+l.var(p)
     def platform(l,f,args):
         a=[l.e(x) for x in args]
         if f=='lsb': return f'BitOperations.TrailingZeroCount({a[0]})'
@@ -42,7 +46,7 @@ class CSharp(Lang):
         if s.n: l.w(f'Span<{l.tname(s.v.ty[1])}> {l.var(s.v)} = stackalloc {l.tname(s.v.ty[1])}[{s.n}];'); return
         super().s_decl(s)
     def d_enum(l,d):
-        for n,v,line in d['items']: l.w(f'public const int {n} = {v};')
+        for n,v,line in d['items']: l.w(f'{"private" if l.u.lock else "public"} const int {n} = {v};')
     def d_global(l,g):
         t=l.tname(g.ty); vis='public' if g.name in('REASON_NAMES','RESULT_NAMES') else 'private'
         if g.init is None: l.w(f'private static readonly {t} {g.out} = {l.newarr(g.ty[1],g.n)};')
@@ -59,7 +63,7 @@ class CSharp(Lang):
         l.w(l.IND+line.rstrip())
     def d_struct(l,s):
         small=s['name'] in SMALL
-        l.w(f'public {"struct" if small else "sealed class"} {s["name"]}'); l.w('{'); l.level+=1
+        l.w(f'{"private" if l.u.lock and s["name"]!="Pieces" else "public"} {"struct" if small or s["name"]=="Pieces" else "sealed class"} {s["name"]}'); l.w('{'); l.level+=1
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); t=l.tname(f['ty']); n=l.field(f['name'])
             if f['n'] and is_struct(f['ty'][1]): l.w(f'public readonly {t} {n} = {{ {", ".join(["new "+f["ty"][1][1]+"()"]*f["n"])} }};')
@@ -136,6 +140,31 @@ NUGET='''<?xml version="1.0" encoding="utf-8"?>
   </packageSources>
 </configuration>
 '''
+def make_lock(v):
+    full=v=='lock-full'; l=CSharp(Unit(full,True)); l.level=1; b=l.run(); reads,rest=split_lock(b)[0],b[b.index('    // ==== 2.'):]
+    write('csharp',v,'Lock.cs',''.join('// '+x+'\n' for x in about(full))+f'''using System;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace Mateless{".LockFull" if full else ""};
+
+{outdent(reads,'    ')}
+public static class Lock
+{{
+{rest.rstrip()}
+
+    /// <summary>The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.</summary>
+    public static Pieces FromFen(string fen)
+    {{
+        Span<byte> text = fen.Length <= 256 ? stackalloc byte[fen.Length] : new byte[fen.Length];
+        Encoding.Latin1.GetBytes(fen, text);
+        var p = new Pieces();
+        ReadPieces(ref p, text, fen.Length);
+        return p;
+    }}
+}}
+''')
 def make(v):
     write('csharp',v,'Mateless.cs',build(v=='full')); write('csharp',v,'Program.cs',test('Program.cs',v=='full'))
     write('csharp',v,'mateless.csproj',CSPROJ); write('csharp',v,'nuget.config',NUGET)

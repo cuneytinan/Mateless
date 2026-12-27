@@ -24,17 +24,19 @@ def recursive(u):
     return r
 class Js(Lang):
     IND='  '; ts=False; reserved={'new','this','in','of','class','default','switch','case','delete','typeof','void','let','const','var','function','export','import','high','eval','arguments','static','yield','await','enum'}
-    OWN={'set_start','code_hash','place_hash','fill_magic','rook_from','bishop_from','build_tables','ray','rook_rays','bishop_rays','perft','lines_of'}
+    OWN={'set_start','code_hash','place_hash','fill_magic','rook_from','bishop_from','build_tables','ray','rook_rays','bishop_rays','perft','lines_of','copy_position'}
     ARR={W:'Int32Array',INT:'Int32Array',U8:'Uint8Array'}
     FRESH=True
     def prepare(l):
         l.rec=recursive(l.u)
+        if l.u.lock: l.OWN=l.OUT=()
         l.EXPORT={'legal_moves','cannot_be_mated','game_play','game_can_claim','game_verdict'}
+        if l.u.lock: l.EXPORT={'cannot_be_mated','never_mated','locked','stalemated_flagged'}
         l.inline_all(never=l.OWN); l.small_ret={f.name for f in l.u.funcs if f.ret==U64}
         l.h=Halves(l,l.OWN)
         l.scratch=[]
     def slider(l,h,f,args,pre):
-        if f not in('rook_from','bishop_from'): return None
+        if f not in('rook_from','bishop_from') or l.u.lock: return None
         t=h.bind(X('call',INT,'rookAt' if f=='rook_from' else 'bishopAt',args),pre); g=X('text_',Arr(W),'sliderFrom')
         return X('index',W,g,t),X('index',W,g,X('bin',INT,'+',t,I(1)))
     def gname(l,n): return n if n.isupper() or '_' not in n and n.isupper() else camel(n)
@@ -46,6 +48,8 @@ class Js(Lang):
             if f.name not in l.rec and (s.n or (is_struct(s.v.ty) and s.init is None)):
                 s.v.out=l.scratch_name(f,s); ty=l.tname(s.v.ty)
                 l.w(f'const {s.v.out} = new {ty}({s.n or ""});'); s.k='nothing'
+            elif is_struct(s.v.ty) and s.init is None and any(p.name=='depth' for p in f.params):      # one for each depth, made when it is first reached
+                s.pool=l.scratch_name(f,s); l.w(f'const {s.pool}{": "+l.tname(s.v.ty)+"[]" if l.ts else ""} = [];')
         l.w(('export ' if f.name in l.EXPORT else '')+f'function {l.fnames[f.name]}({ps}){r} {{'); l.level+=1
         tops=[]
         for v in f.tops:
@@ -130,7 +134,7 @@ class Js(Lang):
     def s_decl(l,s):
         v=s.v; t=l.ann(v.ty)
         if s.n: l.w(f'const {l.var(v)} = new {l.tname(v.ty)}({s.n});')
-        elif is_struct(v.ty) and s.init is None: l.w(f'const {l.var(v)} = new {v.ty[1]}();')
+        elif is_struct(v.ty) and s.init is None: l.w(f'const {l.var(v)} = {s.pool+"[depth] ??= " if getattr(s,"pool",None) else ""}new {v.ty[1]}();')
         else: l.w(f'{"let" if v.mutated and not re.fullmatch(r"t\d+(_lo|_hi)?",v.name) else "const"} {l.var(v)}{t if v.mutated else ""} = {l.e(s.init)};')
     def s_return2(l,s): l.w(f'high = {l.e(s.hi)};'); l.w(f'return {l.e(s.lo)};')
     def s_for(l,s):
@@ -145,9 +149,9 @@ class Js(Lang):
     OUT={'BLACK','WHITE','PAWN','KING','QUEEN','KNIGHT','ROOK','BISHOP','NO_SQUARE','MAX_MOVES','RULES','ONGOING','MATERIAL','LOCK','DOMINO','STUCK','DEEP','MATE','HORIZON','BUDGET','NOTHING'}
     def d_global(l,g):
         if g.name in('ROOK_MAGIC','BISHOP_MAGIC','tables_built','slider_from') or g.name[:5] in('rook_','bisho') and g.name[-4:]!='open': return
-        if g.name in('knight_from','king_from','white_pawn_from','black_pawn_from','between','line_of','rook_open','bishop_open','bits_in'): return
+        if not l.u.lock and g.name in('knight_from','king_from','white_pawn_from','black_pawn_from','between','line_of','rook_open','bishop_open','bits_in'): return
         if g.ty==U64: return
-        n=g.name
+        n=g.out if l.u.lock else g.name
         if g.init is None: l.w(f'const {n} = new {l.tname(g.ty)}({g.n});')
         elif isinstance(g.init,list):
             q=items(l,g)
@@ -159,7 +163,7 @@ class Js(Lang):
         if n and is_struct(t[1]): return '['+', '.join([f'new {t[1][1]}()']*n)+']'
         if n: return f'new Array{"<boolean>" if l.ts else ""}({n}).fill(false)' if t[1]==BOOL else f'new {l.tname(t)}({n})'
         if is_arr(t): return f'new {l.tname(t)}(0)'
-        if is_struct(t): return 'newSearch()' if f['name']=='search' else 'this.regions[0]' if f['ptr'] else f'new {t[1]}()'
+        if is_struct(t): return 'gameSearch ??= newSearch()' if f['name']=='search' else 'this.regions[0]' if f['ptr'] else f'new {t[1]}()'
         return l.lit(0,t)
     def d_struct(l,s):
         small=s['name'] in SMALL
@@ -319,6 +323,17 @@ SMALL_JS={
   return Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 8;
 }
 ''',
+'copy_position':'''function copyPosition(to, from) {
+  to.side = from.side;
+  to.enPassant = from.enPassant;
+  to.halfmove = from.halfmove;
+  to.castling = from.castling;
+  to.bb.set(from.bb);
+  to.board.set(from.board);
+  to.rightsAt.set(from.rightsAt);
+  for (let i = 0; i < 4; i++) to.castlingRook[i] = from.castlingRook[i];
+}
+''',
 'lines_of':'''/* The number of lines of `depth` legal moves; the moves of each ply have MAX_MOVES places in `moves`, from `at` on. */
 function linesOf(p, depth, moves, at) {
   if (depth === 1) return countMoves(p);
@@ -342,11 +357,18 @@ TAIL='''
 /* Reads a FEN. Throws an Error whose message is the reason: "syntax", "kings", "pawnrank", "oppcheck", "pawns",
    "pieces", "promo", "captures" or "checks" (the last five only when strict). */
 export function readFen(fen, strict = true) {
-  const text = Uint8Array.from(fen, c => c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 1), p = new Position();
+  const text = new Uint8Array(fen.length), p = new Position();
+  for (let i = 0; i < fen.length; i++) {
+    const c = fen.charCodeAt(i);
+    text[i] = c < 128 ? c : 1;
+  }
   const why = readFenBytes(p, text, text.length, strict);
   if (why !== READ) throw new Error(FEN_ERRORS[why]);
   return p;
 }
+
+/* The games' searches share one memory: JavaScript does one thing at a time. */
+let gameSearch = null;
 
 /* The memory of the searches: make one and keep it, for any number of questions. */
 export function newSearch() {
@@ -384,17 +406,17 @@ def build(full,cls=Js):
 class Ts(Js):
     ts=True
 def typed(t):
-    F={'p':'Position','s':'PositionSet','a':'Int32Array','table':'Int32Array','steps':'number[][]','moves':'Int32Array','fen':'string','strict = true':'boolean'}
+    F={'p':'Position','to':'Position','from':'Position','s':'PositionSet','a':'Int32Array','table':'Int32Array','steps':'number[][]','moves':'Int32Array','fen':'string','strict = true':'boolean'}
     def fix(m):
         name,ps,arrow=m.group(1),m.group(2),m.group(3)
         out=[]
         for p in filter(None,ps.split(', ')):
             if '=' in p or '{' in p or ':' in p: out.append(p); continue
             out.append(p+': '+(F.get(p) or 'number'))
-        ret={'perft':'number','grown':'Int32Array','buildTables':'void','setStart':'void','readFen':'Position','newSearch':'Search','newGame':'Game'}.get(name,'number')
+        ret={'copyPosition':'void','perft':'number','grown':'Int32Array','buildTables':'void','setStart':'void','readFen':'Position','newSearch':'Search','newGame':'Game','fromFen':'Pieces'}.get(name,'number')
         return f'function {name}({", ".join(out)}): {ret} {{'
     t=re.sub(r'function (\w+)\(([^(){}]*)\)( )\{',fix,t)
-    for a,b in [("const on = (f, r) =>","const on = (f: number, r: number): boolean =>"),("const add = (table, i, sq) =>","const add = (table: Int32Array, i: number, sq: number): void =>"),
+    for a,b in [("let gameSearch = null;","let gameSearch: Search | null = null;"),("const on = (f, r) =>","const on = (f: number, r: number): boolean =>"),("const add = (table, i, sq) =>","const add = (table: Int32Array, i: number, sq: number): void =>"),
       ("const has = (lo, hi, sq) =>","const has = (lo: number, hi: number, sq: number): boolean =>"),("const hops = (table, steps) =>","const hops = (table: Int32Array, steps: number[][]): void =>"),
       ("const rays = (sq, steps, lo, hi) =>","const rays = (sq: number, steps: number[][], lo: number, hi: number): void =>"),
       ("of [[rookData, ROOK_MAGIC, ROOK_STEPS, rookOpen], [bishopData, BISHOP_MAGIC, BISHOP_STEPS, bishopOpen]])","of [[rookData, ROOK_MAGIC, ROOK_STEPS, rookOpen], [bishopData, BISHOP_MAGIC, BISHOP_STEPS, bishopOpen]] as const)"),
@@ -402,6 +424,43 @@ def typed(t):
       ("export function newGame(p, { fiftyMoves = false, threefold = false } = {}) {","export function newGame(p: Position, { fiftyMoves = false, threefold = false }: { fiftyMoves?: boolean; threefold?: boolean } = {}): Game {"),
       ("  const s = new Search();\n","  const s = new Search();\n")]: t=t.replace(a,b)
     return t
+def make_lock(v):
+    full=v=='lock-full'
+    for cls,language,name in((Js,'javascript','lock.mjs'),(Ts,'typescript','lock.ts')):
+        ty=typed if cls is Ts else lambda t:t
+        b=cls(Unit(full,True)).run().rstrip(); helpers=ty(HEAD[HEAD.index('let high'):HEAD.index('%s\n',HEAD.index('let high'))])
+        out=b+ty('''
+
+/* The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. */
+export function fromFen(fen) {
+  const n = fen.length, text = new Uint8Array(n), p = new Pieces();
+  for (let i = 0; i < n; i++) text[i] = fen.charCodeAt(i);
+  readPieces(p, text, n);
+  return p;
+}
+''')
+        while True:                        # the helpers that something uses
+            gone=[m for m in re.finditer(r'(?m)^(?:let high = 0;\n|function (\w+)\(.*?(?:\n\}| \})\n)',helpers,re.S) if len(re.findall(r'\b'+(m[1] or 'high')+r'\b',helpers.replace(m[0],'')+out))==0]
+            if not gone: break
+            helpers=helpers.replace(gone[0][0],'')
+        helpers=re.sub(r'/\* The lowest square.*\n(?!function)','',helpers).strip('\n'); helpers=helpers and helpers+'\n\n'
+        write(language,v,name,''.join('// '+x+'\n' for x in about(full))+'''// Here a set is two numbers of 32 bits, lo (bit 0 = a1) and hi (bit 0 = a5): JavaScript counts fast in 32 bits, not in 64.'''+(' A\n// function that gives a set returns lo and leaves hi in high.' if 'high' in helpers else '')+'\n\n'+helpers+out)
+ENGINE_ABOUT='''The lock detector itself, on bitboards: of the sides in ask (1 White, 2 Black), those that can never be mated because
+   the pawns, kings and bishops are locked. Written by tools/arbiter/build.py from tools/arbiter/source, the one source of
+   the arbiter and of the lock detector in every language: edit it there. lock.js says what it computes and when the
+   ladder asks it; it keeps the same detector written out set by set, for the certificates (lockSets).'''
+class JsEngine(Js):
+    TWO_ARRAYS=True                    # Position keeps the lo of its bitboards in one array and the hi in another
+def engine(full):
+    b=JsEngine(Unit.engine(full)).run().rstrip(); b=re.sub(r'^export ','',b,flags=re.M); h=HEAD[HEAD.index('let high'):HEAD.index('%s\n',HEAD.index('let high'))]
+    b=(h[h.index('/* The lowest'):] if re.search(r'\b(lsb|count)\(',b) else '')+b
+    if re.search(r'\bhigh\b',b): b='let high = 0;   // a function that gives a set returns its lo and leaves its hi here\n\n'+b
+    for n in re.findall(r'^const ([A-Z_0-9]+) = -?\w+;',b,re.M):       # the constants that nothing uses
+        if len(re.findall(r'\b'+n+r'\b',b))==1: b=re.sub(r'^const '+n+r' = .*\n','',b,flags=re.M)
+    b=re.sub(r'\n{3,}','\n\n',b).strip('\n')
+    return '/* ═══ Mateless · lock-core.js — the lock detector'+(', full version' if full else '')+' ═══\n\n   '+ENGINE_ABOUT+' */\nexport const lockBoard = (() => {\n'+indent(b,'  ')+'\n  return lockBoard;\n})();\n'
+def make_engine(v):
+    if ENGINES[v][0]: write_engine(ENGINES[v][0],engine(v=='full'))
 def make(v):
     write('javascript',v,'mateless.mjs',build(v=='full')); write('javascript',v,'test.mjs',test('test.mjs',v=='full'))
     write('typescript',v,'mateless.ts',build(v=='full',Ts)); write('typescript',v,'test.ts',test('test.ts',v=='full'))

@@ -163,6 +163,19 @@ let[@inline] rook_from (sq : int) (occ : int64) : int64 =
 let[@inline] bishop_from (sq : int) (occ : int64) : int64 =
   get slider_from (bishop_at.(sq) + Int64.to_int (((occ &&& get bishop_mask sq) *% (get bishop_magic sq)) >>> bishop_shift.(sq)))
 
+(* Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ. *)
+let[@inline] sliders_on (sq : int) (occ : int64) (bishops : int64) (rooks : int64) : int64 =
+  (bishop_from sq occ &&& bishops) ||| (rook_from sq occ &&& rooks)
+
+let[@inline] snipers_on (sq : int) (bishops : int64) (rooks : int64) : int64 =
+  (get bishop_open sq &&& bishops) ||| (get rook_open sq &&& rooks)
+
+let[@inline] squares_between (a : int) (b : int) : int64 =
+  get between ((a lsl 6) lor b)
+
+let[@inline] line_through (a : int) (b : int) : int64 =
+  get line_of ((a lsl 6) lor b)
+
 let on_board (file : int) (rank : int) : bool =
   file >= 0 && file < 8 && rank >= 0 && rank < 8
 
@@ -360,7 +373,7 @@ let attacks_of (bb : words) (by : int) (occ : int64) : int64 =
   done;
   !a
 
-(* Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.) *)
+(* Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.) *)
 let en_passant_legal (p : position) (from : int) (to_ : int) : bool =
   let us = p.side in
   let them = us lxor c_white in
@@ -531,7 +544,7 @@ let[@inline] targets_of (p : position) (from : int) (c : context) : int64 =
     end
   end
 
-(* The flags of the move from . to of a man of this kind. *)
+(* The flags of the move from -> to of a man of this kind. *)
 let[@inline] flags_of (p : position) (kind : int) (from : int) (to_ : int) : int =
   if kind = c_pawn then begin
     if to_ = p.en_passant then begin
@@ -1055,29 +1068,6 @@ let[@inline] fill_south (g : int64) (p : int64) : int64 =
   let r = q &&& (q >>> 16) in
   b ||| (r &&& (b >>> 32))
 
-(* The king's reach from k through the squares of m. *)
-let[@inline] fill_king (k : int64) (m : int64) : int64 =
-  let not_a = m &&& lnot64 file_a in
-  let not_h = m &&& lnot64 file_h in
-  let last = ref 0L in
-  let w = ref k in
-  while ne64 !w !last do
-    let v = !w ||| (!w <<< 8) ||| (!w >>> 8) in
-    last := !w;
-    w := !w ||| (v &&& m) ||| ((v <<< 1) &&& not_a) ||| ((v >>> 1) &&& not_h)
-  done;
-  !w
-
-(* The bishops' reach from b through the squares of m. *)
-let[@inline] fill_bishops (b : int64) (m : int64) : int64 =
-  let last = ref 0L in
-  let w = ref b in
-  while ne64 !w !last do
-    last := !w;
-    w := !w ||| (diagonal !w &&& m)
-  done;
-  !w
-
 (* The squares a man of either side can take on: its king's reach, and on along the pawns' files. *)
 let[@inline] takes_south (t : int64) (wall : int64) : int64 =
   t ||| south (fill_south (t &&& lnot64 wall) (lnot64 wall))
@@ -1104,24 +1094,29 @@ let[@inline] take_census (b : words) (side : int) (c : census) : unit =
   c.b_twin <- twin_squares c.bb;
   ()
 
-(* The mating net: can the king asked about be caught by the pawns and bishops of the mater? *)
-let net_leaks (c : census) (s : reach) (flagged : int) : bool =
-  let white = flagged = c_white in
-  let hits = if white then diagonal s.b_bish ||| sideways (south s.b_cone) else diagonal s.w_bish ||| sideways (north s.w_cone) in
-  let king = if white then s.w_king else s.b_king in
-  let free = lnot64 ((if white then s.w_cone else s.b_cone) ||| s.boxed ||| zone (if white then s.b_king else s.w_king) ||| hits) in
-  let spare = free &&& lnot64 (if white then s.w_bish else s.b_bish) in
-  let two = (north free ||| south free) &&& sideways free &&& lnot64 (if white then c.w_twin else c.b_twin) in
+(* The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+   ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+   where the mater's king can; twins: where the second flight rule does not count. *)
+let[@inline] net_catches (hits : int64) (king : int64) (bishops : int64) (cone : int64) (mater : int64) (boxed : int64) (twins : int64) : bool =
+  let free = lnot64 (cone ||| boxed ||| zone mater ||| hits) in
+  let spare = free &&& lnot64 bishops in
+  let two = (north free ||| south free) &&& sideways free &&& lnot64 twins in
   ne64 (hits &&& king &&& lnot64 (sideways spare ||| north spare ||| south spare ||| two)) 0L
 
 (* Of the sides in ask, those whose king the net can catch. *)
-let[@inline] net_leaks_to (c : census) (s : reach) (ask : int) : int =
+let net_leaks_to (c : census) (s : reach) (ask : int) : int =
   let leaks = ref 0 in
-  if (ask land c_ask_white) <> 0 && net_leaks c s c_white then begin
-    leaks := !leaks lor c_ask_white
+  if (ask land c_ask_white) <> 0 then begin
+    let hits = diagonal s.b_bish ||| sideways (south s.b_cone) in
+    if net_catches hits s.w_king s.w_bish s.w_cone s.b_king s.boxed c.w_twin then begin
+      leaks := !leaks lor c_ask_white
+    end
   end;
-  if (ask land c_ask_black) <> 0 && net_leaks c s c_black then begin
-    leaks := !leaks lor c_ask_black
+  if (ask land c_ask_black) <> 0 then begin
+    let hits = diagonal s.w_bish ||| sideways (north s.w_cone) in
+    if net_catches hits s.b_king s.b_bish s.b_cone s.w_king s.boxed c.b_twin then begin
+      leaks := !leaks lor c_ask_black
+    end
   end;
   !leaks
 
@@ -1192,8 +1187,8 @@ let check_seed (c : census) : int64 =
     end
   end
 
-(* One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-   . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+(* One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+   -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
    structure leaks whichever side is asked about, otherwise the sets the net reads. *)
 let lock_level (c : census) (frozen : int64) (out : reach) : bool =
   let exception Return of bool in
@@ -1235,29 +1230,48 @@ let lock_level (c : census) (frozen : int64) (out : reach) : bool =
         end else begin
           let b_hits = sideways (south bf) in
           let w_hits = sideways (north wf) in
-          let w = fill_king !w_king (lnot64 (wf ||| b_hits ||| near_black)) in
-          let b = fill_king !b_king (lnot64 (bf ||| w_hits ||| near_white)) in
-          if (white_frozen && ne64 w wk) || (black_frozen && ne64 b bk) then begin
+          let w = ref !w_king in
+          let b = ref !b_king in
+          let w_open = lnot64 (wf ||| b_hits ||| near_black) in
+          let b_open = lnot64 (bf ||| w_hits ||| near_white) in
+          (* both kings' reaches in one loop, two steps a round: a processor works on the two at once *)
+          let w_east = w_open &&& lnot64 file_a in
+          let w_west = w_open &&& lnot64 file_h in
+          let b_east = b_open &&& lnot64 file_a in
+          let b_west = b_open &&& lnot64 file_h in
+          let w_seen = ref 0L in
+          let b_seen = ref 0L in
+          while ne64 ((!w ^^^ !w_seen) ||| (!b ^^^ !b_seen)) 0L do
+            let v = ref (!w ||| (!w <<< 8) ||| (!w >>> 8)) in
+            let u = ref (!b ||| (!b <<< 8) ||| (!b >>> 8)) in
+            w_seen := !w ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+            b_seen := !b ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west);
+            v := !w_seen ||| (!w_seen <<< 8) ||| (!w_seen >>> 8);
+            u := !b_seen ||| (!b_seen <<< 8) ||| (!b_seen >>> 8);
+            w := !w_seen ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+            b := !b_seen ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west)
+          done;
+          if (white_frozen && ne64 !w wk) || (black_frozen && ne64 !b bk) then begin
             raise_notrace (Return false)  (* the frozen king can move *)
           end;
-          let bt = takes_south (!b_take ||| b) !b_wall in
-          let wt = takes_north (!w_take ||| w) !w_wall in
+          let bt = takes_south (!b_take ||| !b) !b_wall in
+          let wt = takes_north (!w_take ||| !w) !w_wall in
           let block = wf ||| bf in
           let w_taken = wp &&& bt &&& wf in
           let b_taken = bp &&& wt &&& bf in
           let wg = ref 0L in
           let bg = ref 0L in
           if eq64 c.wb 0L && ne64 w_taken 0L && eq64 wp wf then begin
-            wg := stalemate_guard w_taken w (wf ||| b_hits) b (ne64 c.bb 0L) block
+            wg := stalemate_guard w_taken !w (wf ||| b_hits) !b (ne64 c.bb 0L) block
           end;
           if eq64 c.bb 0L && ne64 b_taken 0L && eq64 bp bf then begin
-            bg := stalemate_guard b_taken b (bf ||| w_hits) w (ne64 c.wb 0L) block
+            bg := stalemate_guard b_taken !b (bf ||| w_hits) !w (ne64 c.wb 0L) block
           end;
-          changed := ne64 !wg !w_guard || ne64 !bg !b_guard || ne64 wf !w_fixed || ne64 bf !b_fixed || ne64 w !w_king || ne64 b !b_king || ne64 bt !b_take || ne64 wt !w_take;
+          changed := ne64 !wg !w_guard || ne64 !bg !b_guard || ne64 wf !w_fixed || ne64 bf !b_fixed || ne64 !w !w_king || ne64 !b !b_king || ne64 bt !b_take || ne64 wt !w_take;
           w_fixed := wf;
           b_fixed := bf;
-          w_king := w;
-          b_king := b;
+          w_king := !w;
+          b_king := !b;
           w_take := wt;
           b_take := bt;
           w_guard := !wg;
@@ -1265,8 +1279,27 @@ let lock_level (c : census) (frozen : int64) (out : reach) : bool =
         end
       done;
       if ne64 (!w_guard ||| !b_guard) 0L then begin  (* a king that takes a guarded pawn ends the game: its reach stops there *)
-        w_king := fill_king w_seed (lnot64 (!w_fixed ||| sideways (south !b_fixed) ||| near_black ||| (bp &&& !b_guard)));
-        b_king := fill_king b_seed (lnot64 (!b_fixed ||| sideways (north !w_fixed) ||| near_white ||| (wp &&& !w_guard)))
+        let w_open = lnot64 (!w_fixed ||| sideways (south !b_fixed) ||| near_black ||| (bp &&& !b_guard)) in
+        let b_open = lnot64 (!b_fixed ||| sideways (north !w_fixed) ||| near_white ||| (wp &&& !w_guard)) in
+        w_king := w_seed;
+        b_king := b_seed;
+        (* both kings' reaches in one loop, two steps a round: a processor works on the two at once *)
+        let w_east = w_open &&& lnot64 file_a in
+        let w_west = w_open &&& lnot64 file_h in
+        let b_east = b_open &&& lnot64 file_a in
+        let b_west = b_open &&& lnot64 file_h in
+        let w_seen = ref 0L in
+        let b_seen = ref 0L in
+        while ne64 ((!w_king ^^^ !w_seen) ||| (!b_king ^^^ !b_seen)) 0L do
+          let v = ref (!w_king ||| (!w_king <<< 8) ||| (!w_king >>> 8)) in
+          let u = ref (!b_king ||| (!b_king <<< 8) ||| (!b_king >>> 8)) in
+          w_seen := !w_king ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+          b_seen := !b_king ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west);
+          v := !w_seen ||| (!w_seen <<< 8) ||| (!w_seen >>> 8);
+          u := !b_seen ||| (!b_seen <<< 8) ||| (!b_seen >>> 8);
+          w_king := !w_seen ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+          b_king := !b_seen ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west)
+        done
       end;
       let w_cone = fill_north wp (lnot64 !b_wall) in
       let b_cone = fill_south bp (lnot64 !w_wall) in
@@ -1276,8 +1309,22 @@ let lock_level (c : census) (frozen : int64) (out : reach) : bool =
         false
       end else begin
         if ne64 (!w_bish ||| !b_bish) 0L then begin
-          w_bish := fill_bishops !w_bish (lnot64 (!w_fixed ||| !b_fixed));
-          b_bish := fill_bishops !b_bish (lnot64 (!w_fixed ||| !b_fixed));
+          let open_ = lnot64 (!w_fixed ||| !b_fixed) in
+          (* and both sides' bishops *)
+          let open_east = open_ &&& lnot64 file_a in
+          let open_west = open_ &&& lnot64 file_h in
+          let wb_seen = ref 0L in
+          let bb_seen = ref 0L in
+          while ne64 ((!w_bish ^^^ !wb_seen) ||| (!b_bish ^^^ !bb_seen)) 0L do
+            let v = ref ((!w_bish <<< 8) ||| (!w_bish >>> 8)) in
+            let u = ref ((!b_bish <<< 8) ||| (!b_bish >>> 8)) in
+            wb_seen := !w_bish ||| ((!v <<< 1) &&& open_east) ||| ((!v >>> 1) &&& open_west);
+            bb_seen := !b_bish ||| ((!u <<< 1) &&& open_east) ||| ((!u >>> 1) &&& open_west);
+            v := (!wb_seen <<< 8) ||| (!wb_seen >>> 8);
+            u := (!bb_seen <<< 8) ||| (!bb_seen >>> 8);
+            w_bish := !wb_seen ||| ((!v <<< 1) &&& open_east) ||| ((!v >>> 1) &&& open_west);
+            b_bish := !bb_seen ||| ((!u <<< 1) &&& open_east) ||| ((!u >>> 1) &&& open_west)
+          done;
           if ne64 ((diagonal !w_bish &&& b_cone) ||| (diagonal !b_bish &&& w_cone)) 0L then begin
             raise_notrace (Return false)  (* a bishop meets a pawn's path *)
           end
@@ -1358,18 +1405,37 @@ let family_level (c : census) (g : family) (frozen : int64) : bool =
         if eq64 !w_wall w_wall_before && eq64 !b_wall b_wall_before && eq64 wf !w_fixed && eq64 bf !b_fixed then begin
           go3 := false
         end else begin
-          let w = fill_king !w_king (lnot64 (wf ||| sideways (south bf) ||| near_black)) in
-          let b = fill_king !b_king (lnot64 (bf ||| sideways (north wf) ||| near_white)) in
-          if (white_frozen && ne64 w wk) || (black_frozen && ne64 b bk) then begin
+          let w = ref !w_king in
+          let b = ref !b_king in
+          let w_open = lnot64 (wf ||| sideways (south bf) ||| near_black) in
+          let b_open = lnot64 (bf ||| sideways (north wf) ||| near_white) in
+          (* both kings' reaches in one loop, two steps a round: a processor works on the two at once *)
+          let w_east = w_open &&& lnot64 file_a in
+          let w_west = w_open &&& lnot64 file_h in
+          let b_east = b_open &&& lnot64 file_a in
+          let b_west = b_open &&& lnot64 file_h in
+          let w_seen = ref 0L in
+          let b_seen = ref 0L in
+          while ne64 ((!w ^^^ !w_seen) ||| (!b ^^^ !b_seen)) 0L do
+            let v = ref (!w ||| (!w <<< 8) ||| (!w >>> 8)) in
+            let u = ref (!b ||| (!b <<< 8) ||| (!b >>> 8)) in
+            w_seen := !w ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+            b_seen := !b ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west);
+            v := !w_seen ||| (!w_seen <<< 8) ||| (!w_seen >>> 8);
+            u := !b_seen ||| (!b_seen <<< 8) ||| (!b_seen >>> 8);
+            w := !w_seen ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+            b := !b_seen ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west)
+          done;
+          if (white_frozen && ne64 !w wk) || (black_frozen && ne64 !b bk) then begin
             raise_notrace (Return false)
           end;
-          let bt = takes_south (!b_take ||| b) !b_wall in
-          let wt = takes_north (!w_take ||| w) !w_wall in
-          changed := ne64 wf !w_fixed || ne64 bf !b_fixed || ne64 w !w_king || ne64 b !b_king || ne64 bt !b_take || ne64 wt !w_take;
+          let bt = takes_south (!b_take ||| !b) !b_wall in
+          let wt = takes_north (!w_take ||| !w) !w_wall in
+          changed := ne64 wf !w_fixed || ne64 bf !b_fixed || ne64 !w !w_king || ne64 !b !b_king || ne64 bt !b_take || ne64 wt !w_take;
           w_fixed := wf;
           b_fixed := bf;
-          w_king := w;
-          b_king := b;
+          w_king := !w;
+          b_king := !b;
           w_take := wt;
           b_take := bt
         end
@@ -1382,8 +1448,22 @@ let family_level (c : census) (g : family) (frozen : int64) : bool =
         false
       end else begin
         if ne64 (!w_bish ||| !b_bish) 0L then begin
-          w_bish := fill_bishops !w_bish (lnot64 (!w_fixed ||| !b_fixed));
-          b_bish := fill_bishops !b_bish (lnot64 (!w_fixed ||| !b_fixed));
+          let open_ = lnot64 (!w_fixed ||| !b_fixed) in
+          (* and both sides' bishops *)
+          let open_east = open_ &&& lnot64 file_a in
+          let open_west = open_ &&& lnot64 file_h in
+          let wb_seen = ref 0L in
+          let bb_seen = ref 0L in
+          while ne64 ((!w_bish ^^^ !wb_seen) ||| (!b_bish ^^^ !bb_seen)) 0L do
+            let v = ref ((!w_bish <<< 8) ||| (!w_bish >>> 8)) in
+            let u = ref ((!b_bish <<< 8) ||| (!b_bish >>> 8)) in
+            wb_seen := !w_bish ||| ((!v <<< 1) &&& open_east) ||| ((!v >>> 1) &&& open_west);
+            bb_seen := !b_bish ||| ((!u <<< 1) &&& open_east) ||| ((!u >>> 1) &&& open_west);
+            v := (!wb_seen <<< 8) ||| (!wb_seen >>> 8);
+            u := (!bb_seen <<< 8) ||| (!bb_seen >>> 8);
+            w_bish := !wb_seen ||| ((!v <<< 1) &&& open_east) ||| ((!v >>> 1) &&& open_west);
+            b_bish := !bb_seen ||| ((!u <<< 1) &&& open_east) ||| ((!u >>> 1) &&& open_west)
+          done;
           if ne64 ((diagonal !w_bish &&& b_cone) ||| (diagonal !b_bish &&& w_cone)) 0L then begin
             raise_notrace (Return false)
           end
@@ -1620,21 +1700,56 @@ let boxed_level (c : census) (x : boxes) (frozen : int64) (out : reach) : bool =
     let bc = fill_south !b_cone (lnot64 w_wall) in
     let w_still = still_bishops c.wb (wf ||| w_boxed) (!b_king ||| !b_bish) in
     let b_still = still_bishops c.bb (bf ||| b_boxed) (!w_king ||| !w_bish) in
-    let w = fill_king !w_king (lnot64 (wf ||| sideways (south bf) ||| near_black ||| w_boxed ||| w_still)) in
-    let b = fill_king !b_king (lnot64 (bf ||| sideways (north wf) ||| near_white ||| b_boxed ||| b_still)) in
-    let wb = fill_bishops !w_bish (lnot64 (wf ||| bf)) in
-    let bb = fill_bishops !b_bish (lnot64 (wf ||| bf)) in
-    let bt = takes_south (!b_take ||| b) b_wall in
-    let wt = takes_north (!w_take ||| w) w_wall in
-    changed := ne64 wc !w_cone || ne64 bc !b_cone || ne64 wf !w_fixed || ne64 bf !b_fixed || ne64 w !w_king || ne64 b !b_king || ne64 wb !w_bish || ne64 bb !b_bish || ne64 bt !b_take || ne64 wt !w_take;
+    let w = ref !w_king in
+    let b = ref !b_king in
+    let wb = ref !w_bish in
+    let bb = ref !b_bish in
+    let open_ = lnot64 (wf ||| bf) in
+    let w_open = lnot64 (wf ||| sideways (south bf) ||| near_black ||| w_boxed ||| w_still) in
+    let b_open = lnot64 (bf ||| sideways (north wf) ||| near_white ||| b_boxed ||| b_still) in
+    (* both kings' reaches in one loop, two steps a round: a processor works on the two at once *)
+    let w_east = w_open &&& lnot64 file_a in
+    let w_west = w_open &&& lnot64 file_h in
+    let b_east = b_open &&& lnot64 file_a in
+    let b_west = b_open &&& lnot64 file_h in
+    let w_seen = ref 0L in
+    let b_seen = ref 0L in
+    while ne64 ((!w ^^^ !w_seen) ||| (!b ^^^ !b_seen)) 0L do
+      let v = ref (!w ||| (!w <<< 8) ||| (!w >>> 8)) in
+      let u = ref (!b ||| (!b <<< 8) ||| (!b >>> 8)) in
+      w_seen := !w ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+      b_seen := !b ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west);
+      v := !w_seen ||| (!w_seen <<< 8) ||| (!w_seen >>> 8);
+      u := !b_seen ||| (!b_seen <<< 8) ||| (!b_seen >>> 8);
+      w := !w_seen ||| (!v &&& w_open) ||| ((!v <<< 1) &&& w_east) ||| ((!v >>> 1) &&& w_west);
+      b := !b_seen ||| (!u &&& b_open) ||| ((!u <<< 1) &&& b_east) ||| ((!u >>> 1) &&& b_west)
+    done;
+    (* and both sides' bishops *)
+    let open_east = open_ &&& lnot64 file_a in
+    let open_west = open_ &&& lnot64 file_h in
+    let wb_seen = ref 0L in
+    let bb_seen = ref 0L in
+    while ne64 ((!wb ^^^ !wb_seen) ||| (!bb ^^^ !bb_seen)) 0L do
+      let v = ref ((!wb <<< 8) ||| (!wb >>> 8)) in
+      let u = ref ((!bb <<< 8) ||| (!bb >>> 8)) in
+      wb_seen := !wb ||| ((!v <<< 1) &&& open_east) ||| ((!v >>> 1) &&& open_west);
+      bb_seen := !bb ||| ((!u <<< 1) &&& open_east) ||| ((!u >>> 1) &&& open_west);
+      v := (!wb_seen <<< 8) ||| (!wb_seen >>> 8);
+      u := (!bb_seen <<< 8) ||| (!bb_seen >>> 8);
+      wb := !wb_seen ||| ((!v <<< 1) &&& open_east) ||| ((!v >>> 1) &&& open_west);
+      bb := !bb_seen ||| ((!u <<< 1) &&& open_east) ||| ((!u >>> 1) &&& open_west)
+    done;
+    let bt = takes_south (!b_take ||| !b) b_wall in
+    let wt = takes_north (!w_take ||| !w) w_wall in
+    changed := ne64 wc !w_cone || ne64 bc !b_cone || ne64 wf !w_fixed || ne64 bf !b_fixed || ne64 !w !w_king || ne64 !b !b_king || ne64 !wb !w_bish || ne64 !bb !b_bish || ne64 bt !b_take || ne64 wt !w_take;
     w_cone := wc;
     b_cone := bc;
     w_fixed := wf;
     b_fixed := bf;
-    w_king := w;
-    b_king := b;
-    w_bish := wb;
-    b_bish := bb;
+    w_king := !w;
+    b_king := !b;
+    w_bish := !wb;
+    b_bish := !bb;
     w_take := wt;
     b_take := bt
   done;
@@ -1813,8 +1928,42 @@ let forced_step (b : words) (side : int) (after : words) : bool =
     end
   end
 
+(* The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. *)
+let simple_test (b : words) (side : int) (ask : int) : int =
+  let c = new_census () in
+  take_census b side c;
+  let held = c.wp ||| c.bp ||| sideways (north c.wp ||| south c.bp) in
+  let gaps = north c.wp &&& south c.bp &&& lnot64 (c.wp ||| c.bp) in
+  let pairs = if eq64 gaps 0L then 0 else count gaps in
+  let open_ = ref ask in
+  let s = new_reach () in
+  let i_at = ref 0 in
+  let go5 = ref true in
+  while !go5 && !i_at < 3 do
+    let i = !i_at in
+    i_at := !i_at + 1;
+    if !open_ = 0 then begin
+      go5 := false
+    end else begin
+      let frozen = if i = 0 then 0L else if i = 1 then c.wk else c.bk in
+      if not (ne64 frozen 0L && ne64 (get king_from (lsb frozen) &&& lnot64 held) 0L) then begin
+        if pairs > 0 then begin
+          open_ := !open_ land lnot (pairs_level c gaps pairs frozen !open_)
+        end else begin
+          if lock_level c frozen s then begin
+            open_ := net_leaks_to c s !open_
+          end
+        end
+      end
+    end
+  done;
+  if (!open_ land ask_bit side) <> 0 && eq64 (c.wb ||| c.bb) 0L && mater_stuck b side then begin
+    open_ := !open_ land lnot (ask_bit side)
+  end;
+  ask land lnot !open_
+
 (* The lock detector on bitboards with no en passant square: of the sides in ask, those it proves. *)
-let rec lock_board (b : words) (side : int) (castling : int) (ask : int) : int =
+let lock_board (b : words) (side : int) (castling : int) (ask : int) : int =
   let exception Return of int in
   try
     let bishops = get b (c_white lor c_bishop) ||| get b (c_black lor c_bishop) in
@@ -1825,49 +1974,15 @@ let rec lock_board (b : words) (side : int) (castling : int) (ask : int) : int =
       if eq64 bishops 0L then begin
         let after = words 16 in
         if forced_step b side after then begin
-          raise_notrace (Return (lock_board after (side lxor c_white) 0 ask))
+          raise_notrace (Return (simple_test after (side lxor c_white) ask))
         end
       end;
-      let c = new_census () in
-      take_census b side c;
-      let held = c.wp ||| c.bp ||| sideways (north c.wp ||| south c.bp) in
-      let gaps = north c.wp &&& south c.bp &&& lnot64 (c.wp ||| c.bp) in
-      let pairs = if eq64 gaps 0L then 0 else count gaps in
-      let open_ = ref ask in
-      let s = new_reach () in
-      let i_at = ref 0 in
-      let go5 = ref true in
-      while !go5 && !i_at < 3 do
-        let i = !i_at in
-        i_at := !i_at + 1;
-        if !open_ = 0 then begin
-          go5 := false
-        end else begin
-          let frozen = if i = 0 then 0L else if i = 1 then c.wk else c.bk in
-          if not (ne64 frozen 0L && ne64 (get king_from (lsb frozen) &&& lnot64 held) 0L) then begin
-            if pairs > 0 then begin
-              open_ := !open_ land lnot (pairs_level c gaps pairs frozen !open_)
-            end else begin
-              if lock_level c frozen s then begin
-                open_ := net_leaks_to c s !open_
-              end
-            end
-          end
-        end
-      done;
-      if (!open_ land ask_bit side) <> 0 && eq64 bishops 0L && mater_stuck b side then begin
-        open_ := !open_ land lnot (ask_bit side)
-      end;
-      ask land lnot !open_
+      simple_test b side ask
     end
   with Return v -> v
 
 let lock_test (p : position) (ask : int) : int =
-  if p.en_passant <> c_no_square then begin
-    0
-  end else begin
-    lock_board p.bb p.side p.castling ask
-  end
+  if p.en_passant <> c_no_square then 0 else lock_board p.bb p.side p.castling ask
 
 (* Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
    detector after a capture, a pawn move, a move that lets an en passant right lapse, and a step out of a pawn's check. *)
@@ -1923,15 +2038,15 @@ let can_move (b : words) (mover : int) (en_passant : int) : bool =
       end else begin
         let bishops = get b (other lor c_bishop) ||| get b (other lor c_queen) in
         let rooks = get b (other lor c_rook) ||| get b (other lor c_queen) in
-        let checking = (pawn_hits king white &&& get b (other lor c_pawn)) ||| (get knight_from k &&& get b (other lor c_knight)) ||| (bishop_from k occ &&& bishops) ||| (rook_from k occ &&& rooks) in
+        let checking = (pawn_hits king white &&& get b (other lor c_pawn)) ||| (get knight_from k &&& get b (other lor c_knight)) ||| sliders_on k occ bishops rooks in
         if several checking then begin
           false
         end else begin
-          let evade = if eq64 checking 0L then all else get between ((k lsl 6) lor lsb checking) ||| checking in
+          let evade = if eq64 checking 0L then all else squares_between k (lsb checking) ||| checking in
           let pinned = ref 0L in
-          let snipers = ref ((get bishop_open k &&& bishops) ||| (get rook_open k &&& rooks)) in
+          let snipers = ref (snipers_on k bishops rooks) in
           while ne64 !snipers 0L do
-            let on_line = get between ((k lsl 6) lor lsb !snipers) &&& occ in
+            let on_line = squares_between k (lsb !snipers) &&& occ in
             snipers := !snipers &&& (!snipers -% 1L);
             if ne64 on_line 0L && not (several on_line) then begin
               pinned := !pinned ||| (on_line &&& !pawns)
@@ -1944,7 +2059,7 @@ let can_move (b : words) (mover : int) (en_passant : int) : bool =
             let one = ahead pawn white &&& lnot64 occ in
             let two = ahead (one &&& (if white then rank_3 else rank_6)) white &&& lnot64 occ in
             let hits = pawn_hits pawn white in
-            let line = if ne64 (!pinned &&& pawn) 0L then get line_of ((k lsl 6) lor from) else all in
+            let line = if ne64 (!pinned &&& pawn) 0L then line_through k from else all in
             let capture = hits &&& passant &&& line in
             pawns := !pawns &&& (!pawns -% 1L);
             if ne64 ((one ||| two ||| (hits &&& get b other)) &&& line &&& evade) 0L then begin
@@ -1961,7 +2076,7 @@ let can_move (b : words) (mover : int) (en_passant : int) : bool =
     end
   with Return v -> v
 
-(* After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+(* After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
    a legal move? With quiet, a move that gives check counts as one that leaves it a move. *)
 let leaves_a_move (b : words) (side : int) (from : int) (to_ : int) (kind : int) (now : int) (two : bool) (en_passant : bool) (quiet : bool) : bool =
   let mater = side lxor c_white in
@@ -2114,15 +2229,15 @@ let only_move (b : words) (side : int) : int =
       end;
       let bishops = get b (other lor c_bishop) ||| get b (other lor c_queen) in
       let rooks = get b (other lor c_rook) ||| get b (other lor c_queen) in
-      let checking = (pawn_hits king white &&& get b (other lor c_pawn)) ||| (get knight_from k &&& get b (other lor c_knight)) ||| (bishop_from k occ &&& bishops) ||| (rook_from k occ &&& rooks) in
+      let checking = (pawn_hits king white &&& get b (other lor c_pawn)) ||| (get knight_from k &&& get b (other lor c_knight)) ||| sliders_on k occ bishops rooks in
       if several checking then begin
         !move
       end else begin
-        let evade = if eq64 checking 0L then all else get between ((k lsl 6) lor lsb checking) ||| checking in
+        let evade = if eq64 checking 0L then all else squares_between k (lsb checking) ||| checking in
         let pinned = ref 0L in
-        let snipers = ref ((get bishop_open k &&& bishops) ||| (get rook_open k &&& rooks)) in
+        let snipers = ref (snipers_on k bishops rooks) in
         while ne64 !snipers 0L do
-          let on_line = get between ((k lsl 6) lor lsb !snipers) &&& occ in
+          let on_line = squares_between k (lsb !snipers) &&& occ in
           snipers := !snipers &&& (!snipers -% 1L);
           if ne64 on_line 0L && not (several on_line) then begin
             pinned := !pinned ||| (on_line &&& !pawns)
@@ -2136,7 +2251,7 @@ let only_move (b : words) (side : int) : int =
           let targets = ref ((one ||| two ||| (pawn_hits pawn white &&& get b other)) &&& evade) in
           pawns := !pawns &&& (!pawns -% 1L);
           if ne64 (!pinned &&& pawn) 0L then begin
-            targets := !targets &&& get line_of ((k lsl 6) lor from)
+            targets := !targets &&& line_through k from
           end;
           if not (eq64 !targets 0L) then begin
             if !move >= 0 || several !targets || ne64 (!targets &&& (rank_1 ||| rank_8)) 0L then begin
@@ -2151,9 +2266,9 @@ let only_move (b : words) (side : int) : int =
   with Return v -> v
 
 (* The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-   moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? *)
-let stalemated_side (p : position) (flagged : int) : bool =
-  let b = p.bb in
+   moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+   en passant right. *)
+let stalemated_on (b : words) (side : int) (castling : int) (flagged : int) : bool =
   let mater = flagged lxor c_white in
   if ne64 (get b flagged) (get b (flagged lor c_pawn) ||| get b (flagged lor c_king)) then begin
     false
@@ -2161,36 +2276,35 @@ let stalemated_side (p : position) (flagged : int) : bool =
     if ne64 (get b (mater lor c_knight) ||| get b (mater lor c_rook) ||| get b (mater lor c_queen)) 0L then begin
       false
     end else begin
-      if p.en_passant <> c_no_square then begin
-        false
+      if side = mater then begin
+        every_move_sticks b mater castling c_no_square true false
       end else begin
-        if p.side = mater then begin
-          every_move_sticks b mater p.castling c_no_square true false
+        let move = only_move b flagged in
+        if move < 0 then begin
+          false
         end else begin
-          let move = only_move b flagged in
-          if move < 0 then begin
-            false
-          end else begin
-            let from = move land 63 in
-            let to_ = move lsr 6 in
-            let f = bit from in
-            let t = bit to_ in
-            let after = words 16 in
-            for i = 0 to 16 - 1 do
-              set after i (get b i)
-            done;
-            set after (mater lor c_pawn) (get after (mater lor c_pawn) &&& lnot64 t);
-            set after (mater lor c_bishop) (get after (mater lor c_bishop) &&& lnot64 t);
-            set after mater (get after mater &&& lnot64 t);
-            set after (flagged lor (if ne64 (get b (flagged lor c_king) &&& f) 0L then c_king else c_pawn)) (get after (flagged lor (if ne64 (get b (flagged lor c_king) &&& f) 0L then c_king else c_pawn)) ^^^ (f ||| t));
-            set after flagged (get after flagged ^^^ (f ||| t));
-            let two = ne64 (get b (flagged lor c_pawn) &&& f) 0L && (to_ = from + 16 || from = to_ + 16) in
-            every_move_sticks after mater p.castling (if two then (from + to_) lsr 1 else c_no_square) true true
-          end
+          let from = move land 63 in
+          let to_ = move lsr 6 in
+          let f = bit from in
+          let t = bit to_ in
+          let after = words 16 in
+          for i = 0 to 16 - 1 do
+            set after i (get b i)
+          done;
+          set after (mater lor c_pawn) (get after (mater lor c_pawn) &&& lnot64 t);
+          set after (mater lor c_bishop) (get after (mater lor c_bishop) &&& lnot64 t);
+          set after mater (get after mater &&& lnot64 t);
+          set after (flagged lor (if ne64 (get b (flagged lor c_king) &&& f) 0L then c_king else c_pawn)) (get after (flagged lor (if ne64 (get b (flagged lor c_king) &&& f) 0L then c_king else c_pawn)) ^^^ (f ||| t));
+          set after flagged (get after flagged ^^^ (f ||| t));
+          let two = ne64 (get b (flagged lor c_pawn) &&& f) 0L && (to_ = from + 16 || from = to_ + 16) in
+          every_move_sticks after mater castling (if two then (from + to_) lsr 1 else c_no_square) true true
         end
       end
     end
   end
+
+let stalemated_side (p : position) (flagged : int) : bool =
+  p.en_passant = c_no_square && stalemated_on p.bb p.side p.castling flagged
 
 (* Of the sides in ask not yet in proven, those it proves, with proven. *)
 let stalemated_sides (p : position) (ask : int) (proven0 : int) : int =
@@ -3446,26 +3560,30 @@ let material_problem (p : position) : int =
     let fewest = Array.make 9 0 in  (* [j]: the fewest file changes for the pawns so far, from the first j starting files *)
     for i = 0 to 2 - 1 do
       let us = if i = 0 then c_white else c_black in
+      let pawns = men p (us lor c_pawn) in
       let pawn_file = ref file_a in
-      for j = 0 to 9 - 1 do
-        fewest.(j) <- 0
-      done;
-      for file = 0 to 8 - 1 do
-        let n = count (men p (us lor c_pawn) &&& !pawn_file) in
-        pawn_file := !pawn_file <<< 1;
-        for _one = 0 to n - 1 do
-          let left = ref fewest.(0) in
-          fewest.(0) <- 99;
-          for j = 1 to 9 - 1 do
-            let away = if file > j - 1 then file - (j - 1) else j - 1 - file in
-            let here = !left + away in
-            left := fewest.(j);
-            fewest.(j) <- if here < fewest.(j - 1) then here else fewest.(j - 1)
+      (* no two on one file: each may have stayed on its own *)
+      if not (eq64 (north (fill_north pawns all) &&& pawns) 0L) then begin
+        for j = 0 to 9 - 1 do
+          fewest.(j) <- 0
+        done;
+        for file = 0 to 8 - 1 do
+          let n = count (pawns &&& !pawn_file) in
+          pawn_file := !pawn_file <<< 1;
+          for _one = 0 to n - 1 do
+            let left = ref fewest.(0) in
+            fewest.(0) <- 99;
+            for j = 1 to 9 - 1 do
+              let away = if file > j - 1 then file - (j - 1) else j - 1 - file in
+              let here = !left + away in
+              left := fewest.(j);
+              fewest.(j) <- if here < fewest.(j - 1) then here else fewest.(j - 1)
+            done
           done
-        done
-      done;
-      if fewest.(8) > 16 - count (men p (us lxor c_white)) then begin
-        raise_notrace (Return c_captures)
+        done;
+        if fewest.(8) > 16 - count (men p (us lxor c_white)) then begin
+          raise_notrace (Return c_captures)
+        end
       end
     done;
     c_read

@@ -3,7 +3,6 @@
 //! and nothing it adds; standard techniques. A platform with a board of its own keeps it, and
 //! gives each Mateless layer what that layer uses from here.
 
-use std::sync::OnceLock;
 
 // ─── 1. Pieces, colours, squares ─────────────────────────────────────────────────────────
 
@@ -34,7 +33,7 @@ pub(crate) const RANK_8: u64 = 0xff << 56;
 pub(crate) const DARK_SQUARES: u64 = 0xAA55_AA55_AA55_AA55;
 
 #[inline(always)]
-const fn bit(sq: usize) -> u64 { 1u64 << sq }
+pub(crate) const fn bit(sq: usize) -> u64 { 1u64 << sq }
 #[inline(always)]
 pub(crate) fn lsb(w: u64) -> usize { (w.trailing_zeros() & 63) as usize }
 /// Both horizontal neighbours of every square of the set.
@@ -54,58 +53,74 @@ pub(crate) fn zone(w: u64) -> u64 { let v = w | (w << 8) | (w >> 8); v | sideway
 #[inline(always)]
 pub(crate) fn diagonal(w: u64) -> u64 { sideways((w << 8) | (w >> 8)) }
 
+#[derive(Clone, Copy)]
 struct Magic { mask: u64, magic: u64, shift: u32, offset: usize }
 
 pub(crate) struct Tables {
-    knight: [u64; 64],
+    pub(crate) knight: [u64; 64],
     pub(crate) king: [u64; 64],
     white_pawn_attacks: [u64; 64],
     black_pawn_attacks: [u64; 64],
-    between: Box<[[u64; 64]; 64]>,
-    line: Box<[[u64; 64]; 64]>,
-    rook: Vec<Magic>,
-    bishop: Vec<Magic>,
-    slider_attacks: Vec<u64>,
+    pub(crate) between: [[u64; 64]; 64],
+    line: [[u64; 64]; 64],
+    rook: [Magic; 64],
+    bishop: [Magic; 64],
+    slider_attacks: [u64; SLIDER_SETS],
     rook_empty: [u64; 64],
     bishop_empty: [u64; 64],
 }
+/// How many attack sets the rooks (102,400) and the bishops (5,248) have, for every square and occupancy of their masks.
+const SLIDER_SETS: usize = 107_648;
 
-const ROOK_DIRS: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
-const BISHOP_DIRS: [(i32, i32); 4] = [(1, 1), (-1, 1), (-1, -1), (1, -1)];
+type Directions = [(i32, i32); 4];
+const ROOK_DIRS: Directions = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+const BISHOP_DIRS: Directions = [(1, 1), (-1, 1), (-1, -1), (1, -1)];
 
-fn step_table(steps: &[(i32, i32)]) -> [u64; 64] {
+const fn on_board(f: i32, r: i32) -> bool { f >= 0 && f < 8 && r >= 0 && r < 8 }
+
+const fn step_table(steps: &[(i32, i32)]) -> [u64; 64] {
     let mut t = [0u64; 64];
-    for sq in 0..64 {
-        for &(df, dr) in steps {
-            let (f, r) = ((sq & 7) as i32 + df, (sq >> 3) as i32 + dr);
-            if (0..8).contains(&f) && (0..8).contains(&r) { t[sq] |= bit((8 * r + f) as usize); }
+    let mut sq = 0;
+    while sq < 64 {
+        let mut i = 0;
+        while i < steps.len() {
+            let (f, r) = ((sq & 7) as i32 + steps[i].0, (sq >> 3) as i32 + steps[i].1);
+            if on_board(f, r) { t[sq] |= bit((8 * r + f) as usize); }
+            i += 1;
         }
+        sq += 1;
     }
     t
 }
 
-fn slide(sq: usize, occ: u64, dirs: &[(i32, i32)]) -> u64 {
-    let mut a = 0;
-    for &(df, dr) in dirs {
+/// The squares from sq on in these directions, each up to and with the first man of occ.
+const fn slide(sq: usize, occ: u64, dirs: &Directions) -> u64 {
+    let (mut a, mut i) = (0, 0);
+    while i < 4 {
+        let (df, dr) = dirs[i];
         let (mut f, mut r) = ((sq & 7) as i32 + df, (sq >> 3) as i32 + dr);
-        while (0..8).contains(&f) && (0..8).contains(&r) {
+        while on_board(f, r) {
             let s = bit((8 * r + f) as usize);
             a |= s;
             if occ & s != 0 { break; }
             f += df; r += dr;
         }
+        i += 1;
     }
     a
 }
 
-fn relevant_mask(sq: usize, dirs: &[(i32, i32)]) -> u64 {
-    let mut m = 0;
-    for &(df, dr) in dirs {
+/// The squares whose men can stop a slider on sq: all but the last in each direction.
+const fn relevant_mask(sq: usize, dirs: &Directions) -> u64 {
+    let (mut m, mut i) = (0, 0);
+    while i < 4 {
+        let (df, dr) = dirs[i];
         let (mut f, mut r) = ((sq & 7) as i32 + df, (sq >> 3) as i32 + dr);
-        while (0..8).contains(&(f + df)) && (0..8).contains(&(r + dr)) {
+        while on_board(f + df, r + dr) {
             m |= bit((8 * r + f) as usize);
             f += df; r += dr;
         }
+        i += 1;
     }
     m
 }
@@ -150,61 +165,66 @@ const BISHOP_MAGICS: [u64; 64] = [
     0x0104000012A02200, 0x0200881003300100, 0x0140400202840100, 0x0402020801010201,
 ];
 
-fn build_magics(dirs: &[(i32, i32)], magics: &[u64; 64], attacks: &mut Vec<u64>) -> Vec<Magic> {
-    let mut out = Vec::with_capacity(64);
-    for sq in 0..64 {
-        let mask = relevant_mask(sq, dirs);
-        let bits = mask.count_ones();
-        let (magic, offset, size) = (magics[sq], attacks.len(), 1usize << bits);
-        attacks.resize(offset + size, 0);
-        let mut filled = vec![false; size];
-        let mut sub = 0u64;
-        loop {
-            let a = slide(sq, sub, dirs);
-            let i = (sub.wrapping_mul(magic) >> (64 - bits)) as usize;
-            assert!(!filled[i] || attacks[offset + i] == a, "magic collision on square {}", sq);
-            filled[i] = true;
-            attacks[offset + i] = a;
-            sub = sub.wrapping_sub(mask) & mask;
-            if sub == 0 { break; }
-        }
-        out.push(Magic { mask, magic, shift: 64 - bits, offset });
-    }
-    out
-}
+impl Tables {
+    const EMPTY: Tables = {
+        const NONE: Magic = Magic { mask: 0, magic: 0, shift: 0, offset: 0 };
+        Tables { knight: [0; 64], king: [0; 64], white_pawn_attacks: [0; 64], black_pawn_attacks: [0; 64], between: [[0; 64]; 64],
+                 line: [[0; 64]; 64], rook: [NONE; 64], bishop: [NONE; 64], slider_attacks: [0; SLIDER_SETS], rook_empty: [0; 64], bishop_empty: [0; 64] }
+    };
 
-fn build_tables() -> Tables {
-    let knight = step_table(&[(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]);
-    let king = step_table(&[(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]);
-    let white_pawn_attacks = step_table(&[(-1, 1), (1, 1)]);
-    let black_pawn_attacks = step_table(&[(-1, -1), (1, -1)]);
-    let mut between = Box::new([[0u64; 64]; 64]);
-    let mut line = Box::new([[0u64; 64]; 64]);
-    for a in 0..64usize {
-        for b in 0..64usize {
-            let (df, dr) = ((b & 7) as i32 - (a & 7) as i32, (b >> 3) as i32 - (a >> 3) as i32);
-            if a == b || (df != 0 && dr != 0 && df.abs() != dr.abs()) { continue; }
-            let (sf, sr) = (df.signum(), dr.signum());
-            let (mut f, mut r) = ((a & 7) as i32 + sf, (a >> 3) as i32 + sr);
-            while f != (b & 7) as i32 || r != (b >> 3) as i32 { between[a][b] |= bit((8 * r + f) as usize); f += sf; r += sr; }
-            for s in [1, -1] {
-                let (mut f, mut r) = ((a & 7) as i32, (a >> 3) as i32);
-                while (0..8).contains(&f) && (0..8).contains(&r) { line[a][b] |= bit((8 * r + f) as usize); f += s * sf; r += s * sr; }
+    /// Fills the attack sets of the rooks or the bishops from `offset` on.
+    const fn fill_sliders(&mut self, rook: bool, mut offset: usize) {
+        let dirs = if rook { &ROOK_DIRS } else { &BISHOP_DIRS };
+        let mut sq = 0;
+        while sq < 64 {
+            let mask = relevant_mask(sq, dirs);
+            let bits = mask.count_ones();
+            let m = Magic { mask, magic: if rook { ROOK_MAGICS[sq] } else { BISHOP_MAGICS[sq] }, shift: 64 - bits, offset };
+            let mut sub = 0u64;
+            loop {
+                let a = slide(sq, sub, dirs);
+                let i = offset + (sub.wrapping_mul(m.magic) >> m.shift) as usize;
+                assert!(self.slider_attacks[i] == 0 || self.slider_attacks[i] == a, "magic collision");
+                self.slider_attacks[i] = a;
+                sub = sub.wrapping_sub(mask) & mask;
+                if sub == 0 { break; }
             }
+            if rook { self.rook[sq] = m; self.rook_empty[sq] = slide(sq, 0, dirs); } else { self.bishop[sq] = m; self.bishop_empty[sq] = slide(sq, 0, dirs); }
+            offset += 1 << bits;
+            sq += 1;
         }
     }
-    let mut slider_attacks = Vec::new();
-    let rook = build_magics(&ROOK_DIRS, &ROOK_MAGICS, &mut slider_attacks);
-    let bishop = build_magics(&BISHOP_DIRS, &BISHOP_MAGICS, &mut slider_attacks);
-    let mut t = Tables { knight, king, white_pawn_attacks, black_pawn_attacks, between, line, rook, bishop, slider_attacks,
-                         rook_empty: [0; 64], bishop_empty: [0; 64] };
-    for sq in 0..64 { t.rook_empty[sq] = t.rook_attacks(sq, 0); t.bishop_empty[sq] = t.bishop_attacks(sq, 0); }
-    t
+
+    const fn fill(&mut self) {
+        self.knight = step_table(&[(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]);
+        self.king = step_table(&[(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]);
+        self.white_pawn_attacks = step_table(&[(-1, 1), (1, 1)]);
+        self.black_pawn_attacks = step_table(&[(-1, -1), (1, -1)]);
+        self.fill_sliders(true, 0);
+        self.fill_sliders(false, 102_400);
+        let mut a = 0;
+        while a < 64 {
+            let mut b = 0;
+            while b < 64 {
+                let mut kind = 0;
+                while kind < 2 {
+                    let (dirs, open) = if kind == 0 { (&ROOK_DIRS, &self.rook_empty) } else { (&BISHOP_DIRS, &self.bishop_empty) };
+                    if open[a] & bit(b) != 0 {
+                        self.line[a][b] = (open[a] & open[b]) | bit(a) | bit(b);
+                        self.between[a][b] = slide(a, bit(b), dirs) & slide(b, bit(a), dirs);
+                    }
+                    kind += 1;
+                }
+                b += 1;
+            }
+            a += 1;
+        }
+    }
 }
 
 impl Tables {
     #[inline(always)]
-    fn rook_attacks(&self, sq: usize, occ: u64) -> u64 {
+    pub(crate) fn rook_attacks(&self, sq: usize, occ: u64) -> u64 {
         let m = &self.rook[sq & 63];
         let i = m.offset + ((occ & m.mask).wrapping_mul(m.magic) >> m.shift) as usize;
         debug_assert!(i < self.slider_attacks.len());
@@ -213,7 +233,7 @@ impl Tables {
         unsafe { *self.slider_attacks.get_unchecked(i) }
     }
     #[inline(always)]
-    fn bishop_attacks(&self, sq: usize, occ: u64) -> u64 {
+    pub(crate) fn bishop_attacks(&self, sq: usize, occ: u64) -> u64 {
         let m = &self.bishop[sq & 63];
         let i = m.offset + ((occ & m.mask).wrapping_mul(m.magic) >> m.shift) as usize;
         debug_assert!(i < self.slider_attacks.len());
@@ -222,9 +242,38 @@ impl Tables {
     }
 }
 
-static TABLES: OnceLock<Tables> = OnceLock::new();
+/* A native program has the tables made by the compiler, so that no call has to ask whether they are there. WebAssembly's
+   would be a megabyte to download: there the first call makes them, in place. */
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(long_running_const_eval)]
+static TABLES: Tables = {
+    let mut t = Tables::EMPTY;
+    t.fill();
+    t
+};
+#[cfg(not(target_arch = "wasm32"))]
 #[inline(always)]
-pub(crate) fn tables() -> &'static Tables { TABLES.get_or_init(build_tables) }
+pub(crate) fn tables() -> &'static Tables { &TABLES }
+
+#[cfg(target_arch = "wasm32")]
+struct Later(std::cell::UnsafeCell<Tables>, std::cell::Cell<bool>);
+// SAFETY: the module runs on one thread.
+#[cfg(target_arch = "wasm32")]
+unsafe impl Sync for Later {}
+#[cfg(target_arch = "wasm32")]
+static TABLES: Later = Later(std::cell::UnsafeCell::new(Tables::EMPTY), std::cell::Cell::new(false));
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+pub(crate) fn tables() -> &'static Tables {
+    #[cold]
+    fn make() {
+        // SAFETY: nothing has read the tables yet, and nothing changes them after this.
+        unsafe { (*TABLES.0.get()).fill(); }
+        TABLES.1.set(true);
+    }
+    if !TABLES.1.get() { make(); }
+    unsafe { &*TABLES.0.get() }
+}
 /// Builds the tables now (otherwise the first call does).
 pub fn init() { tables(); }
 
@@ -269,6 +318,13 @@ impl Position {
         self.bb[piece as usize] |= bit(sq);
         self.bb[(piece & WHITE) as usize] |= bit(sq);
     }
+    /// Puts a man (or 0) on a square and returns the one that stood there.
+    pub(crate) fn replace(&mut self, sq: usize, man: u8) -> u8 {
+        let before = self.board[sq];
+        if before != 0 { self.bb[before as usize] ^= bit(sq); self.bb[(before & WHITE) as usize] ^= bit(sq); }
+        if man != 0 { self.put(sq, man); } else { self.board[sq] = 0; }
+        before
+    }
     #[inline(always)]
     pub fn king_square(&self, color: u8) -> usize { lsb(self.bb[(color | KING) as usize]) }
     #[inline(always)]
@@ -297,6 +353,15 @@ fn attacked_by(pos: &Position, sq: usize, by: u8, occ: u64) -> bool {
     if r != 0 && t.rook_attacks(sq, occ) & r != 0 { return true; }
     let bi = b[(by | BISHOP) as usize] | q;
     bi != 0 && t.bishop_attacks(sq, occ) & bi != 0
+}
+
+/// The men of colour `by` that attack `sq`, its king left out.
+pub(crate) fn attackers(pos: &Position, sq: usize, by: u8) -> u64 {
+    let (t, b, occ, q) = (tables(), &pos.bb, pos.occupied(), pos.bb[(by | QUEEN) as usize]);
+    ((if by == WHITE { &t.black_pawn_attacks } else { &t.white_pawn_attacks })[sq] & b[(by | PAWN) as usize])
+        | (t.knight[sq] & b[(by | KNIGHT) as usize])
+        | (t.rook_attacks(sq, occ) & (b[(by | ROOK) as usize] | q))
+        | (t.bishop_attacks(sq, occ) & (b[(by | BISHOP) as usize] | q))
 }
 
 pub fn is_attacked(pos: &Position, sq: usize, by: u8) -> bool { attacked_by(pos, sq, by, pos.occupied()) }
@@ -491,6 +556,14 @@ pub fn generate_legal_moves(pos: &Position, out: &mut [u32; MOVE_STRIDE]) -> usi
         }
     }
     n
+}
+
+/// The legal move of the man on `from` to `to` (a castle goes to its rook's square), as
+/// generate_legal_moves writes it, or None: only that man's moves are looked at. (findLegalMove)
+pub fn find_legal_move(pos: &Position, from: usize, to: usize) -> Option<u32> {
+    if from > 63 || to > 63 || pos.bb[pos.side as usize] & bit(from) == 0 { return None; }
+    if legal_targets(pos, from, &compute_context(pos)) & bit(to) == 0 { return None; }
+    Some(from as u32 | (to as u32) << 6 | flags_of(pos, pos.board[from] & 7, from, to) << 12)
 }
 
 /// The pawns of the side to move with no move even before pins and checks are considered: the
@@ -729,98 +802,133 @@ pub struct FenRead { pub pos: Position, pub halfmove_given: bool, pub fullmove: 
 /// the files of the skeleton the others set, is dropped. The en passant square is kept only behind
 /// a pawn of the side not to move that has just advanced two squares, with a halfmove clock of 0.
 pub fn read_fen(fen: &str) -> Result<FenRead, &'static str> {
-    tables();
-    let fields: Vec<&str> = fen.split_whitespace().collect();
-    if fields.len() < 2 || fields[0].is_empty() { return Err("syntax"); }
-    let rows: Vec<&str> = fields[0].split('/').collect();
-    if rows.len() != 8 { return Err("syntax"); }
-    let mut pieces = [0u8; 64];
-    let (mut wk, mut bk) = (0, 0);
-    for (r, row) in rows.iter().enumerate() {
-        let rank = 7 - r as i32;
-        let mut file = 0i32;
-        for ch in row.chars() {
-            if ('1'..='8').contains(&ch) { file += ch as i32 - '0' as i32; if file > 8 { return Err("syntax"); } continue; }
-            let ty = match ch.to_ascii_lowercase() { 'p' => PAWN, 'k' => KING, 'q' => QUEEN, 'n' => KNIGHT, 'r' => ROOK, 'b' => BISHOP, _ => 0 };
-            if ty == 0 || file > 7 { return Err("syntax"); }
-            let piece = ty | if ch.is_ascii_uppercase() { WHITE } else { BLACK };
-            if piece == WHITE | KING { wk += 1; } else if piece == BLACK | KING { bk += 1; }
-            pieces[(8 * rank + file) as usize] = piece;
+    let fields = fields_of(fen);
+    if fields[1].is_empty() { return Err("syntax"); }
+    let mut pos = Position::empty(rights_from_skeleton(&STANDARD_SKELETON));
+    let (mut rank, mut file) = (7usize, 0usize);
+    for &c in fields[0] {
+        let man = FEN_MEN[c as usize];
+        if man == FEN_NONE { return Err("syntax"); }
+        if man == FEN_SLASH {
+            if file != 8 || rank == 0 { return Err("syntax"); }
+            rank -= 1; file = 0;
+        } else if man >= FEN_EMPTY {
+            file += (man - FEN_EMPTY) as usize;
+        } else {
+            if file > 7 { return Err("syntax"); }
+            pos.put(8 * rank + file, man);
             file += 1;
         }
-        if file != 8 { return Err("syntax"); }
     }
-    if fields[1] != "w" && fields[1] != "b" { return Err("syntax"); }
-    let castling_field = fields.get(2).copied().unwrap_or("-");
-    let ep_field = fields.get(3).copied().unwrap_or("-");
-    if castling_field != "-" && !castling_field.chars().all(|c| "KQkq".contains(c) || ('A'..='H').contains(&c) || ('a'..='h').contains(&c)) {
-        return Err("syntax");
-    }
-    if ep_field != "-" {
-        let e = ep_field.as_bytes();
-        if e.len() != 2 || !(b'a'..=b'h').contains(&e[0]) || !(b'1'..=b'8').contains(&e[1]) { return Err("syntax"); }
-    }
-    for i in 4..6 {
-        if let Some(f) = fields.get(i) { if *f != "-" && (f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit())) { return Err("syntax"); } }
-    }
-    if wk != 1 || bk != 1 { return Err("kings"); }
-    for f in 0..8 { if pieces[f] & 7 == PAWN || pieces[56 + f] & 7 == PAWN { return Err("pawnrank"); } }
+    if file != 8 || rank != 0 { return Err("syntax"); }
+    pos.side = match fields[1] { b"w" => WHITE, b"b" => BLACK, _ => return Err("syntax") };
+    let castling_field = if fields[2] == b"-" { b"" } else { fields[2] };
+    if !castling_field.iter().all(|&c| matches!(c | 32, b'a'..=b'h' | b'k' | b'q')) { return Err("syntax"); }
+    let ep_field = match *fields[3] {
+        [] | [b'-'] => NO_SQUARE,
+        [f @ b'a'..=b'h', r @ b'1'..=b'8'] => (8 * (r - b'1') + (f - b'a')) as i32,
+        _ => return Err("syntax"),
+    };
+    let (halfmove, fullmove) = (number(fields[4])?, number(fields[5])?);
+    if pos.bb[(WHITE | KING) as usize].count_ones() != 1 || pos.bb[(BLACK | KING) as usize].count_ones() != 1 { return Err("kings"); }
+    if (pos.bb[(WHITE | PAWN) as usize] | pos.bb[(BLACK | PAWN) as usize]) & 0xff00_0000_0000_00ff != 0 { return Err("pawnrank"); }
     let mut fixed = 0u8;
-    let mut skeleton = [0u8; 8];
-    let mut castling = 0u8;
-    if castling_field != "-" {
-        for ch in castling_field.chars() {
-            let up = ch.to_ascii_uppercase();
-            let white = ch == up;
-            let base = if white { 0 } else { 56 };
-            let king_piece = if white { WHITE | KING } else { BLACK | KING };
-            let king = pieces.iter().position(|&p| p == king_piece).unwrap() as i32 - base as i32;
-            let rook = if white { WHITE | ROOK } else { BLACK | ROOK };
-            let mut rook_file = -1i32;
-            if (0..=7).contains(&king) {
-                if up == 'K' { for f in (king + 1..8).rev() { if pieces[(base + f) as usize] == rook { rook_file = f; break; } } }
-                else if up == 'Q' { for f in 0..king { if pieces[(base + f) as usize] == rook { rook_file = f; break; } } }
-                else { let f = up as i32 - 'A' as i32; if f != king && pieces[(base + f) as usize] == rook { rook_file = f; } }
-            }
-            if rook_file < 0 { fixed |= FIXED_CASTLING; continue; }              // its king or its rook is not there
-            let digit = if rook_file > king { 1 } else { 2 };
-            let bit = digit << if white { 0 } else { 2 };
-            let (k, r) = (king as usize, rook_file as usize);
-            if castling & bit != 0 && skeleton[r] == digit { continue; }       // the same right written twice
-            if castling & bit != 0 || (skeleton[k] != 0 && skeleton[k] != 3) || (skeleton[r] != 0 && skeleton[r] != digit)
-                || skeleton.iter().enumerate().any(|(f, &d)| (d == 3 && f != k) || (d == digit && f != r)) { fixed |= FIXED_CASTLING; continue; }
-            skeleton[k] = 3;
-            skeleton[r] = digit;
-            castling |= bit;
+    if !castling_field.is_empty() {
+        // The files of the skeleton that the rights so far set (8: none yet): the king's, and the rooks' by wing.
+        let (mut king_file, mut rook_files) = (8, [8, 8]);
+        for &c in castling_field {
+            let (letter, white) = (c | 32, c & 32 == 0);
+            let (us, base) = if white { (WHITE, 0) } else { (BLACK, 56) };
+            let king = pos.king_square(us) ^ base;
+            let rooks = if king < 8 { (pos.bb[(us | ROOK) as usize] >> base) as u8 as u32 } else { 0 };
+            let theirs = match letter {
+                b'k' => rooks & (!1u32 << king),
+                b'q' => rooks & ((1u32 << king) - 1),
+                _ => rooks & (1u32 << (letter - b'a')),
+            };
+            if theirs == 0 { fixed |= FIXED_CASTLING; continue; }              // its king or its rook is not there
+            let rook = if letter == b'q' { theirs.trailing_zeros() } else { 31 - theirs.leading_zeros() } as usize;
+            let wing = (rook < king) as usize;
+            if (king_file != 8 && king_file != king) || (rook_files[wing] != 8 && rook_files[wing] != rook) { fixed |= FIXED_CASTLING; continue; }
+            king_file = king;
+            rook_files[wing] = rook;
+            pos.castling |= (1 << wing) << if white { 0 } else { 2 };
+        }
+        if pos.castling != 0 {
+            let mut skeleton = [0u8; 8];
+            skeleton[king_file] = 3;
+            for wing in 0..2 { if rook_files[wing] != 8 { skeleton[rook_files[wing]] = 1 << wing; } }
+            pos.rights_at = rights_from_skeleton(&skeleton);
         }
     }
-    let rights = if castling != 0 { rights_from_skeleton(&skeleton) } else { rights_from_skeleton(&STANDARD_SKELETON) };
-    let mut pos = Position::empty(rights);
-    for sq in 0..64 { if pieces[sq] != 0 { pos.put(sq, pieces[sq]); } }
-    pos.side = if fields[1] == "w" { WHITE } else { BLACK };
-    pos.castling = castling;
-    let halfmove_given = matches!(fields.get(4), Some(c) if *c != "-");
-    if halfmove_given { pos.halfmove = fields[4].parse().unwrap_or(u32::MAX); }
+    pos.halfmove = halfmove.unwrap_or(0).min(MAX_CLOCK as u64) as u32;
     let mut ep_declared = NO_SQUARE;
-    if ep_field != "-" {
-        let e = ep_field.as_bytes();
-        let sq = (8 * (e[1] - b'1') + (e[0] - b'a')) as i32;
-        let dir = if pos.side == WHITE { 8 } else { -8 };
-        let (pawn_sq, start_sq) = ((sq - dir) as usize, (sq + dir) as usize);
-        if (sq >> 3) == if pos.side == WHITE { 5 } else { 2 } && pos.board[sq as usize] == 0 && pos.board[start_sq] == 0
-            && pos.board[pawn_sq] == ((pos.side ^ WHITE) | PAWN) && pos.halfmove == 0 {
-            ep_declared = sq;
-            if can_capture_en_passant(&pos, sq as usize) { pos.ep = sq; }
+    if ep_field != NO_SQUARE {
+        let (rank, dir) = if pos.side == WHITE { (5, 8) } else { (2, -8) };
+        if ep_field >> 3 == rank && pos.halfmove == 0 && pos.board[ep_field as usize] == 0 && pos.board[(ep_field + dir) as usize] == 0
+            && pos.board[(ep_field - dir) as usize] == ((pos.side ^ WHITE) | PAWN) {
+            ep_declared = ep_field;
+            if can_capture_en_passant(&pos, ep_field as usize) { pos.ep = ep_field; }
         } else { fixed |= FIXED_EN_PASSANT; }
     }
-    let given = matches!(fields.get(5), Some(c) if *c != "-");
-    let fullmove_read: u64 = if given { fields[5].parse().unwrap_or(u64::MAX) } else { 1 };
-    let mut fullmove = fullmove_read;
-    let played = pos.halfmove as i64 - if pos.side == BLACK { 1 } else { 0 };
-    let least = 1.max(if played <= 0 { 0 } else { (played + 1) / 2 } + 1) as u64;
-    if fullmove < least { if given { fixed |= FIXED_FULLMOVE; } fullmove = least; }
-    Ok(FenRead { pos, halfmove_given, fullmove, fullmove_read, fixed, ep_declared })
+    let fullmove_read = fullmove.unwrap_or(1).min(MAX_FULLMOVE);
+    let least = 1 + (pos.halfmove as u64 + (pos.side == WHITE) as u64) / 2;
+    if fullmove_read < least && fullmove.is_some() { fixed |= FIXED_FULLMOVE; }
+    Ok(FenRead { pos, halfmove_given: halfmove.is_some(), fullmove: fullmove_read.max(least), fullmove_read, fixed, ep_declared })
 }
+
+/// The first six fields of a FEN, split at white space; an empty one is missing.
+fn fields_of(fen: &str) -> [&[u8]; 6] {
+    let mut fields: [&[u8]; 6] = [b""; 6];
+    if !fen.is_ascii() {   // it may hold any of Unicode's spaces
+        for (field, text) in fields.iter_mut().zip(fen.split_whitespace()) { *field = text.as_bytes(); }
+        return fields;
+    }
+    let (text, space) = (fen.as_bytes(), |c: u8| c == b' ' || (9..=13).contains(&c));
+    let mut i = 0;
+    for field in &mut fields {
+        while i < text.len() && space(text[i]) { i += 1; }
+        let start = i;
+        while i < text.len() && !space(text[i]) { i += 1; }
+        *field = &text[start..i];
+    }
+    fields
+}
+
+/// A counter of a FEN: None when it is missing or "-"; the largest number there is for a larger one.
+fn number(field: &[u8]) -> Result<Option<u64>, &'static str> {
+    if field.is_empty() || field == b"-" { return Ok(None); }
+    let mut n = 0u64;
+    for &c in field {
+        if !c.is_ascii_digit() { return Err("syntax"); }
+        n = n.saturating_mul(10).saturating_add((c - b'0') as u64);
+    }
+    Ok(Some(n))
+}
+
+/// The halfmove clock stops here when a FEN gives a larger one: no rule asks for more, and it can still count on.
+const MAX_CLOCK: u32 = 1_000_000_000;
+/// And the move number here: the last whole number JavaScript counts to.
+const MAX_FULLMOVE: u64 = (1 << 53) - 1;
+
+const FEN_NONE: u8 = 255;
+const FEN_SLASH: u8 = 254;
+const FEN_EMPTY: u8 = 16;
+/// What each character of a FEN's board stands for: a man, FEN_EMPTY and the number of empty squares, FEN_SLASH or FEN_NONE.
+static FEN_MEN: [u8; 256] = {
+    let mut t = [FEN_NONE; 256];
+    let (letters, kinds) = (*b"pnbrqk", [PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING]);
+    let mut i = 0;
+    while i < 6 {
+        t[letters[i] as usize] = BLACK | kinds[i];
+        t[letters[i] as usize - 32] = WHITE | kinds[i];
+        i += 1;
+    }
+    i = 1;
+    while i < 9 { t[b'0' as usize + i] = FEN_EMPTY + i as u8; i += 1; }
+    t[b'/' as usize] = FEN_SLASH;
+    t
+};
 
 /// The board field of a FEN (for messages and tests).
 pub fn placement(pos: &Position) -> String {

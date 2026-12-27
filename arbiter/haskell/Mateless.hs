@@ -429,7 +429,7 @@ attacksOf bb by occ = do
   a8 <- loop2 a5 b
   pure a8
 
--- Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+-- Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 enPassantLegal :: Ptr PositionMemory -> Int -> Int -> IO Bool
 enPassantLegal p from to = do
   us <- getSide p
@@ -629,7 +629,7 @@ targetsOf p from c = do
   pure ((rookFrom from t17 .|. bishopFrom from t18) .&. allowed2)
 {-# INLINE targetsOf #-}
 
--- The flags of the move from . to of a man of this kind.
+-- The flags of the move from -> to of a man of this kind.
 flagsOf :: Ptr PositionMemory -> Int -> Int -> Int -> IO Int
 flagsOf p kind from to = do
   if kind == PAWN then do
@@ -1370,10 +1370,13 @@ fillKing k m =
 -- The bishops' reach from b through the squares of m.
 fillBishops :: Word64 -> Word64 -> Word64
 fillBishops b m =
+  let notA = m .&. complement fileA in
+  let notH = m .&. complement fileH in
   let
     loop1 last_ w =
       if w /= last_ then
-        let w1 = w .|. (diagonal w .&. m) in
+        let v = (w `unsafeShiftL` 8) .|. (w `unsafeShiftR` 8) in
+        let w1 = w .|. ((v `unsafeShiftL` 1) .&. notA) .|. ((v `unsafeShiftR` 1) .&. notH) in
         loop1 w w1
       else w
    in
@@ -1415,24 +1418,35 @@ takeCensus b c = do
   pure c3
 {-# INLINE takeCensus #-}
 
--- The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-netLeaks :: Census -> Reach -> Int -> Bool
-netLeaks c s flagged =
-  let white = flagged == WHITE in
-  let hits = if white then diagonal (reachBBish s) .|. sideways (south (reachBCone s)) else diagonal (reachWBish s) .|. sideways (north (reachWCone s)) in
-  let king = if white then reachWKing s else reachBKing s in
-  let free_ = complement ((if white then reachWCone s else reachBCone s) .|. reachBoxed s .|. zone (if white then reachBKing s else reachWKing s) .|. hits) in
-  let spare = free_ .&. complement (if white then reachWBish s else reachBBish s) in
-  let two = (north free_ .|. south free_) .&. sideways free_ .&. complement (if white then censusWTwin c else censusBTwin c) in
+-- The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+-- ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+-- where the mater's king can; twins: where the second flight rule does not count.
+netCatches :: Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> Bool
+netCatches hits king bishops cone mater boxed twins =
+  let free_ = complement (cone .|. boxed .|. zone mater .|. hits) in
+  let spare = free_ .&. complement bishops in
+  let two = (north free_ .|. south free_) .&. sideways free_ .&. complement twins in
   (hits .&. king .&. complement (sideways spare .|. north spare .|. south spare .|. two)) /= 0
+{-# INLINE netCatches #-}
 
 -- Of the sides in ask, those whose king the net can catch.
 netLeaksTo :: Census -> Reach -> Int -> Int
 netLeaksTo c s ask =
-  let leaks = if (ask .&. ASK_WHITE) /= 0 && netLeaks c s WHITE then 0 .|. ASK_WHITE else 0 in
-  let leaks1 = if (ask .&. ASK_BLACK) /= 0 && netLeaks c s BLACK then leaks .|. ASK_BLACK else leaks in
-  leaks1
-{-# INLINE netLeaksTo #-}
+  let leaks1 = if (ask .&. ASK_WHITE) /= 0 then
+        let hits = diagonal (reachBBish s) .|. sideways (south (reachBCone s)) in
+        if netCatches hits (reachWKing s) (reachWBish s) (reachWCone s) (reachBKing s) (reachBoxed s) (censusWTwin c) then
+          let leaks = 0 .|. ASK_WHITE in
+          leaks
+        else 0
+      else 0 in
+  let leaks3 = if (ask .&. ASK_BLACK) /= 0 then
+        let hits1 = diagonal (reachWBish s) .|. sideways (north (reachWCone s)) in
+        if netCatches hits1 (reachBKing s) (reachBBish s) (reachBCone s) (reachWKing s) (reachBoxed s) (censusBTwin c) then
+          let leaks2 = leaks1 .|. ASK_BLACK in
+          leaks2
+        else leaks1
+      else leaks1 in
+  leaks3
 
 -- Can a pawn promote, or a pawn capture a pawn?
 pawnsBreak :: Word64 -> Word64 -> Bool
@@ -1440,8 +1454,8 @@ pawnsBreak wCone bCone =
   ((wCone .&. rank8) .|. (bCone .&. rank1) .|. (north (sideways wCone) .&. bCone)) /= 0
 {-# INLINE pawnsBreak #-}
 
--- One pass of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
--- . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+-- One pass of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+-- -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 -- structure leaks whichever side is asked about, otherwise the sets the net reads.
 lockLevel :: Census -> (Bool, Reach)
 lockLevel c =
@@ -1463,8 +1477,10 @@ lockLevel c =
         let wf = wFixed .&. wWall2 .&. south (bWall2 .|. wFixed) in
         let bf = bFixed .&. bWall2 .&. north (wWall2 .|. bFixed) in
         if wWall2 == wWall1 && bWall2 == bWall1 && wf == wFixed && bf == bFixed then (wFixed, bFixed, wKing1, bKing1, wWall2, bWall2) else
-        let w = fillKing wKing1 (complement (wf .|. sideways (south bf))) in
-        let b = fillKing bKing1 (complement (bf .|. sideways (north wf))) in
+        let wOpen = complement (wf .|. sideways (south bf)) in
+        let bOpen = complement (bf .|. sideways (north wf)) in
+        let w = fillKing wKing1 wOpen in
+        let b = fillKing bKing1 bOpen in
         let bt = takesSouth (bTake1 .|. b) bWall2 in
         let wt = takesNorth (wTake1 .|. w) wWall2 in
         let changed1 = wf /= wFixed || bf /= bFixed || w /= wKing1 || b /= bKing1 || bt /= bTake1 || wt /= wTake1 in
@@ -1483,34 +1499,43 @@ lockLevel c =
       (True, out1)
    in
   if (wBish .|. bBish) /= 0 then
-    let wBish2 = fillBishops wBish (complement (wFixed1 .|. bFixed1)) in
-    let bBish2 = fillBishops bBish (complement (wFixed1 .|. bFixed1)) in
+    let open_ = complement (wFixed1 .|. bFixed1) in
+    let wBish2 = fillBishops wBish open_ in
+    let bBish2 = fillBishops bBish open_ in
     if ((diagonal wBish2 .&. bCone) .|. (diagonal bBish2 .&. wCone)) /= 0 then
       (False, out)   -- a bishop meets a pawn's path
     else
     next1 wBish2 bBish2
   else next1 wBish bBish
 
--- Of the sides in ask, those the lock detector proves. Kings, pawns and bishops only, no en passant
--- square, no two bishops of one side on one colour.
+-- Of the sides in ask, those the lock detector proves, with kings, pawns and bishops only on the board: no two
+-- bishops of one side on one colour.
+lockCensus :: Census -> Int -> Int
+lockCensus c ask =
+  if (censusWTwin c .|. censusBTwin c) /= 0 then 0 else
+  let (t1, s) = lockLevel c in
+  if not t1 then 0 else
+  ask .&. complement (netLeaksTo c s ask)
+
+-- The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+lockBoard :: Ptr Word64 -> Int -> IO Int
+lockBoard b ask = do
+  t1 <- get64 b (WHITE .|. KNIGHT)
+  t2 <- get64 b (WHITE .|. ROOK)
+  t3 <- get64 b (WHITE .|. QUEEN)
+  t4 <- get64 b (BLACK .|. KNIGHT)
+  t5 <- get64 b (BLACK .|. ROOK)
+  t6 <- get64 b (BLACK .|. QUEEN)
+  let pieces = t1 .|. t2 .|. t3 .|. t4 .|. t5 .|. t6
+  if pieces /= 0 then pure 0 else do
+  let c = noCensus
+  c1 <- takeCensus b c
+  pure (lockCensus c1 ask)
+
 lockTest :: Ptr PositionMemory -> Int -> IO Int
 lockTest p ask = do
   t1 <- getEnPassant p
-  if t1 /= NO_SQUARE then pure 0 else do
-  t2 <- men p (WHITE .|. KNIGHT)
-  t3 <- men p (WHITE .|. ROOK)
-  t4 <- men p (WHITE .|. QUEEN)
-  t5 <- men p (BLACK .|. KNIGHT)
-  t6 <- men p (BLACK .|. ROOK)
-  t7 <- men p (BLACK .|. QUEEN)
-  let pieces = t2 .|. t3 .|. t4 .|. t5 .|. t6 .|. t7
-  if pieces /= 0 then pure 0 else do
-  let c = noCensus
-  c1 <- takeCensus (bbOf p) c
-  if (censusWTwin c1 .|. censusBTwin c1) /= 0 then pure 0 else do
-  let (t8, s) = lockLevel c1
-  if not t8 then pure 0 else do
-  pure (ask .&. complement (netLeaksTo c1 s ask))
+  if t1 /= NO_SQUARE then pure 0 else do { t2 <- lockBoard (bbOf p) ask; pure t2 }
 
 -- Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
 -- detector after a capture, a pawn move, a move that lets an en passant right lapse, and a step out of a pawn's check.
@@ -1919,7 +1944,9 @@ materialProblem p = do
         loop2 i = do
           if i < (2 :: Int) then do
             let us = if i == 0 then WHITE else BLACK
+            pawns <- men p (us .|. PAWN)
             let pawnFile = fileA
+            if (north (fillNorth pawns everySquare) .&. pawns) == 0 then loop2 (i + 1) else do
             let
               loop3 j = do
                 if j < (9 :: Int) then do
@@ -1930,8 +1957,7 @@ materialProblem p = do
             let
               loop4 file pawnFile1 = do
                 if file < (8 :: Int) then do
-                  t1 <- men p (us .|. PAWN)
-                  let n = count (t1 .&. pawnFile1)
+                  let n = count (pawns .&. pawnFile1)
                   let pawnFile2 = pawnFile1 `unsafeShiftL` 1
                   let
                     loop5 one = do
@@ -1966,16 +1992,16 @@ materialProblem p = do
       if i1 < (2 :: Int) then do
         let us1 = if i1 == 0 then WHITE else BLACK
         t9 <- men p (us1 .|. PAWN)
-        let pawns = count t9
+        let pawns1 = count t9
         bishops <- men p (us1 .|. BISHOP)
         t11 <- men p (us1 .|. QUEEN)
         t12 <- men p (us1 .|. ROOK)
         t13 <- men p (us1 .|. KNIGHT)
         let extra = beyond (count t11) 1 + beyond (count t12) 2 + beyond (count t13) 2 + beyond (count (bishops .&. darkSquares)) 1 + beyond (count (bishops .&. complement darkSquares)) 1
-        if pawns > 8 then pure PAWNS else do
+        if pawns1 > 8 then pure PAWNS else do
         t14 <- men p us1
         if count t14 > 16 then pure PIECES else do
-        if extra > 8 - pawns then pure PROMOTED else do
+        if extra > 8 - pawns1 then pure PROMOTED else do
         loop1 (i1 + 1)
       else next1
   loop1 0

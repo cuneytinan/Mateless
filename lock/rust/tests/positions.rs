@@ -19,10 +19,7 @@ fn positions() {
         if (w, b) != (white == "1", black == "1") {
             bad += 1;
             if bad <= 10 {
-                println!(
-                    "wrong: {fen} expected {white} {black} got {} {}",
-                    w as u8, b as u8
-                );
+                println!("wrong: {fen} expected {white} {black} got {} {}", w as u8, b as u8);
             }
         }
         n += 1;

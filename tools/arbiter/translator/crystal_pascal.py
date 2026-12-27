@@ -50,7 +50,7 @@ class Crystal(Lang):
         if not s.e.a[0].startswith('drop_'): super().s_call(s)
     def s_decl(l,s):
         v=s.v
-        if s.n: l.w(f'{l.var(v)} = Pointer({l.tname(v.ty[1])}).malloc({s.n})')
+        if s.n: l.w(f'{l.var(v)}_room = uninitialized {l.tname(v.ty[1])}[{s.n}]'); l.w(f'{l.var(v)} = {l.var(v)}_room.to_unsafe')
         elif s.init is None and is_struct(v.ty): l.w(f'{l.var(v)} = {v.ty[1]}.new')
         else: l.w(f'{l.var(v)} = {l.e(s.init)}')
     def assign(l,x,op,r):
@@ -77,7 +77,7 @@ class Crystal(Lang):
     def s_continue(l,s): l.w('next')
     def s_block(l,s): l.st(s.body)
     def d_enum(l,d):
-        for n,v,_ in d['items']: l.w(f'{n} = {v}')
+        for n,v,_ in d['items']: l.w(f'{"private " if l.u.lock else ""}{n} = {v}')
     def d_global(l,g):
         if g.init is None: l.w(f'private {g.out} = Pointer({l.tname(g.ty[1])}).malloc({g.n})')
         elif isinstance(g.init,list):
@@ -88,7 +88,7 @@ class Crystal(Lang):
         else: l.w(f'{g.out} = {l.lit(g.init,g.ty)}')
     def d_struct(l,s):
         small=s['name'] in SMALL
-        l.w(f'{"struct" if small else "class"} {s["name"]}'); l.level+=1
+        l.w(f'{"private " if l.u.lock and s["name"]!="Pieces" else ""}{"struct" if small else "class"} {s["name"]}'); l.level+=1
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); n=l.field(f['name']); t=l.tname(f['ty'])
             if f['n'] and is_struct(f['ty'][1]): l.w(f'getter {n} = [{", ".join([f["ty"][1][1]+".new"]*f["n"])}]')
@@ -100,7 +100,7 @@ class Crystal(Lang):
         l.level-=1; l.w('end'); l.w()
     def d_func(l,f):
         if f.inline: l.w('@[AlwaysInline]')
-        l.w(f'{"private " if False else ""}def self.{l.fnames[f.name]}({l.params(f)}) : {l.tname(f.ret)}'); l.body(f.body); l.w('end'); l.w()
+        l.w(f'{"private " if l.u.lock and f.static else ""}def self.{l.fnames[f.name]}({l.params(f)}) : {l.tname(f.ret)}'); l.body(f.body); l.w('end'); l.w()
 CR_HEAD='''# Mateless's arbiter%s: can this side still be mated? On the standard library only; see ../README.md.
 # Bitboards, magic bitboards, moves made and taken back in place. A UInt64 is a set of squares, bit 0 = a1.
 module Mateless
@@ -286,7 +286,7 @@ class Pascal(Lang):
         for k,g in order:
             if k=='global' and g.name in('REASON_NAMES','RESULT_NAMES'): l.table_const(g)
         l.w(); l.w('type'); l.level=1
-        l.w('TQWordArray = array of QWord;'); l.w('TIntegerArray = array of Integer;')
+        if not u.lock: l.w('TQWordArray = array of QWord;'); l.w('TIntegerArray = array of Integer;')
         for s in u.struct: l.w(f'P{s} = ^T{s};') if s in('Position','Region','Search','Game') else None
         l.w()
         for k,d in order:
@@ -295,17 +295,17 @@ class Pascal(Lang):
         for k,d in order:
             if k in('enum','struct'): continue
             if k=='global' and d.name in('REASON_NAMES','RESULT_NAMES'): continue
-            line=d.line; l.comments_at(line); at=len(l.out); getattr(l,'d_'+k)(d); l.tail(line,at)
+            line=d.line; l.comments_at(line,True); at=len(l.out); getattr(l,'d_'+k)(d); l.tail(line,at)
         return inter,'\n'.join(l.out)
-    def comments_at(l,line):   # the comment right above, and the section titles on the way
-        prev=[x for x in l.pending if x<line]
+    def comments_at(l,line,heads=False):   # the comment right above; with heads the title of the section too, if none came yet
+        prev=[x for x in l.pending if x<line]; titles=[x for x in prev if l.u.comments[x][0].startswith('====')]
         for x in prev:
             c=l.u.comments[x]
-            if c[0].startswith('====') : l.comment(c); l.w()
+            if heads and titles and x==titles[-1]: l.comment(c); l.w()
             elif x+len(c)==line: l.comment(c)
-        l.pending=[x for x in l.pending if x>=line]
+        l.pending=[x for x in l.pending if x>=line or (not heads and x in titles)]
     def comments_before(l,line):
-        for x in [x for x in l.pending if x<line]:
+        for x in [x for x in l.pending if x<line and not l.u.comments[x][0].startswith('====')]:
             l.comment(l.u.comments[x]); l.pending.remove(x)
     def table_const(l,g):
         q=items(l,g); t=l.T[g.ty[1]]; q=[x.replace('"',"'") for x in q]
@@ -431,12 +431,58 @@ end;
 
 end.
 '''
+def make_lock(v):
+    full=v=='lock-full'; l=Crystal(Unit(full,True)); l.level=1; b=l.run().rstrip()
+    write('crystal',v,'lock.cr',''.join('# '+x+'\n' for x in about(full))+'module Lock\n'+b+'''
+
+  # The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+  def self.from_fen(fen : String) : Pieces
+    p = Pieces.new
+    read_pieces(p, fen.to_unsafe, fen.bytesize)
+    p
+  end
+end
+''')
+    format_(OUT[v]+'crystal/lock.cr','crystal','tool','format')
+    l=Pascal(Unit(full,True,True)); inter,b=l.run()
+    reads=re.search(r'  TPieces = record\n.*?\n  end;\n',inter,re.S)[0]; inter=re.sub(r'\n{3,}','\n\n',re.sub(r'(?m)^ *\{ (==== 1|What the lock detector reads).*\n','',inter.replace(reads,''))).rstrip(); a=split_lock(b,'{')[2]
+    heads=re.sub(r'\n{3,}','\n\n',re.sub(r'(?ms)^(?:var\n.*?)?^begin\n.*?^end;\n','',a)).strip()
+    text=about(full,115)
+    write('pascal',v,'lock.pas','{ '+'\n  '.join(text)+''' }
+unit Lock;
+
+{$mode objfpc}{$H+}{$R-}{$Q-}{$inline on}
+{$WARN 5036 OFF}{$WARN 5059 OFF}{$WARN 5060 OFF}{ records filled by a call }
+
+interface
+
+type
+  { What the lock detector reads from a position: sets of squares. }
+'''+reads+'''
+{ The pieces of a FEN. The en passant square counts only if a pawn can capture onto it. }
+function FromFen(const fen: string): TPieces;
+
+'''+heads+'''
+
+implementation
+
+'''+inter+'\n\n'+b.strip()+'''
+
+function FromFen(const fen: string): TPieces;
+begin
+  Result := Default(TPieces);
+  if fen <> '' then
+    ReadPieces(Result, PByte(@fen[1]), Length(fen));
+end;
+
+end.
+''')
 def make(v):
     full=v=='full'; k=['seen','drawn','rule_seen','rule_dead'] if full else ['seen']; F=', full version' if full else ''
     l=Crystal(Unit(full)); l.level=1; b=l.run()
     write('crystal',v,'mateless.cr',CR_HEAD%F+(CR_GROW if full else '')+b+CR_TAIL.replace('@STARTS@',''.join(f'    set_start(s.{x})\n' for x in k))); write('crystal',v,'test.cr',test('test.cr',full,', move_rule'))
     format_(OUT[v]+'crystal/mateless.cr','crystal','tool','format')
-    l=Pascal(Unit(full)); inter,b=l.run()
+    l=Pascal(Unit(full,False,True)); inter,b=l.run()
     can='{ Can White (white = True) or Black never be mated from p, whatever legal moves are played?'+(''' moveRule: 0, or the plies
   without a capture or a pawn move at which the game ends by itself (150 or 100). }''' if full else ' }')+'\nfunction CannotBeMated(var s: TSearch; constref p: TPosition; white: Boolean'+('; moveRule: Integer' if full else '')+'): TProof;'
     inter=inter.replace('Search: ^TSearch;','Search: PSearch;'); types=''

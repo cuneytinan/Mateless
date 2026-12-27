@@ -14,6 +14,7 @@ class Rust(Lang):
     def field(l,n): return l.safe(n)
     def gname(l,n): return n.upper()
     def prepare(l):
+        if l.u.lock: l.OWN=l.TABLES=l.PUB=()
         l.fs={f.name:f for f in l.u.funcs}
         for f in l.u.funcs:
             for v in f.locals:
@@ -150,13 +151,15 @@ class Rust(Lang):
         return l.lit(0,t)
     def d_struct(l,s):
         small=s['name'] in SMALL and s['name']!='Proof'; vis='' if small or s['name'] in('Region','Clock','PositionSet') else 'pub '
-        l.w('#[derive(Clone)]' if s['name']!='Proof' else '#[derive(Clone, Copy, Debug, PartialEq, Eq)]')
+        if s['name']=='Pieces': small=True; vis='pub '
+        l.w('#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]' if s['name']=='Pieces' else '#[derive(Clone)]' if s['name']!='Proof' else '#[derive(Clone, Copy, Debug, PartialEq, Eq)]')
         l.w(f'{vis}struct {s["name"]} {{'); l.level+=1
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); n=l.field(f['name']); t=f['ty']
             q=f'[{l.tname(t[1])}; {f["n"]}]' if f['n'] else f'Vec<{l.T[t[1]]}>' if is_arr(t) else 'i32' if n=='region' and f['ptr'] else l.tname(t)
-            l.w(f'{"pub " if vis and s["name"] in ("Position","Game","Proof") and n not in ("history","length","passant_before","check_before","search") else ""}{n}: {q},'); l.tail(f['line'],at)
+            l.w(f'{"pub " if vis and s["name"] in ("Position","Game","Proof","Pieces") and n not in ("history","length","passant_before","check_before","search") else ""}{n}: {q},'); l.tail(f['line'],at)
         l.level-=1; l.w('}')
+        if s['name']=='Pieces': l.w(); return
         l.w(f'impl {s["name"]} {{'); l.w(f'    fn new() -> {s["name"]} {{'); l.w(f'        {s["name"]} {{ '+', '.join(f'{l.field(f["name"])}: {l.zero(f)}' for f in s['fields'])+' }'); l.w('    }'); l.w('}'); l.w()
     def param(l,p):
         t=l.tname(p.ty)
@@ -406,6 +409,34 @@ static BITS_IN: [u8; 512] = small_counts();
     for n in re.findall(r'^const ([A-Z_0-9]+): ',out,re.M):
         if len(re.findall(r'\b'+n+r'\b',out))==1: out=re.sub(r'^const '+n+r': .*\n','',out,flags=re.M)
     return re.sub(r'\n{3,}','\n\n',out)
+ALLOW='''// The same steps in every language, whatever Rust would call them.
+#![allow(clippy::assign_op_pattern, clippy::if_same_then_else, clippy::manual_range_contains, clippy::too_many_arguments)]
+'''
+def make_lock(v):
+    full=v=='lock-full'; b=Rust(Unit(full,True)).run().rstrip()
+    write('rust',v,'src/lib.rs',''.join('//! '+x+'\n' for x in about(full,116))+(ALLOW if full else ALLOW.replace('clippy::assign_op_pattern, clippy::if_same_then_else, ','').replace(', clippy::too_many_arguments',''))+'\n'+(RU_HEAD[RU_HEAD.index('#[inline(always)]'):] if full else '')+b+'''
+
+/// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+pub fn from_fen(fen: &str) -> Pieces {
+    let mut p = Pieces::default();
+    read_pieces(&mut p, fen.as_bytes(), fen.len() as i32);
+    p
+}
+''')
+    write('rust',v,'rustfmt.toml','max_width = 120\n')
+    format_(OUT[v]+'rust/src/lib.rs','rustfmt','--edition','2021','--config','max_width=120')
+def engine(full):                          # the lock detector for the site's Rust engine, on its position's bitboards
+    b=Rust(Unit.engine(full)).run().rstrip(); h=RU_HEAD[RU_HEAD.index('#[inline(always)]'):]
+    b=b.replace('b: &[u64]','b: &[u64; 16]').replace('after: &mut [u64]','after: &mut [u64; 16]').replace('\nfn lock_board(','\npub(crate) fn lock_board(')
+    for n in re.findall(r'^const ([A-Z_0-9]+): ',b,re.M):
+        if len(re.findall(r'\b'+n+r'\b',b))==1: b=re.sub(r'^const '+n+r': .*\n','',b,flags=re.M)
+    b=re.sub(r'(?m)^(?:// .*\n)+(?=#\[|(?:pub\(crate\) )?(?:fn|struct|const|static) )',lambda m:re.sub(r'(?m)^// ','/// ',m[0]),b)       # the comments of a function belong to it
+    return '''//! The lock detector itself'''+(', full version' if full else '')+''', on bitboards: of the sides in `ask` (1 White, 2 Black), those that can
+//! never be mated because the pawns, kings and bishops are locked. Written by tools/arbiter/build.py from
+//! tools/arbiter/source, the one source of the arbiter and of the lock detector in every language: edit it there.
+//! lock.rs says when the ladder asks it; lock_reference.rs is the same detector written out set by set, to check it.
+'''+(ALLOW if full else ALLOW.replace('clippy::assign_op_pattern, clippy::if_same_then_else, ','').replace(', clippy::too_many_arguments',''))+'\n'+(h if full else '')+b+'\n'
+def make_engine(v): format_(write_engine(ENGINES[v][1],engine(v=='full')),'rustfmt','--edition','2021','--config','max_width=120')
 def make(v):
     write('rust',v,'src/lib.rs',build(v=='full')); write('rust',v,'tests/mateless.rs',test('mateless.rs',v=='full',', move_rule'))
     write('rust',v,'rustfmt.toml','max_width = 120\n')

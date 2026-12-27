@@ -1,8 +1,7 @@
 # The front of the translator: the C parts -> a typed tree. (back.py and the languages write it out.)
 import re
 from pycparser import c_parser, c_ast as A
-from c99 import pre, BOARD
-from files import SOURCE
+from text import read, lock_text, engine_text, BOARD
 U64,INT,BOOL,U8,VOID,TEXT='u64','int','bool','u8','void','text'
 def Arr(t): return ('arr',t)
 def Str(n): return ('struct',n)
@@ -18,15 +17,20 @@ class V:                      # a variable: local, parameter or global
 class S:                      # a statement
     def __init__(s,k,line,**kw): s.k=k; s.line=line; s.__dict__.update(kw)
 class F: pass
+class Unknown(Exception): pass    # a name the text does not have
 
 PLATFORM={'lsb':(INT,[U64]),'count':(INT,[U64]),'multiply':(U64,[U64,U64]),'stop':(VOID,[TEXT]),
   'new_u64':(Arr(U64),[INT]),'new_int':(Arr(INT),[INT]),'new_u8':(Arr(U8),[INT]),'drop_u64':(VOID,[Arr(U64)]),'drop_int':(VOID,[Arr(INT)]),
   'grow_int':(Arr(INT),[Arr(INT),INT,INT]),'grow_u64':(Arr(U64),[Arr(U64),INT,INT])}
 
 class Unit:
-    def __init__(u,full):
+    def __init__(u,full,lock=False,apart=False,board=True): u.lock=lock; u.read(lock_text(full,apart,board) if lock else read(BOARD,full,False,apart),full)      # lock: the lock detector alone
+    @classmethod
+    def engine(cls,full): return cls.of(engine_text(full),full)
+    @classmethod
+    def of(cls,text,full): u=cls.__new__(cls); u.lock=True; u.read(text,full,True); return u
+    def read(u,text,full,cut=False):      # cut: a function may name what this text leaves out; it is then left out too
         u.full=full; u.consts=[]; u.enum={}; u.globals=[]; u.structs=[]; u.funcs=[]; u.order=[]; u.sizes={}
-        text=pre('\n'.join(open(SOURCE+f,encoding='utf-8').read() for f in BOARD),full)
         text=re.sub(r'/\*</?h>\*/','',text)
         text=re.sub(r'\bINLINE\b','static inline',text)
         u.comments={}; u.trailing={}
@@ -41,7 +45,7 @@ class Unit:
         text=re.sub(r'\b(0x[0-9A-Fa-f]+|\d+)ULL\b',r'\1ULL',text)
         head='typedef unsigned long long U64; typedef unsigned char U8; typedef _Bool bool; typedef struct Search Search; enum { false=0, true=1, NULL=0 };'
         chars=sorted(set(re.findall(r'\bCH_(\d+)\b',text)),key=int)
-        head+=' enum {'+','.join(f'CH_{c}={c}' for c in chars)+'};'
+        if chars: head+=' enum {'+','.join(f'CH_{c}={c}' for c in chars)+'};'
         for n,(r,ps) in PLATFORM.items(): head+=' void '+n+'(void);'
         ast=c_parser.CParser().parse(head+'\n#line 1\n'+text)
         u.fsig=dict(PLATFORM); u.struct={}; u.scope0={}
@@ -55,7 +59,10 @@ class Unit:
             line=e.coord.line if e.coord else 0
             if isinstance(e,A.Decl) and e.name and e.name in PLATFORM: continue
             if line==1 and isinstance(e,A.Typedef) and e.name in ('U64','U8','bool','Search'): continue
-            u.top(e)
+            try: u.top(e)
+            except Unknown:
+                if not cut or not isinstance(e,A.FuncDef): raise
+                p=F(); p.name=e.decl.name; p.line=e.decl.coord.line; p.cut=True; u.order.append(('func',p))
     # ---- declarations
     def ty(u,t):
         if isinstance(t,A.TypeDecl): return u.ty(t.type)
@@ -194,7 +201,7 @@ class Unit:
             if v is not None: return X('var',v.ty,v)
             if n.startswith('CH_'): return X('char',INT,u.enum[n])
             if n in u.enum: return X('enum',INT,n)
-            raise Exception((e.coord,n))
+            raise Unknown((e.coord,n))
         if isinstance(e,A.StructRef):
             o=u.ex(e.name); f=u.struct[o.ty[1]]['by'][e.field.name]
             x=X('field',f['ty'],o,f['name'],f)

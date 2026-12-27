@@ -55,9 +55,10 @@ be unable to mate (e.g. `../data/locked_positions.tsv`).
 The lock detector runs the cycle walls → fixed pawns → king reaches → capture squares on six sets
 only, and computes the pawn cones and the bishops' reaches once at the end (they never feed the
 cycle); a pass that finds the walls and fixed pawns unchanged stops at once; the cones and capture
-squares are occluded fills; both kings are flooded in one loop. `mateless.js` uses the same
-algorithm. The plain loop (all ten sets updated on every pass) is kept as `lock_test_reference`,
-and the two agree on every position tested:
+squares are occluded fills; both kings are flooded in one loop, two steps a round. It is `lock_core.rs`,
+written by `tools/arbiter/build.py` from the source of the arbiters in every language, as `mateless.js`'s
+is. The plain loop (all ten sets updated on every pass) is kept as `lock_test_reference`
+(`lock_reference.rs`), and the two agree on every position tested:
 
 ```sh
 cargo run --release --example lockcheck -- chasolver-data.csv positions.txt lichess.txt   # fast = reference

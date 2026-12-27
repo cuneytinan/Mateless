@@ -74,7 +74,7 @@ fn main() {
             let mut search = Domino::new();
             for (i, line) in f.lines().enumerate() {
                 let line = line.unwrap();
-                if line.len() < 4 || !matches!(&line[..3], "WB " | "W- " | "-B " | "-- ") { continue; }
+                if !matches!(line.get(..3), Some("WB " | "W- " | "-B " | "-- ")) { continue; }
                 let pos = match loose(line[3..].trim()) { Ok(p) => p, Err(e) => { writeln!(out, "{}\tfen-error\t{}", i, e).unwrap(); continue; } };
                 // Both flags in one pass (prove_both): the same lines as prove_cannot_be_mated for each.
                 let both = prove_both(&mut search, &pos, DOMINO_PLY, DOMINO_BUDGET);
@@ -101,7 +101,7 @@ fn main() {
             let f = BufReader::new(std::fs::File::open(&args[2]).expect("file"));
             for (i, line) in f.lines().enumerate() {
                 let line = line.unwrap();
-                let body = if line.len() > 3 && matches!(&line[..3], "WB " | "W- " | "-B " | "-- ") { &line[3..] } else { line.split('\t').next().unwrap() };
+                let body = if matches!(line.get(..3), Some("WB " | "W- " | "-B " | "-- ")) { &line[3..] } else { line.split('\t').next().unwrap() };
                 for fen in body.trim().split('|') {
                     if fen.is_empty() { continue; }
                     let show = |r: Result<FenRead, &'static str>| match r {

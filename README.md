@@ -32,8 +32,8 @@ that, and Rust and WebAssembly are several times faster than JavaScript (fast ve
 
 | | JavaScript | WebAssembly | Rust |
 |---|---|---|---|
-| the proof, the position already read | 0.78 µs | 0.34 µs | 0.16 µs |
-| with reading the FEN | 4.4 µs | | 1.0 µs |
+| the proof, the position already read | 0.74 µs | 0.29 µs | 0.17 µs |
+| with reading the FEN | 2.9 µs | 1.4 µs | 0.56 µs |
 
 What that buys is not only the results put right:
 - **Dead positions end at once** (FIDE 5.2.2), so no game is played on after it has died. On
@@ -456,14 +456,15 @@ search tier, and the move and repetition rules counted in the proof, tested on 4
 For a platform that wants the lock detector without the rest of the ladder.
 
 **The simplest way:** [`mateless-lock.zip`](mateless-lock.zip) (the folder [`lock/`](lock/)) holds
-the detector alone, in its simplest form, in 23 languages: C, C++, C#, Crystal, Dart, Elixir, Go,
+the detector alone, written for speed, in 23 languages: C, C++, C#, Crystal, Dart, Elixir, Go,
 Haskell, Java, JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift,
-TypeScript, Zig. Each is about two hundred lines on its language's standard library, and all give
-the same answers on the same 36,291 test positions ([lock/README.md](lock/README.md)). The table
-below is the fast versions inside Mateless.
+TypeScript, Zig. Each is one file of 270 to 590 lines on its language's standard library, and all give
+the same answers on the same 36,299 test positions; how fast each is stands in
+[lock/README.md](lock/README.md). They are written from the same source as the arbiters, and so is the
+detector inside Mateless's own engines, which the table below is about.
 
 The full version's detector, in the same languages, is [`mateless-lock-full.zip`](mateless-lock-full.zip)
-(the folder [`lock-full/`](lock-full/)): 600 to 1,200 lines each, tested on 66,903 positions
+(the folder [`lock-full/`](lock-full/)): 1,100 to 3,000 lines each, tested on 66,914 positions
 ([lock-full/README.md](lock-full/README.md)). It also proves open pawn pairs, boxed knights, rooks and
 queens, twin bishops, frozen kings and the ways a game of kings and pawns runs into a stalemate. What
 follows is about the fast one.
@@ -543,7 +544,8 @@ the board.
 | file | layer | what it needs from the board |
 |---|---|---|
 | `src/material.js` | **rung 1:** the material test | the piece sets; no move generation |
-| `src/lock.js` | **rung 2:** the lock detector; the two static tests together | the piece sets, the en passant square, a few shifts; no move generation |
+| `src/lock-core.js` | the lock detector itself, on bitboards (written by `tools/arbiter/build.py`) | — |
+| `src/lock.js` | **rung 2:** the lock detector's callers, its certificates and when to ask it; the two static tests together | the piece sets, the en passant square, a few shifts; no move generation |
 | `src/domino.js` | **rung 3:** the Domino search (3 plies / 10 nodes) | legal moves piece by piece in a fixed order, made and taken back in place, "is there a legal move?", an exact code of a position |
 | `src/ladder.js` | **the ladder:** when each rung is asked, the proofs for one position, a game's two flags (`Flags`) | the halfmove clock and the en passant square |
 | `src/board.js` | a reference board: bitboards, magic bitboards, legal moves, FEN, Chess960 | — |
@@ -553,7 +555,7 @@ the board.
 
 `tools/build.js` joins the layers into one file, `mateless.js` (and `mateless.mjs`): the same
 code, line for line, with the import lines and `export` keywords taken out. The Rust port has the
-same layers (`rust/src/board.rs`, `material.rs`, `lock.rs`, `domino.rs`, `ladder.rs`).
+same layers (`rust/src/board.rs`, `material.rs`, `lock_core.rs`, `lock.rs`, `domino.rs`, `ladder.rs`).
 
 ## Files
 
@@ -564,7 +566,7 @@ mateless.mjs         the same file as an ES module (also from tools/build.js)
 mateless.d.ts        TypeScript types
 mateless.wasm        the Rust port as WebAssembly (tools/build-wasm.js); bridge: mateless-wasm.js
 index.html           the whole site in one page: arbiter, lock detector, rules, Lichess scan, chasolver
-lock/                the lock detector alone, in its simplest form, in 23 languages, and the
+lock/                the lock detector alone, in 23 languages, written for speed, and the
                      positions that test them all (lock/README.md)
 lock-full/           the full version's lock detector alone, the same way (lock-full/README.md)
 arbiter/             the whole arbiter in 23 languages, written for speed, and the positions, games and
@@ -579,8 +581,9 @@ site/                the sources of index.html, one folder per tab; tools/build-
 rust/                the Rust port: library, command-line tool, comparisons with chasolver;
                      rust/wasm: a thin C ABI for WebAssembly
 tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
-                     lock-full-positions.js, arbiter-tests.js; tools/arbiter/: the source that arbiter/
-                     and arbiter-full/ are written from, and the program that writes them
+                     lock-full-positions.js, arbiter-tests.js; tools/arbiter/: the source that arbiter/,
+                     arbiter-full/, lock/, lock-full/ and the engines' lock detector are written
+                     from, and the program that writes them
 test/                the test suite (test/README.md)
 data/                the classification of the Lichess data (data/README.md)
 docs/                DESIGN.md (how it works and why), DESIGN-FULL.md (what the full version adds),

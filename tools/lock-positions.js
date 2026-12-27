@@ -17,7 +17,8 @@ const LOOSE = { strict: false };   // chasolver's positions include composed one
        that colour), where the mating net decides, and near misses of them; some kings stand
        boxed in pockets that pawns hold all round, which only the full version's frozen-king rule
        proves;
-     - random positions of kings, pawns and bishops.
+     - random positions of kings, pawns and bishops;
+     - a few that notice a mistake in the code that the others miss (CAUGHT below).
    Every FEN is written as mateless.js writes it, so the en passant square appears only when a
    legal capture onto it exists. Positions where the side not to move is in check are left out. */
 const fs = require('fs'), path = require('path');
@@ -168,6 +169,15 @@ function add(fen) {
   out.set(fen, (E.lockCannotMate(pos, E.WHITE) ? '1' : '0') + '\t' + (E.lockCannotMate(pos, E.BLACK) ? '1' : '0'));
 }
 
+// Positions that tell apart changes of the detector's code which nothing else here does: each place of the C version was
+// changed once, and these are from the positions that noticed what this file had not.
+const CAUGHT = [
+  '7K/8/8/8/8/7b/8/k7 w - - 0 1',
+  'k7/p1p1p1p1/P1P1P1Pp/5p2/1p1p1P1P/1P1P4/K7/8 b - - 0 1',
+  '8/8/p1p3k1/2Pp2p1/Pp1P2P1/1P6/4K3/8 b - - 0 1',
+  '3kb3/8/2p1p1p1/1pPpP1P1/pP1P1Bp1/P5P1/6K1/8 b - - 0 1',
+];
+
 /* Positions where a pawn can capture only once the cycle has run (a pawn a king can take is no
    wall, so the enemy's cone passes it): a rare way to leak, found by changing every Lichess lock
    up to four times (185,919 positions, 31 of this kind). */
@@ -231,6 +241,7 @@ for (let i = 0; i < 16000; i++) {
 }
 // Random positions.
 for (let i = 0; i < 4000; i++) add(normal(randomPosition()));
+for (const fen of CAUGHT) { add(normal(parse(fen))); add(normal(mirror(parse(fen)))); }
 
 const rows = [...out].map(([fen, label]) => fen + '\t' + label);
 const both = rows.filter(r => r.endsWith('1\t1')).length, white = rows.filter(r => /\t1\t0$/.test(r)).length,

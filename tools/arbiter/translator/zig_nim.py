@@ -55,7 +55,11 @@ class Zig(Lang):
         if is_arr(x.ty) and ((x.op=='field' and x.a[2]['n']) or (x.op=='var' and getattr(x.a[0],'n',None))): return '&'+l.e(x)
         if is_struct(x.ty) and not l.isptr(x): return '&'+l.e(x)
         return l.e(x)
-    def param(l,p): return l.var(p)+('_in' if p.mutated else '')+': '+l.tname(p.ty,p.const)
+    def param(l,p): return l.var(p)+('_in' if p.mutated else '')+': '+('Pieces' if p.ty==Str('Pieces') and p.const else l.tname(p.ty,p.const))
+    def call(l,f,args):        # the pieces are read as a value, and written through a pointer
+        ps=next((g.params for g in l.u.funcs if g.name==f),[])
+        if ps and ps[0].ty==Str('Pieces') and ps[0].const: return l.fnames[f]+'('+', '.join([l.e(args[0])+('' if args[0].a[0].const else '.*')]+[l.arg(x) for x in args[1:]])+')'
+        return super().call(f,args)
     def platform(l,f,args):
         a=[l.e(x) for x in args]
         if f=='lsb': return f'lsb({a[0]})'
@@ -84,21 +88,21 @@ class Zig(Lang):
         l.open_(f'while ({v} {s.rel} {l.side(s.b,"cmp")}) : ({v} {"+=" if s.step>0 else "-="} {abs(s.step)})'); l.body(s.body); l.close_()
     def s_if(l,s): super().s_if(s)
     def d_enum(l,d):
-        for n,v,_ in d['items']: l.w(f'pub const {n}: i32 = {v};')
+        for n,v,_ in d['items']: l.w(f'{"" if l.u.lock else "pub "}const {n}: i32 = {v};')
     def d_global(l,g):
         t=l.tname(g.ty[1]) if is_arr(g.ty) else l.tname(g.ty); pub='pub ' if g.name in('REASON_NAMES','RESULT_NAMES') else ''
         if g.init is None: l.w(f'var {g.out}: [{g.n}]{t} = @splat(0);')
         elif isinstance(g.init,list): l.w(f'{pub}const {g.out} = [_]{t}{{'); q=items(l,g); q[-1]+=','; tables(l,q); l.w('};')
         else: l.w(f'{"const" if g.const else "var"} {g.out}: {t} = {l.lit(g.init,g.ty)};')
     def d_struct(l,s):
-        l.w(f'pub const {s["name"]} = struct {{'); l.level+=1; small=s['name'] in SMALL
+        l.w(f'{"" if l.u.lock and s["name"]!="Pieces" else "pub "}const {s["name"]} = struct {{'); l.level+=1; small=s['name'] in SMALL
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); n=l.field(f['name'])
             t=l.tname(f['ty'][1] if is_arr(f['ty']) else f['ty']).lstrip('*'); 
             if f['n']: z='' if small else ' = @splat(.{})' if is_struct(f['ty'][1]) else ' = @splat(false)' if t=='bool' else ' = @splat(0)'; l.w(f'{n}: [{f["n"]}]{t}{z},')
             elif is_arr(f['ty']): l.w(f'{n}: []{t} = &.{{}},')
             elif is_struct(f['ty']): l.w(f'{n}: *{t}'+(' = undefined' if f['name']=='region' else '')+',' if f['ptr'] else f'{n}: {t} = .{{}},')
-            else: l.w(f'{n}: {t}{"" if small else " = "+l.lit(0,f["ty"])},')
+            else: l.w(f'{n}: {t}{"" if small else " = "+l.lit(int(n=="white_to_move"),f["ty"])},')
             l.tail(f['line'],at)
         l.level-=1; l.w('};'); l.w()
     def d_func(l,f):
@@ -233,7 +237,7 @@ class Nim(Lang):
     def param(l,p):
         t=l.tname(p.ty)
         if is_arr(p.ty): t='openArray['+l.tname(p.ty[1])+']'; t=t if p.const else 'var '+t
-        elif is_struct(p.ty) and p.ty[1] in SMALL and not p.const: t='var '+t
+        elif is_struct(p.ty) and (p.ty[1] in SMALL or p.ty[1]=='Pieces') and not p.const: t='var '+t
         return l.var(p)+('0' if p.mutated else '')+': '+t
     def platform(l,f,args):
         a=[l.e(x) for x in args]
@@ -282,7 +286,7 @@ class Nim(Lang):
         l.w(f'for {v} in {r}:'); l.body(s.body)
     def s_block(l,s): l.w('block:'); l.body(s.body)
     def d_enum(l,d):
-        for n,v,_ in d['items']: l.w(f'const {n}* = {v}')
+        for n,v,_ in d['items']: l.w(f'const {n}{"" if l.u.lock else "*"} = {v}')
     def d_global(l,g):
         t=l.tname(g.ty[1] if is_arr(g.ty) else g.ty); st='*' if g.name in('REASON_NAMES','RESULT_NAMES') else ''
         if g.init is None: l.w(f'var {g.out}: array[{g.n}, {t}]')
@@ -292,9 +296,10 @@ class Nim(Lang):
             l.w(f'const {g.out}{st}: array[{len(q)}, {t}] = ['); tables(l,q); l.w(']')
         else: l.w(f'{"const" if g.const else "var"} {g.out} = {l.lit(g.init,g.ty)}')
     def d_struct(l,s):
-        l.w(f'type {s["name"]}* = {"object" if s["name"] in SMALL else "ref object"}'); l.level+=1
+        st='' if l.u.lock and s['name']!='Pieces' else '*'
+        l.w(f'type {s["name"]}{st} = {"object" if s["name"] in SMALL or s["name"]=="Pieces" else "ref object"}'); l.level+=1
         for f in s['fields']:
-            l.comments_before(f['line']); at=len(l.out); l.w(f'{l.field(f["name"])}*: {l.tname(f["ty"],f["n"])}'); l.tail(f['line'],at)
+            l.comments_before(f['line']); at=len(l.out); l.w(f'{l.field(f["name"])}{st}: {l.tname(f["ty"],f["n"])}'); l.tail(f['line'],at)
         l.level-=1; l.w()
     def d_proto(l,p):
         f=[f for f in l.u.funcs if f.name==p.name][0]; l.w(l.sig(f)); l.w()
@@ -331,6 +336,30 @@ proc newGame*(p: Position, fiftyMoves = false, threefold = false): Game =
   result = Game(position: Position(), search: newSearch())
   gameOpen(result, p, fiftyMoves, threefold)
 '''
+def make_lock(v):
+    full=v=='lock-full'; b=Zig(Unit(full,True)).run().rstrip(); used=lambda f:re.search(r'\b'+f+r'\(',b)
+    top=ZI_HEAD[ZI_HEAD.index('inline fn lsb'):ZI_HEAD.index('fn allocate')]%(ZI_BY5 if used('by5') else '')
+    top=re.sub(r'(?:///.*\n)?inline fn (\w+)\(.*\n.*\n}\n',lambda m:m[0] if used(m[1]) else '',top)
+    write('zig',v,'lock.zig',''.join('//! '+x+'\n' for x in about(full,116))+'\n'+top+'\n'+b+'''
+
+/// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+pub fn fromFen(fen: []const u8) Pieces {
+    var p: Pieces = .{};
+    readPieces(&p, fen, @intCast(@min(fen.len, 1000)));
+    return p;
+}
+''')
+    format_(OUT[v]+'zig/lock.zig','zig','fmt')
+    b=Nim(Unit(full,True)).run().rstrip()
+    write('nim',v,'lock.nim',''.join('# '+x+'\n' for x in about(full))+('import std/bitops\n' if full else '')+'''
+{.push checks: off.}
+
+'''+b+'''
+
+proc fromFen*(fen: string): Pieces =
+  ## The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+  readPieces(result, fen.toOpenArrayByte(0, fen.high), fen.len)
+''')
 def make(v):
     full=v=='full'; k=['seen','drawn','rule_seen','rule_dead'] if full else ['seen']; F=', full version' if full else ''
     l=Zig(Unit(full)); b=l.run()

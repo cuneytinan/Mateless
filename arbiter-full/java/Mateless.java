@@ -145,6 +145,23 @@ public final class Mateless {
         return sliderFrom[bishopAt[sq] + ((int) (((occ & bishopMask[sq]) * BISHOP_MAGIC[sq]) >>> bishopShift[sq]))];
     }
 
+    // Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
+    private static long slidersOn(int sq, long occ, long bishops, long rooks) {
+        return (bishopFrom(sq, occ) & bishops) | (rookFrom(sq, occ) & rooks);
+    }
+
+    private static long snipersOn(int sq, long bishops, long rooks) {
+        return (bishopOpen[sq] & bishops) | (rookOpen[sq] & rooks);
+    }
+
+    private static long squaresBetween(int a, int b) {
+        return between[(a << 6) | b];
+    }
+
+    private static long lineThrough(int a, int b) {
+        return lineOf[(a << 6) | b];
+    }
+
     private static boolean onBoard(int file, int rank) {
         return file >= 0 && file < 8 && rank >= 0 && rank < 8;
     }
@@ -342,7 +359,7 @@ public final class Mateless {
         return a;
     }
 
-    // Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+    // Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
     private static boolean enPassantLegal(Position p, int from, int to) {
         int us = p.side;
         int them = us ^ WHITE;
@@ -503,7 +520,7 @@ public final class Mateless {
         return (rookFrom(from, occupied(p)) | bishopFrom(from, occupied(p))) & allowed;
     }
 
-    // The flags of the move from . to of a man of this kind.
+    // The flags of the move from -> to of a man of this kind.
     private static int flagsOf(Position p, int kind, int from, int to) {
         if (kind == PAWN) {
             if (to == p.enPassant) {
@@ -1014,31 +1031,6 @@ public final class Mateless {
         return b | (r & (b >>> 32));
     }
 
-    // The king's reach from k through the squares of m.
-    private static long fillKing(long k, long m) {
-        long notA = m & ~FILE_A;
-        long notH = m & ~FILE_H;
-        long last = 0L;
-        long w = k;
-        while (w != last) {
-            long v = w | (w << 8) | (w >>> 8);
-            last = w;
-            w |= (v & m) | ((v << 1) & notA) | ((v >>> 1) & notH);
-        }
-        return w;
-    }
-
-    // The bishops' reach from b through the squares of m.
-    private static long fillBishops(long b, long m) {
-        long last = 0L;
-        long w = b;
-        while (w != last) {
-            last = w;
-            w |= diagonal(w) & m;
-        }
-        return w;
-    }
-
     // The squares a man of either side can take on: its king's reach, and on along the pawns' files.
     private static long takesSouth(long t, long wall) {
         return t | south(fillSouth(t & ~wall, ~wall));
@@ -1068,25 +1060,30 @@ public final class Mateless {
         c.bTwin = twinSquares(c.bb);
     }
 
-    // The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-    private static boolean netLeaks(Census c, Reach s, int flagged) {
-        boolean white = flagged == WHITE;
-        long hits = white ? diagonal(s.bBish) | sideways(south(s.bCone)) : diagonal(s.wBish) | sideways(north(s.wCone));
-        long king = white ? s.wKing : s.bKing;
-        long free = ~((white ? s.wCone : s.bCone) | s.boxed | zone(white ? s.bKing : s.wKing) | hits);
-        long spare = free & ~(white ? s.wBish : s.bBish);
-        long two = (north(free) | south(free)) & sideways(free) & ~(white ? c.wTwin : c.bTwin);
+    // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+    // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+    // where the mater's king can; twins: where the second flight rule does not count.
+    private static boolean netCatches(long hits, long king, long bishops, long cone, long mater, long boxed, long twins) {
+        long free = ~(cone | boxed | zone(mater) | hits);
+        long spare = free & ~bishops;
+        long two = (north(free) | south(free)) & sideways(free) & ~twins;
         return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0L;
     }
 
     // Of the sides in ask, those whose king the net can catch.
     private static int netLeaksTo(Census c, Reach s, int ask) {
         int leaks = 0;
-        if ((ask & ASK_WHITE) != 0 && netLeaks(c, s, WHITE)) {
-            leaks |= ASK_WHITE;
+        if ((ask & ASK_WHITE) != 0) {
+            long hits = diagonal(s.bBish) | sideways(south(s.bCone));
+            if (netCatches(hits, s.wKing, s.wBish, s.wCone, s.bKing, s.boxed, c.wTwin)) {
+                leaks |= ASK_WHITE;
+            }
         }
-        if ((ask & ASK_BLACK) != 0 && netLeaks(c, s, BLACK)) {
-            leaks |= ASK_BLACK;
+        if ((ask & ASK_BLACK) != 0) {
+            long hits = diagonal(s.wBish) | sideways(north(s.wCone));
+            if (netCatches(hits, s.bKing, s.bBish, s.bCone, s.wKing, s.boxed, c.bTwin)) {
+                leaks |= ASK_BLACK;
+            }
         }
         return leaks;
     }
@@ -1158,8 +1155,8 @@ public final class Mateless {
         return steps;
     }
 
-    // One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-    // . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+    // One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+    // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
     // structure leaks whichever side is asked about, otherwise the sets the net reads.
     private static boolean lockLevel(Census c, long frozen, Reach out) {
         long wp = c.wp;
@@ -1198,8 +1195,27 @@ public final class Mateless {
             }
             long bHits = sideways(south(bf));
             long wHits = sideways(north(wf));
-            long w = fillKing(wKing, ~(wf | bHits | nearBlack));
-            long b = fillKing(bKing, ~(bf | wHits | nearWhite));
+            long w = wKing;
+            long b = bKing;
+            long wOpen = ~(wf | bHits | nearBlack);
+            long bOpen = ~(bf | wHits | nearWhite);
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            long wEast = wOpen & ~FILE_A;
+            long wWest = wOpen & ~FILE_H;
+            long bEast = bOpen & ~FILE_A;
+            long bWest = bOpen & ~FILE_H;
+            long wSeen = 0L;
+            long bSeen = 0L;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+                long v = w | (w << 8) | (w >>> 8);
+                long u = b | (b << 8) | (b >>> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >>> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >>> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+            }
             if ((whiteFrozen && w != wk) || (blackFrozen && b != bk)) {
                 return false;   // the frozen king can move
             }
@@ -1227,8 +1243,27 @@ public final class Mateless {
             bGuard = bg;
         }
         if ((wGuard | bGuard) != 0L) {   // a king that takes a guarded pawn ends the game: its reach stops there
-            wKing = fillKing(wSeed, ~(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard)));
-            bKing = fillKing(bSeed, ~(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard)));
+            long wOpen = ~(wFixed | sideways(south(bFixed)) | nearBlack | (bp & bGuard));
+            long bOpen = ~(bFixed | sideways(north(wFixed)) | nearWhite | (wp & wGuard));
+            wKing = wSeed;
+            bKing = bSeed;
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            long wEast = wOpen & ~FILE_A;
+            long wWest = wOpen & ~FILE_H;
+            long bEast = bOpen & ~FILE_A;
+            long bWest = bOpen & ~FILE_H;
+            long wSeen = 0L;
+            long bSeen = 0L;
+            while (((wKing ^ wSeen) | (bKing ^ bSeen)) != 0L) {
+                long v = wKing | (wKing << 8) | (wKing >>> 8);
+                long u = bKing | (bKing << 8) | (bKing >>> 8);
+                wSeen = wKing | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                bSeen = bKing | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >>> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >>> 8);
+                wKing = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                bKing = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+            }
         }
         long wCone = fillNorth(wp, ~bWall);
         long bCone = fillSouth(bp, ~wWall);
@@ -1238,8 +1273,22 @@ public final class Mateless {
             return false;
         }
         if ((wBish | bBish) != 0L) {
-            wBish = fillBishops(wBish, ~(wFixed | bFixed));
-            bBish = fillBishops(bBish, ~(wFixed | bFixed));
+            long open = ~(wFixed | bFixed);
+            // and both sides' bishops
+            long openEast = open & ~FILE_A;
+            long openWest = open & ~FILE_H;
+            long wbSeen = 0L;
+            long bbSeen = 0L;
+            while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0L) {
+                long v = (wBish << 8) | (wBish >>> 8);
+                long u = (bBish << 8) | (bBish >>> 8);
+                wbSeen = wBish | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bbSeen = bBish | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >>> 8);
+                u = (bbSeen << 8) | (bbSeen >>> 8);
+                wBish = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bBish = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+            }
             if (((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0L) {
                 return false;   // a bishop meets a pawn's path
             }
@@ -1311,8 +1360,27 @@ public final class Mateless {
             if (wWall == wWallBefore && bWall == bWallBefore && wf == wFixed && bf == bFixed) {
                 break;
             }
-            long w = fillKing(wKing, ~(wf | sideways(south(bf)) | nearBlack));
-            long b = fillKing(bKing, ~(bf | sideways(north(wf)) | nearWhite));
+            long w = wKing;
+            long b = bKing;
+            long wOpen = ~(wf | sideways(south(bf)) | nearBlack);
+            long bOpen = ~(bf | sideways(north(wf)) | nearWhite);
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            long wEast = wOpen & ~FILE_A;
+            long wWest = wOpen & ~FILE_H;
+            long bEast = bOpen & ~FILE_A;
+            long bWest = bOpen & ~FILE_H;
+            long wSeen = 0L;
+            long bSeen = 0L;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+                long v = w | (w << 8) | (w >>> 8);
+                long u = b | (b << 8) | (b >>> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >>> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >>> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+            }
             if ((whiteFrozen && w != wk) || (blackFrozen && b != bk)) {
                 return false;
             }
@@ -1334,8 +1402,22 @@ public final class Mateless {
             return false;
         }
         if ((wBish | bBish) != 0L) {
-            wBish = fillBishops(wBish, ~(wFixed | bFixed));
-            bBish = fillBishops(bBish, ~(wFixed | bFixed));
+            long open = ~(wFixed | bFixed);
+            // and both sides' bishops
+            long openEast = open & ~FILE_A;
+            long openWest = open & ~FILE_H;
+            long wbSeen = 0L;
+            long bbSeen = 0L;
+            while (((wBish ^ wbSeen) | (bBish ^ bbSeen)) != 0L) {
+                long v = (wBish << 8) | (wBish >>> 8);
+                long u = (bBish << 8) | (bBish >>> 8);
+                wbSeen = wBish | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bbSeen = bBish | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >>> 8);
+                u = (bbSeen << 8) | (bbSeen >>> 8);
+                wBish = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bBish = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+            }
             if (((diagonal(wBish) & bCone) | (diagonal(bBish) & wCone)) != 0L) {
                 return false;
             }
@@ -1561,10 +1643,45 @@ public final class Mateless {
             long bc = fillSouth(bCone, ~wWall);
             long wStill = stillBishops(c.wb, wf | wBoxed, bKing | bBish);
             long bStill = stillBishops(c.bb, bf | bBoxed, wKing | wBish);
-            long w = fillKing(wKing, ~(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill));
-            long b = fillKing(bKing, ~(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill));
-            long wb = fillBishops(wBish, ~(wf | bf));
-            long bb = fillBishops(bBish, ~(wf | bf));
+            long w = wKing;
+            long b = bKing;
+            long wb = wBish;
+            long bb = bBish;
+            long open = ~(wf | bf);
+            long wOpen = ~(wf | sideways(south(bf)) | nearBlack | wBoxed | wStill);
+            long bOpen = ~(bf | sideways(north(wf)) | nearWhite | bBoxed | bStill);
+            // both kings' reaches in one loop, two steps a round: a processor works on the two at once
+            long wEast = wOpen & ~FILE_A;
+            long wWest = wOpen & ~FILE_H;
+            long bEast = bOpen & ~FILE_A;
+            long bWest = bOpen & ~FILE_H;
+            long wSeen = 0L;
+            long bSeen = 0L;
+            while (((w ^ wSeen) | (b ^ bSeen)) != 0L) {
+                long v = w | (w << 8) | (w >>> 8);
+                long u = b | (b << 8) | (b >>> 8);
+                wSeen = w | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                bSeen = b | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+                v = wSeen | (wSeen << 8) | (wSeen >>> 8);
+                u = bSeen | (bSeen << 8) | (bSeen >>> 8);
+                w = wSeen | (v & wOpen) | ((v << 1) & wEast) | ((v >>> 1) & wWest);
+                b = bSeen | (u & bOpen) | ((u << 1) & bEast) | ((u >>> 1) & bWest);
+            }
+            // and both sides' bishops
+            long openEast = open & ~FILE_A;
+            long openWest = open & ~FILE_H;
+            long wbSeen = 0L;
+            long bbSeen = 0L;
+            while (((wb ^ wbSeen) | (bb ^ bbSeen)) != 0L) {
+                long v = (wb << 8) | (wb >>> 8);
+                long u = (bb << 8) | (bb >>> 8);
+                wbSeen = wb | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bbSeen = bb | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+                v = (wbSeen << 8) | (wbSeen >>> 8);
+                u = (bbSeen << 8) | (bbSeen >>> 8);
+                wb = wbSeen | ((v << 1) & openEast) | ((v >>> 1) & openWest);
+                bb = bbSeen | ((u << 1) & openEast) | ((u >>> 1) & openWest);
+            }
             long bt = takesSouth(bTake | b, bWall);
             long wt = takesNorth(wTake | w, wWall);
             changed = wc != wCone || bc != bCone || wf != wFixed || bf != bFixed || w != wKing || b != bKing || wb != wBish || bb != bBish || bt != bTake || wt != wTake;
@@ -1738,19 +1855,8 @@ public final class Mateless {
         return true;
     }
 
-    // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-    private static int lockBoard(long[] b, int side, int castling, int ask) {
-        long bishops = b[WHITE | BISHOP] | b[BLACK | BISHOP];
-        long simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops;
-        if ((b[WHITE] | b[BLACK]) != simple) {
-            return rookOrQueenFree(b) ? 0 : boxedTest(b, side, castling, ask);
-        }
-        if (bishops == 0L) {
-            long[] after = new long[16];
-            if (forcedStep(b, side, after)) {
-                return lockBoard(after, side ^ WHITE, 0, ask);
-            }
-        }
+    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+    private static int simpleTest(long[] b, int side, int ask) {
         Census c = new Census();
         takeCensus(b, side, c);
         long held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
@@ -1774,17 +1880,30 @@ public final class Mateless {
                 }
             }
         }
-        if ((open & askBit(side)) != 0 && bishops == 0L && materStuck(b, side)) {
+        if ((open & askBit(side)) != 0 && (c.wb | c.bb) == 0L && materStuck(b, side)) {
             open &= ~askBit(side);
         }
         return ask & ~open;
     }
 
-    private static int lockTest(Position p, int ask) {
-        if (p.enPassant != NO_SQUARE) {
-            return 0;
+    // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+    private static int lockBoard(long[] b, int side, int castling, int ask) {
+        long bishops = b[WHITE | BISHOP] | b[BLACK | BISHOP];
+        long simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops;
+        if ((b[WHITE] | b[BLACK]) != simple) {
+            return rookOrQueenFree(b) ? 0 : boxedTest(b, side, castling, ask);
         }
-        return lockBoard(p.bb, p.side, p.castling, ask);
+        if (bishops == 0L) {
+            long[] after = new long[16];
+            if (forcedStep(b, side, after)) {
+                return simpleTest(after, side ^ WHITE, ask);
+            }
+        }
+        return simpleTest(b, side, ask);
+    }
+
+    private static int lockTest(Position p, int ask) {
+        return p.enPassant != NO_SQUARE ? 0 : lockBoard(p.bb, p.side, p.castling, ask);
     }
 
     // Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -1841,15 +1960,15 @@ public final class Mateless {
         }
         long bishops = b[other | BISHOP] | b[other | QUEEN];
         long rooks = b[other | ROOK] | b[other | QUEEN];
-        long checking = (pawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | (bishopFrom(k, occ) & bishops) | (rookFrom(k, occ) & rooks);
+        long checking = (pawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | slidersOn(k, occ, bishops, rooks);
         if (several(checking)) {
             return false;
         }
-        long evade = checking == 0L ? ALL : between[(k << 6) | Long.numberOfTrailingZeros(checking)] | checking;
+        long evade = checking == 0L ? ALL : squaresBetween(k, Long.numberOfTrailingZeros(checking)) | checking;
         long pinned = 0L;
-        long snipers = (bishopOpen[k] & bishops) | (rookOpen[k] & rooks);
+        long snipers = snipersOn(k, bishops, rooks);
         while (snipers != 0L) {
-            long onLine = between[(k << 6) | Long.numberOfTrailingZeros(snipers)] & occ;
+            long onLine = squaresBetween(k, Long.numberOfTrailingZeros(snipers)) & occ;
             snipers &= snipers - 1L;
             if (onLine != 0L && !several(onLine)) {
                 pinned |= onLine & pawns;
@@ -1862,7 +1981,7 @@ public final class Mateless {
             long one = ahead(pawn, white) & ~occ;
             long two = ahead(one & (white ? RANK_3 : RANK_6), white) & ~occ;
             long hits = pawnHits(pawn, white);
-            long line = (pinned & pawn) != 0L ? lineOf[(k << 6) | from] : ALL;
+            long line = (pinned & pawn) != 0L ? lineThrough(k, from) : ALL;
             long capture = hits & passant & line;
             pawns &= pawns - 1L;
             if (((one | two | (hits & b[other])) & line & evade) != 0L) {
@@ -1876,7 +1995,7 @@ public final class Mateless {
         return false;
     }
 
-    // After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+    // After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
     // a legal move? With quiet, a move that gives check counts as one that leaves it a move.
     private static boolean leavesAMove(long[] b, int side, int from, int to, int kind, int now, boolean two, boolean enPassant, boolean quiet) {
         int mater = side ^ WHITE;
@@ -2021,15 +2140,15 @@ public final class Mateless {
         }
         long bishops = b[other | BISHOP] | b[other | QUEEN];
         long rooks = b[other | ROOK] | b[other | QUEEN];
-        long checking = (pawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | (bishopFrom(k, occ) & bishops) | (rookFrom(k, occ) & rooks);
+        long checking = (pawnHits(king, white) & b[other | PAWN]) | (knightFrom[k] & b[other | KNIGHT]) | slidersOn(k, occ, bishops, rooks);
         if (several(checking)) {
             return move;
         }
-        long evade = checking == 0L ? ALL : between[(k << 6) | Long.numberOfTrailingZeros(checking)] | checking;
+        long evade = checking == 0L ? ALL : squaresBetween(k, Long.numberOfTrailingZeros(checking)) | checking;
         long pinned = 0L;
-        long snipers = (bishopOpen[k] & bishops) | (rookOpen[k] & rooks);
+        long snipers = snipersOn(k, bishops, rooks);
         while (snipers != 0L) {
-            long onLine = between[(k << 6) | Long.numberOfTrailingZeros(snipers)] & occ;
+            long onLine = squaresBetween(k, Long.numberOfTrailingZeros(snipers)) & occ;
             snipers &= snipers - 1L;
             if (onLine != 0L && !several(onLine)) {
                 pinned |= onLine & pawns;
@@ -2043,7 +2162,7 @@ public final class Mateless {
             long targets = (one | two | (pawnHits(pawn, white) & b[other])) & evade;
             pawns &= pawns - 1L;
             if ((pinned & pawn) != 0L) {
-                targets &= lineOf[(k << 6) | from];
+                targets &= lineThrough(k, from);
             }
             if (targets == 0L) {
                 continue;
@@ -2057,9 +2176,9 @@ public final class Mateless {
     }
 
     // The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-    // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-    private static boolean stalematedSide(Position p, int flagged) {
-        long[] b = p.bb;
+    // moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+    // en passant right.
+    private static boolean stalematedOn(long[] b, int side, int castling, int flagged) {
         int mater = flagged ^ WHITE;
         if (b[flagged] != (b[flagged | PAWN] | b[flagged | KING])) {
             return false;
@@ -2067,11 +2186,8 @@ public final class Mateless {
         if ((b[mater | KNIGHT] | b[mater | ROOK] | b[mater | QUEEN]) != 0L) {
             return false;
         }
-        if (p.enPassant != NO_SQUARE) {
-            return false;
-        }
-        if (p.side == mater) {
-            return everyMoveSticks(b, mater, p.castling, NO_SQUARE, true, false);
+        if (side == mater) {
+            return everyMoveSticks(b, mater, castling, NO_SQUARE, true, false);
         }
         int move = onlyMove(b, flagged);
         if (move < 0) {
@@ -2091,7 +2207,11 @@ public final class Mateless {
         after[flagged | ((b[flagged | KING] & f) != 0L ? KING : PAWN)] ^= f | t;
         after[flagged] ^= f | t;
         boolean two = (b[flagged | PAWN] & f) != 0L && (to == from + 16 || from == to + 16);
-        return everyMoveSticks(after, mater, p.castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
+        return everyMoveSticks(after, mater, castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
+    }
+
+    private static boolean stalematedSide(Position p, int flagged) {
+        return p.enPassant == NO_SQUARE && stalematedOn(p.bb, p.side, p.castling, flagged);
     }
 
     // Of the sides in ask not yet in proven, those it proves, with proven.
@@ -3289,12 +3409,16 @@ public final class Mateless {
         int[] fewest = new int[9];   // [j]: the fewest file changes for the pawns so far, from the first j starting files
         for (int i = 0; i < 2; i++) {
             int us = i == 0 ? WHITE : BLACK;
+            long pawns = men(p, us | PAWN);
             long pawnFile = FILE_A;
+            if ((north(fillNorth(pawns, ALL)) & pawns) == 0L) {
+                continue;   // no two on one file: each may have stayed on its own
+            }
             for (int j = 0; j < 9; j++) {
                 fewest[j] = 0;
             }
             for (int file = 0; file < 8; file++) {
-                int n = Long.bitCount(men(p, us | PAWN) & pawnFile);
+                int n = Long.bitCount(pawns & pawnFile);
                 pawnFile = pawnFile << 1;
                 for (int one = 0; one < n; one++) {
                     int left = fewest[0];

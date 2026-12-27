@@ -228,36 +228,36 @@ defmodule Mateless do
 
   # Does colour `by` attack sq, with the board occupied as occ?
   defp attacked_by(p, sq, by, occ_lo, occ_hi) do
-    {t118, t119} = if(by == @white, do: black_pawn_from(sq), else: white_pawn_from(sq))
-    pawn_lo = t118
-    pawn_hi = t119
-    {t120, t121} = elem(position(p, :bb), by ||| @pawn)
-    if ((pawn_lo &&& t120) ||| (pawn_hi &&& t121)) != 0 do
+    {t129, t130} = if(by == @white, do: black_pawn_from(sq), else: white_pawn_from(sq))
+    pawn_lo = t129
+    pawn_hi = t130
+    {t131, t132} = elem(position(p, :bb), by ||| @pawn)
+    if ((pawn_lo &&& t131) ||| (pawn_hi &&& t132)) != 0 do
       true
     else
-      {t122, t123} = knight_from(sq)
-      {t124, t125} = elem(position(p, :bb), by ||| @knight)
-      if ((t122 &&& t124) ||| (t123 &&& t125)) != 0 do
+      {t133, t134} = knight_from(sq)
+      {t135, t136} = elem(position(p, :bb), by ||| @knight)
+      if ((t133 &&& t135) ||| (t134 &&& t136)) != 0 do
         true
       else
-        {t126, t127} = king_from(sq)
-        {t128, t129} = elem(position(p, :bb), by ||| @king)
-        if ((t126 &&& t128) ||| (t127 &&& t129)) != 0 do
+        {t137, t138} = king_from(sq)
+        {t139, t140} = elem(position(p, :bb), by ||| @king)
+        if ((t137 &&& t139) ||| (t138 &&& t140)) != 0 do
           true
         else
           {queens_lo, queens_hi} = elem(position(p, :bb), by ||| @queen)
-          {t132, t133} = elem(position(p, :bb), by ||| @rook)
-          rooks_lo = t132 ||| queens_lo
-          rooks_hi = t133 ||| queens_hi
-          {t134, t135} = elem(position(p, :bb), by ||| @bishop)
-          bishops_lo = t134 ||| queens_lo
-          bishops_hi = t135 ||| queens_hi
-          {t136, t137} = rook_open(sq)
-          if ((t136 &&& rooks_lo) ||| (t137 &&& rooks_hi)) != 0 and ({t138, t139} = rook_from(sq, occ_lo, occ_hi); ((t138 &&& rooks_lo) ||| (t139 &&& rooks_hi)) != 0) do
+          {t143, t144} = elem(position(p, :bb), by ||| @rook)
+          rooks_lo = t143 ||| queens_lo
+          rooks_hi = t144 ||| queens_hi
+          {t145, t146} = elem(position(p, :bb), by ||| @bishop)
+          bishops_lo = t145 ||| queens_lo
+          bishops_hi = t146 ||| queens_hi
+          {t147, t148} = rook_open(sq)
+          if ((t147 &&& rooks_lo) ||| (t148 &&& rooks_hi)) != 0 and ({t149, t150} = rook_from(sq, occ_lo, occ_hi); ((t149 &&& rooks_lo) ||| (t150 &&& rooks_hi)) != 0) do
             true
           else
-            {t140, t141} = bishop_open(sq)
-            ((t140 &&& bishops_lo) ||| (t141 &&& bishops_hi)) != 0 and ({t142, t143} = bishop_from(sq, occ_lo, occ_hi); ((t142 &&& bishops_lo) ||| (t143 &&& bishops_hi)) != 0)
+            {t151, t152} = bishop_open(sq)
+            ((t151 &&& bishops_lo) ||| (t152 &&& bishops_hi)) != 0 and ({t153, t154} = bishop_from(sq, occ_lo, occ_hi); ((t153 &&& bishops_lo) ||| (t154 &&& bishops_hi)) != 0)
           end
         end
       end
@@ -266,19 +266,19 @@ defmodule Mateless do
 
   # Is the side to move in check?
   defp in_check(p) do
-    {t144, t145} = elem(position(p, :bb), position(p, :side) ||| @king)
-    {t146, t147} = elem(position(p, :bb), @white)
-    {t148, t149} = elem(position(p, :bb), @black)
-    attacked_by(p, lsb(t144, t145), bxor(position(p, :side), @white), t146 ||| t148, t147 ||| t149)
+    {t155, t156} = elem(position(p, :bb), position(p, :side) ||| @king)
+    {t157, t158} = elem(position(p, :bb), @white)
+    {t159, t160} = elem(position(p, :bb), @black)
+    attacked_by(p, lsb(t155, t156), bxor(position(p, :side), @white), t157 ||| t159, t158 ||| t160)
   end
 
   # Every square colour `by` attacks, or defends, with the board occupied as occ.
   defp attacks_of(bb, by, occ_lo, occ_hi) do
-    {t154, t155} = if(by == @white, do: ({t150, t151} = elem(bb, by ||| @pawn); t6_lo = (t150 <<< 8) &&& 0xFFFFFFFF; t6_hi = ((t151 <<< 8) ||| (t150 >>> 24)) &&& 0xFFFFFFFF; {((t6_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t6_lo >>> 1) &&& 0x7F7F7F7F), ((t6_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t6_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t152, t153} = elem(bb, by ||| @pawn); t7_lo = ((t152 >>> 8) ||| (t153 <<< 24)) &&& 0xFFFFFFFF; t7_hi = t153 >>> 8; {((t7_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t7_lo >>> 1) &&& 0x7F7F7F7F), ((t7_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t7_hi >>> 1) &&& 0x7F7F7F7F)}))
-    {t156, t157} = elem(bb, by ||| @king)
-    {t158, t159} = king_from(lsb(t156, t157))
-    a_lo = t154 ||| t158
-    a_hi = t155 ||| t159
+    {t165, t166} = if(by == @white, do: ({t161, t162} = elem(bb, by ||| @pawn); t6_lo = (t161 <<< 8) &&& 0xFFFFFFFF; t6_hi = ((t162 <<< 8) ||| (t161 >>> 24)) &&& 0xFFFFFFFF; {((t6_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t6_lo >>> 1) &&& 0x7F7F7F7F), ((t6_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t6_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t163, t164} = elem(bb, by ||| @pawn); t7_lo = ((t163 >>> 8) ||| (t164 <<< 24)) &&& 0xFFFFFFFF; t7_hi = t164 >>> 8; {((t7_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t7_lo >>> 1) &&& 0x7F7F7F7F), ((t7_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t7_hi >>> 1) &&& 0x7F7F7F7F)}))
+    {t167, t168} = elem(bb, by ||| @king)
+    {t169, t170} = king_from(lsb(t167, t168))
+    a_lo = t165 ||| t169
+    a_hi = t166 ||| t170
     {n_lo, n_hi} = elem(bb, by ||| @knight)
     {a_lo, a_hi} =
       if (n_lo ||| n_hi) != 0 do
@@ -292,23 +292,23 @@ defmodule Mateless do
       else
         {a_lo, a_hi}
       end
-    {t162, t163} = elem(bb, by ||| @rook)
-    {t164, t165} = elem(bb, by ||| @queen)
-    r_lo = t162 ||| t164
-    r_hi = t163 ||| t165
+    {t173, t174} = elem(bb, by ||| @rook)
+    {t175, t176} = elem(bb, by ||| @queen)
+    r_lo = t173 ||| t175
+    r_hi = t174 ||| t176
     {a_lo, a_hi} = attacks_of_loop1(occ_lo, occ_hi, a_lo, a_hi, r_lo, r_hi)
-    {t168, t169} = elem(bb, by ||| @bishop)
-    {t170, t171} = elem(bb, by ||| @queen)
-    b_lo = t168 ||| t170
-    b_hi = t169 ||| t171
+    {t179, t180} = elem(bb, by ||| @bishop)
+    {t181, t182} = elem(bb, by ||| @queen)
+    b_lo = t179 ||| t181
+    b_hi = t180 ||| t182
     attacks_of_loop2(occ_lo, occ_hi, a_lo, a_hi, b_lo, b_hi)
   end
 
   defp attacks_of_loop2(occ_lo, occ_hi, a_lo, a_hi, b_lo, b_hi) do
     if (b_lo ||| b_hi) != 0 do
-      {t172, t173} = bishop_from(lsb(b_lo, b_hi), occ_lo, occ_hi)
-      a_lo = a_lo ||| t172
-      a_hi = a_hi ||| t173
+      {t183, t184} = bishop_from(lsb(b_lo, b_hi), occ_lo, occ_hi)
+      a_lo = a_lo ||| t183
+      a_hi = a_hi ||| t184
       if b_lo != 0 do
         b_lo = b_lo &&& (b_lo - 1)
         attacks_of_loop2(occ_lo, occ_hi, a_lo, a_hi, b_lo, b_hi)
@@ -323,9 +323,9 @@ defmodule Mateless do
 
   defp attacks_of_loop1(occ_lo, occ_hi, a_lo, a_hi, r_lo, r_hi) do
     if (r_lo ||| r_hi) != 0 do
-      {t166, t167} = rook_from(lsb(r_lo, r_hi), occ_lo, occ_hi)
-      a_lo = a_lo ||| t166
-      a_hi = a_hi ||| t167
+      {t177, t178} = rook_from(lsb(r_lo, r_hi), occ_lo, occ_hi)
+      a_lo = a_lo ||| t177
+      a_hi = a_hi ||| t178
       if r_lo != 0 do
         r_lo = r_lo &&& (r_lo - 1)
         attacks_of_loop1(occ_lo, occ_hi, a_lo, a_hi, r_lo, r_hi)
@@ -338,40 +338,40 @@ defmodule Mateless do
     end
   end
 
-  # Is the en passant capture from . to legal for the side to move? (The two pawns leave one rank at once.)
+  # Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
   defp en_passant_legal(p, from, to) do
     us = position(p, :side)
     them = bxor(us, @white)
-    {t174, t175} = elem(position(p, :bb), us ||| @king)
-    king = lsb(t174, t175)
-    t176 = bxor(to, 8)
-    captured_lo = bit_lo(t176)
-    captured_hi = bit_hi(t176)
-    {t177, t178} = elem(position(p, :bb), @white)
-    {t179, t180} = elem(position(p, :bb), @black)
-    occ_lo = ((t177 ||| t179) &&& bnot(bit_lo(from)) &&& bnot(captured_lo)) ||| bit_lo(to)
-    occ_hi = ((t178 ||| t180) &&& bnot(bit_hi(from)) &&& bnot(captured_hi)) ||| bit_hi(to)
-    {t185, t186} = if(us == @white, do: white_pawn_from(king), else: black_pawn_from(king))
-    pawn_lo = t185
-    pawn_hi = t186
-    {t187, t188} = elem(position(p, :bb), them ||| @pawn)
-    if ((pawn_lo &&& t187 &&& bnot(captured_lo)) ||| (pawn_hi &&& t188 &&& bnot(captured_hi))) != 0 do
+    {t185, t186} = elem(position(p, :bb), us ||| @king)
+    king = lsb(t185, t186)
+    t187 = bxor(to, 8)
+    captured_lo = bit_lo(t187)
+    captured_hi = bit_hi(t187)
+    {t188, t189} = elem(position(p, :bb), @white)
+    {t190, t191} = elem(position(p, :bb), @black)
+    occ_lo = ((t188 ||| t190) &&& bnot(bit_lo(from)) &&& bnot(captured_lo)) ||| bit_lo(to)
+    occ_hi = ((t189 ||| t191) &&& bnot(bit_hi(from)) &&& bnot(captured_hi)) ||| bit_hi(to)
+    {t196, t197} = if(us == @white, do: white_pawn_from(king), else: black_pawn_from(king))
+    pawn_lo = t196
+    pawn_hi = t197
+    {t198, t199} = elem(position(p, :bb), them ||| @pawn)
+    if ((pawn_lo &&& t198 &&& bnot(captured_lo)) ||| (pawn_hi &&& t199 &&& bnot(captured_hi))) != 0 do
       false
     else
-      {t189, t190} = knight_from(king)
-      {t191, t192} = elem(position(p, :bb), them ||| @knight)
-      if ((t189 &&& t191) ||| (t190 &&& t192)) != 0 do
+      {t200, t201} = knight_from(king)
+      {t202, t203} = elem(position(p, :bb), them ||| @knight)
+      if ((t200 &&& t202) ||| (t201 &&& t203)) != 0 do
         false
       else
         {queens_lo, queens_hi} = elem(position(p, :bb), them ||| @queen)
-        {t195, t196} = rook_from(king, occ_lo, occ_hi)
-        {t197, t198} = elem(position(p, :bb), them ||| @rook)
-        if ((t195 &&& (t197 ||| queens_lo)) ||| (t196 &&& (t198 ||| queens_hi))) != 0 do
+        {t206, t207} = rook_from(king, occ_lo, occ_hi)
+        {t208, t209} = elem(position(p, :bb), them ||| @rook)
+        if ((t206 &&& (t208 ||| queens_lo)) ||| (t207 &&& (t209 ||| queens_hi))) != 0 do
           false
         else
-          {t199, t200} = bishop_from(king, occ_lo, occ_hi)
-          {t201, t202} = elem(position(p, :bb), them ||| @bishop)
-          ((t199 &&& (t201 ||| queens_lo)) ||| (t200 &&& (t202 ||| queens_hi))) == 0
+          {t210, t211} = bishop_from(king, occ_lo, occ_hi)
+          {t212, t213} = elem(position(p, :bb), them ||| @bishop)
+          ((t210 &&& (t212 ||| queens_lo)) ||| (t211 &&& (t213 ||| queens_hi))) == 0
         end
       end
     end
@@ -379,10 +379,10 @@ defmodule Mateless do
 
   # Can a pawn of the side to move legally capture onto sq en passant?
   defp can_capture_en_passant(p, sq) do
-    {t207, t208} = if(position(p, :side) == @white, do: black_pawn_from(sq), else: white_pawn_from(sq))
-    {t209, t210} = elem(position(p, :bb), position(p, :side) ||| @pawn)
-    w_lo = t207 &&& t209
-    w_hi = t208 &&& t210
+    {t218, t219} = if(position(p, :side) == @white, do: black_pawn_from(sq), else: white_pawn_from(sq))
+    {t220, t221} = elem(position(p, :bb), position(p, :side) ||| @pawn)
+    w_lo = t218 &&& t220
+    w_hi = t219 &&& t221
     can_capture_en_passant_loop1(p, sq, w_lo, w_hi)
   end
 
@@ -414,45 +414,45 @@ defmodule Mateless do
     c = context()
     us = position(p, :side)
     them = bxor(us, @white)
-    {t211, t212} = elem(position(p, :bb), us ||| @king)
-    king = lsb(t211, t212)
-    {t213, t214} = elem(position(p, :bb), @white)
-    {t215, t216} = elem(position(p, :bb), @black)
-    occ_lo = t213 ||| t215
-    occ_hi = t214 ||| t216
+    {t222, t223} = elem(position(p, :bb), us ||| @king)
+    king = lsb(t222, t223)
+    {t224, t225} = elem(position(p, :bb), @white)
+    {t226, t227} = elem(position(p, :bb), @black)
+    occ_lo = t224 ||| t226
+    occ_hi = t225 ||| t227
     {queens_lo, queens_hi} = elem(position(p, :bb), them ||| @queen)
-    {t219, t220} = elem(position(p, :bb), them ||| @rook)
-    rooks_lo = t219 ||| queens_lo
-    rooks_hi = t220 ||| queens_hi
-    {t221, t222} = elem(position(p, :bb), them ||| @bishop)
-    bishops_lo = t221 ||| queens_lo
-    bishops_hi = t222 ||| queens_hi
-    {t227, t228} = if(us == @white, do: white_pawn_from(king), else: black_pawn_from(king))
-    pawn_lo = t227
-    pawn_hi = t228
-    {t229, t230} = knight_from(king)
-    {t231, t232} = elem(position(p, :bb), them ||| @knight)
-    {t233, t234} = elem(position(p, :bb), them ||| @pawn)
-    check_lo = (t229 &&& t231) ||| (pawn_lo &&& t233)
-    check_hi = (t230 &&& t232) ||| (pawn_hi &&& t234)
+    {t230, t231} = elem(position(p, :bb), them ||| @rook)
+    rooks_lo = t230 ||| queens_lo
+    rooks_hi = t231 ||| queens_hi
+    {t232, t233} = elem(position(p, :bb), them ||| @bishop)
+    bishops_lo = t232 ||| queens_lo
+    bishops_hi = t233 ||| queens_hi
+    {t238, t239} = if(us == @white, do: white_pawn_from(king), else: black_pawn_from(king))
+    pawn_lo = t238
+    pawn_hi = t239
+    {t240, t241} = knight_from(king)
+    {t242, t243} = elem(position(p, :bb), them ||| @knight)
+    {t244, t245} = elem(position(p, :bb), them ||| @pawn)
+    check_lo = (t240 &&& t242) ||| (pawn_lo &&& t244)
+    check_hi = (t241 &&& t243) ||| (pawn_hi &&& t245)
     pinned_lo = 0
     pinned_hi = 0
-    {t235, t236} = rook_open(king)
-    {t237, t238} = bishop_open(king)
-    snipers_lo = (t235 &&& rooks_lo) ||| (t237 &&& bishops_lo)
-    snipers_hi = (t236 &&& rooks_hi) ||| (t238 &&& bishops_hi)
+    {t246, t247} = rook_open(king)
+    {t248, t249} = bishop_open(king)
+    snipers_lo = (t246 &&& rooks_lo) ||| (t248 &&& bishops_lo)
+    snipers_hi = (t247 &&& rooks_hi) ||| (t249 &&& bishops_hi)
     {check_lo, check_hi, pinned_lo, pinned_hi} = look_loop1(p, us, king, occ_lo, occ_hi, check_lo, check_hi, pinned_lo, pinned_hi, snipers_lo, snipers_hi)
     c = context(c, king: king, pinned_lo: pinned_lo, pinned_hi: pinned_hi, checks: if((check_lo ||| check_hi) == 0, do: 0, else: if(((check_lo &&& (check_lo - 1)) ||| if(check_lo != 0, do: check_hi, else: check_hi &&& (check_hi - 1))) != 0, do: 2, else: 1)))
-    {t247, t248} = if((check_lo ||| check_hi) == 0, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: if(((check_lo &&& (check_lo - 1)) ||| if(check_lo != 0, do: check_hi, else: check_hi &&& (check_hi - 1))) != 0, do: {0, 0}, else: ({t243, t244} = between((king <<< 6) ||| lsb(check_lo, check_hi)); {t243 ||| check_lo, t244 ||| check_hi})))
-    context(c, evade_lo: t247, evade_hi: t248)
+    {t258, t259} = if((check_lo ||| check_hi) == 0, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: if(((check_lo &&& (check_lo - 1)) ||| if(check_lo != 0, do: check_hi, else: check_hi &&& (check_hi - 1))) != 0, do: {0, 0}, else: ({t254, t255} = between((king <<< 6) ||| lsb(check_lo, check_hi)); {t254 ||| check_lo, t255 ||| check_hi})))
+    context(c, evade_lo: t258, evade_hi: t259)
   end
 
   defp look_loop1(p, us, king, occ_lo, occ_hi, check_lo, check_hi, pinned_lo, pinned_hi, snipers_lo, snipers_hi) do
     if (snipers_lo ||| snipers_hi) != 0 do
       s = lsb(snipers_lo, snipers_hi)
-      {t239, t240} = between((king <<< 6) ||| s)
-      on_line_lo = t239 &&& occ_lo
-      on_line_hi = t240 &&& occ_hi
+      {t250, t251} = between((king <<< 6) ||| s)
+      on_line_lo = t250 &&& occ_lo
+      on_line_hi = t251 &&& occ_hi
       {snipers_lo, snipers_hi} = pop(snipers_lo, snipers_hi)
       if (on_line_lo ||| on_line_hi) == 0 do
         check_lo = check_lo ||| bit_lo(s)
@@ -460,9 +460,9 @@ defmodule Mateless do
         look_loop1(p, us, king, occ_lo, occ_hi, check_lo, check_hi, pinned_lo, pinned_hi, snipers_lo, snipers_hi)
       else
         if not (((on_line_lo &&& (on_line_lo - 1)) ||| if(on_line_lo != 0, do: on_line_hi, else: on_line_hi &&& (on_line_hi - 1))) != 0) do
-          {t241, t242} = elem(position(p, :bb), us)
-          pinned_lo = pinned_lo ||| (on_line_lo &&& t241)
-          pinned_hi = pinned_hi ||| (on_line_hi &&& t242)
+          {t252, t253} = elem(position(p, :bb), us)
+          pinned_lo = pinned_lo ||| (on_line_lo &&& t252)
+          pinned_hi = pinned_hi ||| (on_line_hi &&& t253)
           look_loop1(p, us, king, occ_lo, occ_hi, check_lo, check_hi, pinned_lo, pinned_hi, snipers_lo, snipers_hi)
         else
           look_loop1(p, us, king, occ_lo, occ_hi, check_lo, check_hi, pinned_lo, pinned_hi, snipers_lo, snipers_hi)
@@ -478,10 +478,10 @@ defmodule Mateless do
     rank = king &&& 56
     king_to = rank ||| if(rook > king, do: 6, else: 2)
     rook_to = rank ||| if(rook > king, do: 5, else: 3)
-    {t249, t250} = between((king <<< 6) ||| king_to)
-    {t251, t252} = between((rook <<< 6) ||| rook_to)
-    way_lo = t249 ||| t251 ||| bit_lo(king_to) ||| bit_lo(rook_to)
-    way_hi = t250 ||| t252 ||| bit_hi(king_to) ||| bit_hi(rook_to)
+    {t260, t261} = between((king <<< 6) ||| king_to)
+    {t262, t263} = between((rook <<< 6) ||| rook_to)
+    way_lo = t260 ||| t262 ||| bit_lo(king_to) ||| bit_lo(rook_to)
+    way_hi = t261 ||| t263 ||| bit_hi(king_to) ||| bit_hi(rook_to)
     ((way_lo &&& occ_lo &&& bnot(bit_lo(king)) &&& bnot(bit_lo(rook))) ||| (way_hi &&& occ_hi &&& bnot(bit_hi(king)) &&& bnot(bit_hi(rook)))) == 0
   end
 
@@ -491,18 +491,18 @@ defmodule Mateless do
     rank = king &&& 56
     king_to = rank ||| if(rook > king, do: 6, else: 2)
     rook_to = rank ||| if(rook > king, do: 5, else: 3)
-    {t253, t254} = between((king <<< 6) ||| king_to)
-    if (((t253 ||| bit_lo(king_to)) &&& attacks_lo) ||| ((t254 ||| bit_hi(king_to)) &&& attacks_hi)) != 0 do
+    {t264, t265} = between((king <<< 6) ||| king_to)
+    if (((t264 ||| bit_lo(king_to)) &&& attacks_lo) ||| ((t265 ||| bit_hi(king_to)) &&& attacks_hi)) != 0 do
       false
     else
-      {t255, t256} = elem(position(p, :bb), @white)   # the rook may have stood in a rook's way
-      {t257, t258} = elem(position(p, :bb), @black)
-      after_lo = ((t255 ||| t257) &&& bnot(bit_lo(king)) &&& bnot(bit_lo(rook))) ||| bit_lo(king_to) ||| bit_lo(rook_to)
-      after_hi = ((t256 ||| t258) &&& bnot(bit_hi(king)) &&& bnot(bit_hi(rook))) ||| bit_hi(king_to) ||| bit_hi(rook_to)
-      {t259, t260} = rook_from(king_to, after_lo, after_hi)
-      {t261, t262} = elem(position(p, :bb), them ||| @rook)
-      {t263, t264} = elem(position(p, :bb), them ||| @queen)
-      ((t259 &&& (t261 ||| t263)) ||| (t260 &&& (t262 ||| t264))) == 0
+      {t266, t267} = elem(position(p, :bb), @white)   # the rook may have stood in a rook's way
+      {t268, t269} = elem(position(p, :bb), @black)
+      after_lo = ((t266 ||| t268) &&& bnot(bit_lo(king)) &&& bnot(bit_lo(rook))) ||| bit_lo(king_to) ||| bit_lo(rook_to)
+      after_hi = ((t267 ||| t269) &&& bnot(bit_hi(king)) &&& bnot(bit_hi(rook))) ||| bit_hi(king_to) ||| bit_hi(rook_to)
+      {t270, t271} = rook_from(king_to, after_lo, after_hi)
+      {t272, t273} = elem(position(p, :bb), them ||| @rook)
+      {t274, t275} = elem(position(p, :bb), them ||| @queen)
+      ((t270 &&& (t272 ||| t274)) ||| (t271 &&& (t273 ||| t275))) == 0
     end
   end
 
@@ -510,14 +510,14 @@ defmodule Mateless do
   defp king_targets(p, c) do
     us = position(p, :side)
     king = context(c, :king)
-    {t265, t266} = elem(position(p, :bb), @white)
-    {t267, t268} = elem(position(p, :bb), @black)
-    occ_lo = t265 ||| t267
-    occ_hi = t266 ||| t268
-    {t269, t270} = king_from(king)
-    {t271, t272} = elem(position(p, :bb), us)
-    targets_lo = t269 &&& bnot(t271)
-    targets_hi = t270 &&& bnot(t272)
+    {t276, t277} = elem(position(p, :bb), @white)
+    {t278, t279} = elem(position(p, :bb), @black)
+    occ_lo = t276 ||| t278
+    occ_hi = t277 ||| t279
+    {t280, t281} = king_from(king)
+    {t282, t283} = elem(position(p, :bb), us)
+    targets_lo = t280 &&& bnot(t282)
+    targets_hi = t281 &&& bnot(t283)
     castles_lo = 0
     castles_hi = 0
     {castles_lo, castles_hi} =
@@ -557,9 +557,9 @@ defmodule Mateless do
   defp king_targets_loop1(i, p, king, occ_lo, occ_hi, castles_lo, castles_hi, last1) do
     if i < last1 do
       if ((position(p, :castling) >>> i) &&& 1) != 0 and castling_open(occ_lo, occ_hi, king, elem(position(p, :castling_rook), i)) do
-        t273 = elem(position(p, :castling_rook), i)
-        castles_lo = castles_lo ||| bit_lo(t273)
-        castles_hi = castles_hi ||| bit_hi(t273)
+        t284 = elem(position(p, :castling_rook), i)
+        castles_lo = castles_lo ||| bit_lo(t284)
+        castles_hi = castles_hi ||| bit_hi(t284)
         king_targets_loop1(i + 1, p, king, occ_lo, occ_hi, castles_lo, castles_hi, last1)
       else
         king_targets_loop1(i + 1, p, king, occ_lo, occ_hi, castles_lo, castles_hi, last1)
@@ -580,31 +580,31 @@ defmodule Mateless do
       allowed_hi = context(c, :evade_hi)
       {allowed_lo, allowed_hi} =
         if ((context(c, :pinned_lo) &&& bit_lo(from)) ||| (context(c, :pinned_hi) &&& bit_hi(from))) != 0 do
-          {t278, t279} = line_of((context(c, :king) <<< 6) ||| from)
-          allowed_lo = allowed_lo &&& t278
-          allowed_hi = allowed_hi &&& t279
+          {t289, t290} = line_of((context(c, :king) <<< 6) ||| from)
+          allowed_lo = allowed_lo &&& t289
+          allowed_hi = allowed_hi &&& t290
           {allowed_lo, allowed_hi}
         else
           {allowed_lo, allowed_hi}
         end
       if kind == @pawn do
         white = us == @white
-        {t280, t281} = elem(position(p, :bb), @white)
-        {t282, t283} = elem(position(p, :bb), @black)
-        empty_lo = bnot(t280 ||| t282) &&& 0xFFFFFFFF
-        empty_hi = bnot(t281 ||| t283) &&& 0xFFFFFFFF
-        {t286, t287} = if(white, do: (t284 = bit_lo(from); {(t284 <<< 8) &&& 0xFFFFFFFF, ((bit_hi(from) <<< 8) ||| (t284 >>> 24)) &&& 0xFFFFFFFF}), else: (t285 = bit_hi(from); {((bit_lo(from) >>> 8) ||| (t285 <<< 24)) &&& 0xFFFFFFFF, t285 >>> 8}))
-        one_lo = t286 &&& empty_lo
-        one_hi = t287 &&& empty_hi
-        {t290, t291} = if(white, do: (t288 = one_lo &&& 0x00FF0000; {(t288 <<< 8) &&& 0xFFFFFFFF, t288 >>> 24}), else: (t289 = one_hi &&& 0x0000FF00; {(t289 <<< 24) &&& 0xFFFFFFFF, t289 >>> 8}))
-        two_lo = t290 &&& empty_lo
-        two_hi = t291 &&& empty_hi
-        {t296, t297} = if(white, do: white_pawn_from(from), else: black_pawn_from(from))
-        hits_lo = t296
-        hits_hi = t297
-        {t298, t299} = elem(position(p, :bb), bxor(us, @white))
-        targets_lo = (one_lo ||| two_lo ||| (hits_lo &&& t298)) &&& allowed_lo
-        targets_hi = (one_hi ||| two_hi ||| (hits_hi &&& t299)) &&& allowed_hi
+        {t291, t292} = elem(position(p, :bb), @white)
+        {t293, t294} = elem(position(p, :bb), @black)
+        empty_lo = bnot(t291 ||| t293) &&& 0xFFFFFFFF
+        empty_hi = bnot(t292 ||| t294) &&& 0xFFFFFFFF
+        {t297, t298} = if(white, do: (t295 = bit_lo(from); {(t295 <<< 8) &&& 0xFFFFFFFF, ((bit_hi(from) <<< 8) ||| (t295 >>> 24)) &&& 0xFFFFFFFF}), else: (t296 = bit_hi(from); {((bit_lo(from) >>> 8) ||| (t296 <<< 24)) &&& 0xFFFFFFFF, t296 >>> 8}))
+        one_lo = t297 &&& empty_lo
+        one_hi = t298 &&& empty_hi
+        {t301, t302} = if(white, do: (t299 = one_lo &&& 0x00FF0000; {(t299 <<< 8) &&& 0xFFFFFFFF, t299 >>> 24}), else: (t300 = one_hi &&& 0x0000FF00; {(t300 <<< 24) &&& 0xFFFFFFFF, t300 >>> 8}))
+        two_lo = t301 &&& empty_lo
+        two_hi = t302 &&& empty_hi
+        {t307, t308} = if(white, do: white_pawn_from(from), else: black_pawn_from(from))
+        hits_lo = t307
+        hits_hi = t308
+        {t309, t310} = elem(position(p, :bb), bxor(us, @white))
+        targets_lo = (one_lo ||| two_lo ||| (hits_lo &&& t309)) &&& allowed_lo
+        targets_hi = (one_hi ||| two_hi ||| (hits_hi &&& t310)) &&& allowed_hi
         {targets_lo, targets_hi} =
           if position(p, :en_passant) != @no_square and ((hits_lo &&& bit_lo(position(p, :en_passant))) ||| (hits_hi &&& bit_hi(position(p, :en_passant)))) != 0 and en_passant_legal(p, from, position(p, :en_passant)) do
             targets_lo = targets_lo ||| bit_lo(position(p, :en_passant))
@@ -615,32 +615,32 @@ defmodule Mateless do
           end
         {targets_lo, targets_hi}
       else
-        {t300, t301} = elem(position(p, :bb), us)
-        allowed_lo = allowed_lo &&& bnot(t300)
-        allowed_hi = allowed_hi &&& bnot(t301)
+        {t311, t312} = elem(position(p, :bb), us)
+        allowed_lo = allowed_lo &&& bnot(t311)
+        allowed_hi = allowed_hi &&& bnot(t312)
         if kind == @knight do
-          {t302, t303} = knight_from(from)
-          {t302 &&& allowed_lo, t303 &&& allowed_hi}
+          {t313, t314} = knight_from(from)
+          {t313 &&& allowed_lo, t314 &&& allowed_hi}
         else
           if kind == @bishop do
-            {t304, t305} = elem(position(p, :bb), @white)
-            {t306, t307} = elem(position(p, :bb), @black)
-            {t308, t309} = bishop_from(from, t304 ||| t306, t305 ||| t307)
-            {t308 &&& allowed_lo, t309 &&& allowed_hi}
+            {t315, t316} = elem(position(p, :bb), @white)
+            {t317, t318} = elem(position(p, :bb), @black)
+            {t319, t320} = bishop_from(from, t315 ||| t317, t316 ||| t318)
+            {t319 &&& allowed_lo, t320 &&& allowed_hi}
           else
             if kind == @rook do
-              {t310, t311} = elem(position(p, :bb), @white)
-              {t312, t313} = elem(position(p, :bb), @black)
-              {t314, t315} = rook_from(from, t310 ||| t312, t311 ||| t313)
-              {t314 &&& allowed_lo, t315 &&& allowed_hi}
+              {t321, t322} = elem(position(p, :bb), @white)
+              {t323, t324} = elem(position(p, :bb), @black)
+              {t325, t326} = rook_from(from, t321 ||| t323, t322 ||| t324)
+              {t325 &&& allowed_lo, t326 &&& allowed_hi}
             else
-              {t316, t317} = elem(position(p, :bb), @white)
-              {t318, t319} = elem(position(p, :bb), @black)
-              {t320, t321} = rook_from(from, t316 ||| t318, t317 ||| t319)
-              {t322, t323} = elem(position(p, :bb), @white)
-              {t324, t325} = elem(position(p, :bb), @black)
-              {t326, t327} = bishop_from(from, t322 ||| t324, t323 ||| t325)
-              {(t320 ||| t326) &&& allowed_lo, (t321 ||| t327) &&& allowed_hi}
+              {t327, t328} = elem(position(p, :bb), @white)
+              {t329, t330} = elem(position(p, :bb), @black)
+              {t331, t332} = rook_from(from, t327 ||| t329, t328 ||| t330)
+              {t333, t334} = elem(position(p, :bb), @white)
+              {t335, t336} = elem(position(p, :bb), @black)
+              {t337, t338} = bishop_from(from, t333 ||| t335, t334 ||| t336)
+              {(t331 ||| t337) &&& allowed_lo, (t332 ||| t338) &&& allowed_hi}
             end
           end
         end
@@ -648,7 +648,7 @@ defmodule Mateless do
     end
   end
 
-  # The flags of the move from . to of a man of this kind.
+  # The flags of the move from -> to of a man of this kind.
   defp flags_of(p, kind, from, to) do
     if kind == @pawn do
       if to == position(p, :en_passant) do
@@ -661,7 +661,7 @@ defmodule Mateless do
         end
       end
     else
-      if kind == @king and ({t328, t329} = elem(position(p, :bb), position(p, :side)); ((t328 &&& bit_lo(to)) ||| (t329 &&& bit_hi(to))) != 0) do
+      if kind == @king and ({t339, t340} = elem(position(p, :bb), position(p, :side)); ((t339 &&& bit_lo(to)) ||| (t340 &&& bit_hi(to))) != 0) do
         @flag_castle
       else
         0
@@ -674,16 +674,16 @@ defmodule Mateless do
     if position(p, :en_passant) != @no_square do
       {0, 0}
     else
-      {t330, t331} = elem(position(p, :bb), @white)
-      {t332, t333} = elem(position(p, :bb), @black)
-      empty_lo = bnot(t330 ||| t332) &&& 0xFFFFFFFF
-      empty_hi = bnot(t331 ||| t333) &&& 0xFFFFFFFF
+      {t341, t342} = elem(position(p, :bb), @white)
+      {t343, t344} = elem(position(p, :bb), @black)
+      empty_lo = bnot(t341 ||| t343) &&& 0xFFFFFFFF
+      empty_hi = bnot(t342 ||| t344) &&& 0xFFFFFFFF
       {enemies_lo, enemies_hi} = elem(position(p, :bb), bxor(position(p, :side), @white))
-      {t336, t337} = if(position(p, :side) == @white, do: (t8_lo = ((enemies_lo >>> 8) ||| (enemies_hi <<< 24)) &&& 0xFFFFFFFF; t8_hi = enemies_hi >>> 8; {((empty_lo >>> 8) ||| (empty_hi <<< 24) ||| ((t8_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t8_lo >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF, (empty_hi >>> 8) ||| ((t8_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t8_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t9_lo = (enemies_lo <<< 8) &&& 0xFFFFFFFF; t9_hi = ((enemies_hi <<< 8) ||| (enemies_lo >>> 24)) &&& 0xFFFFFFFF; {((empty_lo <<< 8) ||| ((t9_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t9_lo >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF, ((empty_hi <<< 8) ||| (empty_lo >>> 24) ||| ((t9_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t9_hi >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF}))
-      free_lo = t336
-      free_hi = t337
-      {t338, t339} = elem(position(p, :bb), position(p, :side) ||| @pawn)
-      {t338 &&& bnot(free_lo), t339 &&& bnot(free_hi)}
+      {t347, t348} = if(position(p, :side) == @white, do: (t8_lo = ((enemies_lo >>> 8) ||| (enemies_hi <<< 24)) &&& 0xFFFFFFFF; t8_hi = enemies_hi >>> 8; {((empty_lo >>> 8) ||| (empty_hi <<< 24) ||| ((t8_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t8_lo >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF, (empty_hi >>> 8) ||| ((t8_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t8_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t9_lo = (enemies_lo <<< 8) &&& 0xFFFFFFFF; t9_hi = ((enemies_hi <<< 8) ||| (enemies_lo >>> 24)) &&& 0xFFFFFFFF; {((empty_lo <<< 8) ||| ((t9_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t9_lo >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF, ((empty_hi <<< 8) ||| (empty_lo >>> 24) ||| ((t9_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t9_hi >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF}))
+      free_lo = t347
+      free_hi = t348
+      {t349, t350} = elem(position(p, :bb), position(p, :side) ||| @pawn)
+      {t349 &&& bnot(free_lo), t350 &&& bnot(free_hi)}
     end
   end
 
@@ -716,28 +716,28 @@ defmodule Mateless do
     c = look(p)
     n = 0
     {own_lo, own_hi} = elem(position(p, :bb), position(p, :side))
-    {t342, t343} = elem(position(p, :bb), position(p, :side) ||| @pawn)
-    pawns_lo = t342 &&& bnot(context(c, :pinned_lo))
-    pawns_hi = t343 &&& bnot(context(c, :pinned_hi))
+    {t353, t354} = elem(position(p, :bb), position(p, :side) ||| @pawn)
+    pawns_lo = t353 &&& bnot(context(c, :pinned_lo))
+    pawns_hi = t354 &&& bnot(context(c, :pinned_hi))
     {n, own_lo, own_hi} =
       if position(p, :en_passant) == @no_square do
         white = position(p, :side) == @white
-        {t344, t345} = elem(position(p, :bb), @white)
-        {t346, t347} = elem(position(p, :bb), @black)
-        empty_lo = bnot(t344 ||| t346) &&& 0xFFFFFFFF
-        empty_hi = bnot(t345 ||| t347) &&& 0xFFFFFFFF
+        {t355, t356} = elem(position(p, :bb), @white)
+        {t357, t358} = elem(position(p, :bb), @black)
+        empty_lo = bnot(t355 ||| t357) &&& 0xFFFFFFFF
+        empty_hi = bnot(t356 ||| t358) &&& 0xFFFFFFFF
         {enemies_lo, enemies_hi} = elem(position(p, :bb), bxor(position(p, :side), @white))
         last_lo = if(white, do: 0, else: 0x000000FF)
         last_hi = if(white, do: 0xFF000000, else: 0)
-        {t350, t351} = if(white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
-        one_lo = t350 &&& empty_lo
-        one_hi = t351 &&& empty_hi
-        {t354, t355} = if(white, do: (t352 = one_lo &&& 0x00FF0000; {(t352 <<< 8) &&& 0xFFFFFFFF, t352 >>> 24}), else: (t353 = one_hi &&& 0x0000FF00; {(t353 <<< 24) &&& 0xFFFFFFFF, t353 >>> 8}))
-        two_lo = t354 &&& empty_lo &&& context(c, :evade_lo)
-        two_hi = t355 &&& empty_hi &&& context(c, :evade_hi)
-        {t356, t357} = if(white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
-        up_lo = t356
-        up_hi = t357
+        {t361, t362} = if(white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
+        one_lo = t361 &&& empty_lo
+        one_hi = t362 &&& empty_hi
+        {t365, t366} = if(white, do: (t363 = one_lo &&& 0x00FF0000; {(t363 <<< 8) &&& 0xFFFFFFFF, t363 >>> 24}), else: (t364 = one_hi &&& 0x0000FF00; {(t364 <<< 24) &&& 0xFFFFFFFF, t364 >>> 8}))
+        two_lo = t365 &&& empty_lo &&& context(c, :evade_lo)
+        two_hi = t366 &&& empty_hi &&& context(c, :evade_hi)
+        {t367, t368} = if(white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
+        up_lo = t367
+        up_hi = t368
         left_lo = (up_lo >>> 1) &&& 0x7F7F7F7F &&& enemies_lo &&& context(c, :evade_lo)
         left_hi = (up_hi >>> 1) &&& 0x7F7F7F7F &&& enemies_hi &&& context(c, :evade_hi)
         right_lo = (up_lo <<< 1) &&& 0xFEFEFEFE &&& enemies_lo &&& context(c, :evade_lo)
@@ -785,23 +785,23 @@ defmodule Mateless do
     c = look(p)
     us = position(p, :side)
     {own_lo, own_hi} = elem(position(p, :bb), us)
-    {t362, t363} = elem(position(p, :bb), @white)
-    {t364, t365} = elem(position(p, :bb), @black)
-    occ_lo = t362 ||| t364
-    occ_hi = t363 ||| t365
+    {t373, t374} = elem(position(p, :bb), @white)
+    {t375, t376} = elem(position(p, :bb), @black)
+    occ_lo = t373 ||| t375
+    occ_hi = t374 ||| t376
     if context(c, :checks) == 0 do
       free_lo = bnot(context(c, :pinned_lo)) &&& 0xFFFFFFFF
       free_hi = bnot(context(c, :pinned_hi)) &&& 0xFFFFFFFF
-      {t366, t367} = elem(position(p, :bb), us ||| @pawn)
-      pawns_lo = t366 &&& free_lo
-      pawns_hi = t367 &&& free_hi
-      {t368, t369} = if(us == @white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
-      if ((t368 &&& bnot(occ_lo)) ||| (t369 &&& bnot(occ_hi))) != 0 do
+      {t377, t378} = elem(position(p, :bb), us ||| @pawn)
+      pawns_lo = t377 &&& free_lo
+      pawns_hi = t378 &&& free_hi
+      {t379, t380} = if(us == @white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
+      if ((t379 &&& bnot(occ_lo)) ||| (t380 &&& bnot(occ_hi))) != 0 do
         @playing
       else
-        {t370, t371} = elem(position(p, :bb), us ||| @knight)
-        w_lo = t370 &&& free_lo
-        w_hi = t371 &&& free_hi
+        {t381, t382} = elem(position(p, :bb), us ||| @knight)
+        w_lo = t381 &&& free_lo
+        w_hi = t382 &&& free_hi
         standing_loop4(p, c, us, own_lo, own_hi, occ_lo, occ_hi, free_lo, free_hi, w_lo, w_hi)
       end
     else
@@ -811,8 +811,8 @@ defmodule Mateless do
 
   defp standing_loop4(p, c, us, own_lo, own_hi, occ_lo, occ_hi, free_lo, free_hi, w_lo, w_hi) do
     if (w_lo ||| w_hi) != 0 do
-      {t372, t373} = knight_from(lsb(w_lo, w_hi))
-      if ((t372 &&& bnot(own_lo)) ||| (t373 &&& bnot(own_hi))) != 0 do
+      {t383, t384} = knight_from(lsb(w_lo, w_hi))
+      if ((t383 &&& bnot(own_lo)) ||| (t384 &&& bnot(own_hi))) != 0 do
         @playing
       else
         if w_lo != 0 do
@@ -829,17 +829,17 @@ defmodule Mateless do
   end
 
   defp standing_next3(p, c, us, own_lo, own_hi, occ_lo, occ_hi, free_lo, free_hi) do
-    {t374, t375} = elem(position(p, :bb), us ||| @bishop)
-    {t376, t377} = elem(position(p, :bb), us ||| @queen)
-    w_lo = (t374 ||| t376) &&& free_lo
-    w_hi = (t375 ||| t377) &&& free_hi
+    {t385, t386} = elem(position(p, :bb), us ||| @bishop)
+    {t387, t388} = elem(position(p, :bb), us ||| @queen)
+    w_lo = (t385 ||| t387) &&& free_lo
+    w_hi = (t386 ||| t388) &&& free_hi
     standing_loop3(p, c, us, own_lo, own_hi, occ_lo, occ_hi, free_lo, free_hi, w_lo, w_hi)
   end
 
   defp standing_loop3(p, c, us, own_lo, own_hi, occ_lo, occ_hi, free_lo, free_hi, w_lo, w_hi) do
     if (w_lo ||| w_hi) != 0 do
-      {t378, t379} = bishop_from(lsb(w_lo, w_hi), occ_lo, occ_hi)
-      if ((t378 &&& bnot(own_lo)) ||| (t379 &&& bnot(own_hi))) != 0 do
+      {t389, t390} = bishop_from(lsb(w_lo, w_hi), occ_lo, occ_hi)
+      if ((t389 &&& bnot(own_lo)) ||| (t390 &&& bnot(own_hi))) != 0 do
         @playing
       else
         if w_lo != 0 do
@@ -856,17 +856,17 @@ defmodule Mateless do
   end
 
   defp standing_next4(p, c, us, own_lo, own_hi, occ_lo, occ_hi, free_lo, free_hi) do
-    {t380, t381} = elem(position(p, :bb), us ||| @rook)
-    {t382, t383} = elem(position(p, :bb), us ||| @queen)
-    w_lo = (t380 ||| t382) &&& free_lo
-    w_hi = (t381 ||| t383) &&& free_hi
+    {t391, t392} = elem(position(p, :bb), us ||| @rook)
+    {t393, t394} = elem(position(p, :bb), us ||| @queen)
+    w_lo = (t391 ||| t393) &&& free_lo
+    w_hi = (t392 ||| t394) &&& free_hi
     standing_loop2(p, c, own_lo, own_hi, occ_lo, occ_hi, w_lo, w_hi)
   end
 
   defp standing_loop2(p, c, own_lo, own_hi, occ_lo, occ_hi, w_lo, w_hi) do
     if (w_lo ||| w_hi) != 0 do
-      {t384, t385} = rook_from(lsb(w_lo, w_hi), occ_lo, occ_hi)
-      if ((t384 &&& bnot(own_lo)) ||| (t385 &&& bnot(own_hi))) != 0 do
+      {t395, t396} = rook_from(lsb(w_lo, w_hi), occ_lo, occ_hi)
+      if ((t395 &&& bnot(own_lo)) ||| (t396 &&& bnot(own_hi))) != 0 do
         @playing
       else
         if w_lo != 0 do
@@ -883,16 +883,16 @@ defmodule Mateless do
   end
 
   defp standing_next1(p, c, own_lo, own_hi) do
-    {t386, t387} = king_targets(p, c)
-    if (t386 ||| t387) != 0 do
+    {t397, t398} = king_targets(p, c)
+    if (t397 ||| t398) != 0 do
       @playing
     else
       if context(c, :checks) == 2 and position(p, :en_passant) == @no_square do
         @mated
       else
-        {t388, t389} = stuck_pawns(p)
-        rest_lo = own_lo &&& bnot(t388) &&& bnot(bit_lo(context(c, :king)))
-        rest_hi = own_hi &&& bnot(t389) &&& bnot(bit_hi(context(c, :king)))
+        {t399, t400} = stuck_pawns(p)
+        rest_lo = own_lo &&& bnot(t399) &&& bnot(bit_lo(context(c, :king)))
+        rest_hi = own_hi &&& bnot(t400) &&& bnot(bit_hi(context(c, :king)))
         standing_loop1(p, c, rest_lo, rest_hi)
       end
     end
@@ -900,8 +900,8 @@ defmodule Mateless do
 
   defp standing_loop1(p, c, rest_lo, rest_hi) do
     if (rest_lo ||| rest_hi) != 0 do
-      {t390, t391} = targets_of(p, lsb(rest_lo, rest_hi), c)
-      if (t390 ||| t391) != 0 do
+      {t401, t402} = targets_of(p, lsb(rest_lo, rest_hi), c)
+      if (t401 ||| t402) != 0 do
         @playing
       else
         if rest_lo != 0 do
@@ -944,12 +944,12 @@ defmodule Mateless do
         rank = from &&& 56
         king_to = rank ||| if(to > from, do: 6, else: 2)
         rook_to = rank ||| if(to > from, do: 5, else: 3)
-        {t392, t393} = elem(position(p, :bb), man)
-        p = position(p, bb: put_elem(position(p, :bb), man, {bxor(t392, bxor(f_lo, bit_lo(king_to))), bxor(t393, bxor(f_hi, bit_hi(king_to)))}))
-        {t394, t395} = elem(position(p, :bb), rook)
-        p = position(p, bb: put_elem(position(p, :bb), rook, {bxor(t394, bxor(t_lo, bit_lo(rook_to))), bxor(t395, bxor(t_hi, bit_hi(rook_to)))}))
-        {t396, t397} = elem(position(p, :bb), us)
-        p = position(p, bb: put_elem(position(p, :bb), us, {bxor(t396, bxor(bxor(bxor(f_lo, t_lo), bit_lo(king_to)), bit_lo(rook_to))), bxor(t397, bxor(bxor(bxor(f_hi, t_hi), bit_hi(king_to)), bit_hi(rook_to)))}))
+        {t403, t404} = elem(position(p, :bb), man)
+        p = position(p, bb: put_elem(position(p, :bb), man, {bxor(t403, bxor(f_lo, bit_lo(king_to))), bxor(t404, bxor(f_hi, bit_hi(king_to)))}))
+        {t405, t406} = elem(position(p, :bb), rook)
+        p = position(p, bb: put_elem(position(p, :bb), rook, {bxor(t405, bxor(t_lo, bit_lo(rook_to))), bxor(t406, bxor(t_hi, bit_hi(rook_to)))}))
+        {t407, t408} = elem(position(p, :bb), us)
+        p = position(p, bb: put_elem(position(p, :bb), us, {bxor(t407, bxor(bxor(bxor(f_lo, t_lo), bit_lo(king_to)), bit_lo(rook_to))), bxor(t408, bxor(bxor(bxor(f_hi, t_hi), bit_hi(king_to)), bit_hi(rook_to)))}))
         p = position(p, board: put_elem(position(p, :board), from, 0))
         p = position(p, board: put_elem(position(p, :board), to, 0))
         p = position(p, board: put_elem(position(p, :board), king_to, man))
@@ -959,30 +959,30 @@ defmodule Mateless do
         captured = elem(position(p, :board), to)
         p =
           if captured != 0 do
-            {t398, t399} = elem(position(p, :bb), captured)
-            p = position(p, bb: put_elem(position(p, :bb), captured, {bxor(t398, t_lo), bxor(t399, t_hi)}))
-            {t400, t401} = elem(position(p, :bb), them)
-            position(p, bb: put_elem(position(p, :bb), them, {bxor(t400, t_lo), bxor(t401, t_hi)}))
+            {t409, t410} = elem(position(p, :bb), captured)
+            p = position(p, bb: put_elem(position(p, :bb), captured, {bxor(t409, t_lo), bxor(t410, t_hi)}))
+            {t411, t412} = elem(position(p, :bb), them)
+            position(p, bb: put_elem(position(p, :bb), them, {bxor(t411, t_lo), bxor(t412, t_hi)}))
           else
             if (flags &&& @flag_en_passant) != 0 do
-              {t402, t403} = elem(position(p, :bb), them ||| @pawn)
-              t404 = bxor(to, 8)
-              p = position(p, bb: put_elem(position(p, :bb), them ||| @pawn, {bxor(t402, bit_lo(t404)), bxor(t403, bit_hi(t404))}))
-              {t405, t406} = elem(position(p, :bb), them)
-              t407 = bxor(to, 8)
-              p = position(p, bb: put_elem(position(p, :bb), them, {bxor(t405, bit_lo(t407)), bxor(t406, bit_hi(t407))}))
+              {t413, t414} = elem(position(p, :bb), them ||| @pawn)
+              t415 = bxor(to, 8)
+              p = position(p, bb: put_elem(position(p, :bb), them ||| @pawn, {bxor(t413, bit_lo(t415)), bxor(t414, bit_hi(t415))}))
+              {t416, t417} = elem(position(p, :bb), them)
+              t418 = bxor(to, 8)
+              p = position(p, bb: put_elem(position(p, :bb), them, {bxor(t416, bit_lo(t418)), bxor(t417, bit_hi(t418))}))
               position(p, board: put_elem(position(p, :board), bxor(to, 8), 0))
             else
               p
             end
           end
         now = if((flags &&& @flag_promotion) != 0, do: us ||| promotion, else: man)
-        {t408, t409} = elem(position(p, :bb), man)
-        p = position(p, bb: put_elem(position(p, :bb), man, {bxor(t408, f_lo), bxor(t409, f_hi)}))
-        {t410, t411} = elem(position(p, :bb), now)
-        p = position(p, bb: put_elem(position(p, :bb), now, {bxor(t410, t_lo), bxor(t411, t_hi)}))
-        {t412, t413} = elem(position(p, :bb), us)
-        p = position(p, bb: put_elem(position(p, :bb), us, {bxor(t412, f_lo ||| t_lo), bxor(t413, f_hi ||| t_hi)}))
+        {t419, t420} = elem(position(p, :bb), man)
+        p = position(p, bb: put_elem(position(p, :bb), man, {bxor(t419, f_lo), bxor(t420, f_hi)}))
+        {t421, t422} = elem(position(p, :bb), now)
+        p = position(p, bb: put_elem(position(p, :bb), now, {bxor(t421, t_lo), bxor(t422, t_hi)}))
+        {t423, t424} = elem(position(p, :bb), us)
+        p = position(p, bb: put_elem(position(p, :bb), us, {bxor(t423, f_lo ||| t_lo), bxor(t424, f_hi ||| t_hi)}))
         p = position(p, board: put_elem(position(p, :board), from, 0))
         p = position(p, board: put_elem(position(p, :board), to, now))
         position(p, halfmove: if(captured != 0 or (man &&& 7) == @pawn, do: 0, else: halfmove + 1))
@@ -1088,26 +1088,26 @@ defmodule Mateless do
   # The material test: has the mater of `flagged` too little material to mate at all?
   defp material_test(p, flagged) do
     mater = bxor(flagged, @white)
-    {t414, t415} = elem(position(p, :bb), mater ||| @rook)
-    {t416, t417} = elem(position(p, :bb), mater ||| @queen)
-    if (t414 ||| t416 ||| t415 ||| t417) != 0 do
+    {t425, t426} = elem(position(p, :bb), mater ||| @rook)
+    {t427, t428} = elem(position(p, :bb), mater ||| @queen)
+    if (t425 ||| t427 ||| t426 ||| t428) != 0 do
       false
     else
       {knights_lo, knights_hi} = elem(position(p, :bb), mater ||| @knight)
       {bishops_lo, bishops_hi} = elem(position(p, :bb), mater ||| @bishop)
       if (knights_lo ||| bishops_lo ||| knights_hi ||| bishops_hi) == 0 do
-        {t422, t423} = elem(position(p, :bb), mater ||| @pawn)
-        (t422 ||| t423) == 0
+        {t433, t434} = elem(position(p, :bb), mater ||| @pawn)
+        (t433 ||| t434) == 0
       else
-        {t424, t425} = elem(position(p, :bb), @white ||| @pawn)
-        {t426, t427} = elem(position(p, :bb), @black ||| @pawn)
-        if (t424 ||| t426 ||| t425 ||| t427) != 0 do
+        {t435, t436} = elem(position(p, :bb), @white ||| @pawn)
+        {t437, t438} = elem(position(p, :bb), @black ||| @pawn)
+        if (t435 ||| t437 ||| t436 ||| t438) != 0 do
           false
         else
           {own_knights_lo, own_knights_hi} = elem(position(p, :bb), flagged ||| @knight)
           {own_bishops_lo, own_bishops_hi} = elem(position(p, :bb), flagged ||| @bishop)
           if (knights_lo ||| knights_hi) != 0 do
-            (bishops_lo ||| bishops_hi) == 0 and not (((knights_lo &&& (knights_lo - 1)) ||| if(knights_lo != 0, do: knights_hi, else: knights_hi &&& (knights_hi - 1))) != 0) and ({t432, t433} = elem(position(p, :bb), flagged ||| @rook); (own_knights_lo ||| own_bishops_lo ||| t432 ||| own_knights_hi ||| own_bishops_hi ||| t433) == 0)
+            (bishops_lo ||| bishops_hi) == 0 and not (((knights_lo &&& (knights_lo - 1)) ||| if(knights_lo != 0, do: knights_hi, else: knights_hi &&& (knights_hi - 1))) != 0) and ({t443, t444} = elem(position(p, :bb), flagged ||| @rook); (own_knights_lo ||| own_bishops_lo ||| t443 ||| own_knights_hi ||| own_bishops_hi ||| t444) == 0)
           else
             dark = ((bishops_lo &&& 0xAA55AA55) ||| (bishops_hi &&& 0xAA55AA55)) != 0
             light = ((bishops_lo &&& 0x55AA55AA) ||| (bishops_hi &&& 0x55AA55AA)) != 0
@@ -1172,8 +1172,8 @@ defmodule Mateless do
       v_hi = (w_hi ||| (w_hi <<< 8) ||| (w_lo >>> 24) ||| (w_hi >>> 8)) &&& 0xFFFFFFFF
       last_lo = w_lo
       last_hi = w_hi
-      w_lo = w_lo ||| (v_lo &&& m_lo) ||| ((v_lo <<< 1) &&& not_a_lo) ||| (((v_lo >>> 1) ||| ((v_hi &&& 0x1) <<< 31)) &&& not_h_lo)
-      w_hi = w_hi ||| (v_hi &&& m_hi) ||| (((v_hi <<< 1) ||| (v_lo >>> 31)) &&& not_a_hi) ||| ((v_hi >>> 1) &&& not_h_hi)
+      w_lo = w_lo ||| (v_lo &&& m_lo) ||| ((v_lo <<< 1) &&& not_a_lo) ||| ((v_lo >>> 1) &&& not_h_lo)
+      w_hi = w_hi ||| (v_hi &&& m_hi) ||| ((v_hi <<< 1) &&& not_a_hi) ||| ((v_hi >>> 1) &&& not_h_hi)
       fill_king_loop1(m_lo, m_hi, not_a_lo, not_a_hi, not_h_lo, not_h_hi, last_lo, last_hi, w_lo, w_hi)
     else
       {w_lo, w_hi}
@@ -1182,22 +1182,26 @@ defmodule Mateless do
 
   # The bishops' reach from b through the squares of m.
   defp fill_bishops(b_lo, b_hi, m_lo, m_hi) do
+    not_a_lo = m_lo &&& 0xFEFEFEFE
+    not_a_hi = m_hi &&& 0xFEFEFEFE
+    not_h_lo = m_lo &&& 0x7F7F7F7F
+    not_h_hi = m_hi &&& 0x7F7F7F7F
     last_lo = 0
     last_hi = 0
     w_lo = b_lo
     w_hi = b_hi
-    fill_bishops_loop1(m_lo, m_hi, last_lo, last_hi, w_lo, w_hi)
+    fill_bishops_loop1(not_a_lo, not_a_hi, not_h_lo, not_h_hi, last_lo, last_hi, w_lo, w_hi)
   end
 
-  defp fill_bishops_loop1(m_lo, m_hi, last_lo, last_hi, w_lo, w_hi) do
+  defp fill_bishops_loop1(not_a_lo, not_a_hi, not_h_lo, not_h_hi, last_lo, last_hi, w_lo, w_hi) do
     if w_lo != last_lo or w_hi != last_hi do
+      v_lo = ((w_lo <<< 8) ||| (w_lo >>> 8) ||| (w_hi <<< 24)) &&& 0xFFFFFFFF
+      v_hi = ((w_hi <<< 8) ||| (w_lo >>> 24) ||| (w_hi >>> 8)) &&& 0xFFFFFFFF
       last_lo = w_lo
       last_hi = w_hi
-      t10_lo = ((w_lo <<< 8) ||| (w_lo >>> 8) ||| (w_hi <<< 24)) &&& 0xFFFFFFFF
-      t10_hi = ((w_hi <<< 8) ||| (w_lo >>> 24) ||| (w_hi >>> 8)) &&& 0xFFFFFFFF
-      w_lo = w_lo ||| ((((t10_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t10_lo >>> 1) &&& 0x7F7F7F7F)) &&& m_lo)
-      w_hi = w_hi ||| ((((t10_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t10_hi >>> 1) &&& 0x7F7F7F7F)) &&& m_hi)
-      fill_bishops_loop1(m_lo, m_hi, last_lo, last_hi, w_lo, w_hi)
+      w_lo = w_lo ||| ((v_lo <<< 1) &&& not_a_lo) ||| ((v_lo >>> 1) &&& not_h_lo)
+      w_hi = w_hi ||| ((v_hi <<< 1) &&& not_a_hi) ||| ((v_hi >>> 1) &&& not_h_hi)
+      fill_bishops_loop1(not_a_lo, not_a_hi, not_h_lo, not_h_hi, last_lo, last_hi, w_lo, w_hi)
     else
       {w_lo, w_hi}
     end
@@ -1210,54 +1214,81 @@ defmodule Mateless do
     dark_hi = b_hi &&& 0xAA55AA55
     light_lo = b_lo &&& 0x55AA55AA
     light_hi = b_hi &&& 0x55AA55AA
-    t438 = ((dark_lo &&& (dark_lo - 1)) ||| if(dark_lo != 0, do: dark_hi, else: dark_hi &&& (dark_hi - 1))) != 0
-    t439 = ((light_lo &&& (light_lo - 1)) ||| if(light_lo != 0, do: light_hi, else: light_hi &&& (light_hi - 1))) != 0
-    {if(t438, do: 0x55AA55AA, else: 0) ||| if(t439, do: 0xAA55AA55, else: 0), if(t438, do: 0x55AA55AA, else: 0) ||| if(t439, do: 0xAA55AA55, else: 0)}
+    t449 = ((dark_lo &&& (dark_lo - 1)) ||| if(dark_lo != 0, do: dark_hi, else: dark_hi &&& (dark_hi - 1))) != 0
+    t450 = ((light_lo &&& (light_lo - 1)) ||| if(light_lo != 0, do: light_hi, else: light_hi &&& (light_hi - 1))) != 0
+    {if(t449, do: 0x55AA55AA, else: 0) ||| if(t450, do: 0xAA55AA55, else: 0), if(t449, do: 0x55AA55AA, else: 0) ||| if(t450, do: 0xAA55AA55, else: 0)}
   end
 
   defp take_census(b, side, c) do
     c = census(c, side: side)
-    {t440, t441} = elem(b, @white ||| @pawn)
-    c = census(c, wp_lo: t440, wp_hi: t441)
-    {t442, t443} = elem(b, @black ||| @pawn)
-    c = census(c, bp_lo: t442, bp_hi: t443)
-    {t444, t445} = elem(b, @white ||| @king)
-    c = census(c, wk_lo: t444, wk_hi: t445)
-    {t446, t447} = elem(b, @black ||| @king)
-    c = census(c, bk_lo: t446, bk_hi: t447)
-    {t448, t449} = elem(b, @white ||| @bishop)
-    c = census(c, wb_lo: t448, wb_hi: t449)
-    {t450, t451} = elem(b, @black ||| @bishop)
-    c = census(c, bb_lo: t450, bb_hi: t451)
-    {t452, t453} = twin_squares(census(c, :wb_lo), census(c, :wb_hi))
-    c = census(c, w_twin_lo: t452, w_twin_hi: t453)
-    {t454, t455} = twin_squares(census(c, :bb_lo), census(c, :bb_hi))
-    census(c, b_twin_lo: t454, b_twin_hi: t455)
+    {t451, t452} = elem(b, @white ||| @pawn)
+    c = census(c, wp_lo: t451, wp_hi: t452)
+    {t453, t454} = elem(b, @black ||| @pawn)
+    c = census(c, bp_lo: t453, bp_hi: t454)
+    {t455, t456} = elem(b, @white ||| @king)
+    c = census(c, wk_lo: t455, wk_hi: t456)
+    {t457, t458} = elem(b, @black ||| @king)
+    c = census(c, bk_lo: t457, bk_hi: t458)
+    {t459, t460} = elem(b, @white ||| @bishop)
+    c = census(c, wb_lo: t459, wb_hi: t460)
+    {t461, t462} = elem(b, @black ||| @bishop)
+    c = census(c, bb_lo: t461, bb_hi: t462)
+    {t463, t464} = twin_squares(census(c, :wb_lo), census(c, :wb_hi))
+    c = census(c, w_twin_lo: t463, w_twin_hi: t464)
+    {t465, t466} = twin_squares(census(c, :bb_lo), census(c, :bb_hi))
+    census(c, b_twin_lo: t465, b_twin_hi: t466)
   end
 
-  # The mating net: can the king asked about be caught by the pawns and bishops of the mater?
-  defp net_leaks(c, s, flagged) do
-    white = flagged == @white
-    {t456, t457} = if(white, do: (t11_lo = ((reach(s, :b_bish_lo) <<< 8) ||| (reach(s, :b_bish_lo) >>> 8) ||| (reach(s, :b_bish_hi) <<< 24)) &&& 0xFFFFFFFF; t11_hi = ((reach(s, :b_bish_hi) <<< 8) ||| (reach(s, :b_bish_lo) >>> 24) ||| (reach(s, :b_bish_hi) >>> 8)) &&& 0xFFFFFFFF; t12_lo = ((reach(s, :b_cone_lo) >>> 8) ||| (reach(s, :b_cone_hi) <<< 24)) &&& 0xFFFFFFFF; t12_hi = reach(s, :b_cone_hi) >>> 8; {((t11_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t11_lo >>> 1) &&& 0x7F7F7F7F) ||| ((t12_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t12_lo >>> 1) &&& 0x7F7F7F7F), ((t11_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t11_hi >>> 1) &&& 0x7F7F7F7F) ||| ((t12_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t12_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t13_lo = ((reach(s, :w_bish_lo) <<< 8) ||| (reach(s, :w_bish_lo) >>> 8) ||| (reach(s, :w_bish_hi) <<< 24)) &&& 0xFFFFFFFF; t13_hi = ((reach(s, :w_bish_hi) <<< 8) ||| (reach(s, :w_bish_lo) >>> 24) ||| (reach(s, :w_bish_hi) >>> 8)) &&& 0xFFFFFFFF; t14_lo = (reach(s, :w_cone_lo) <<< 8) &&& 0xFFFFFFFF; t14_hi = ((reach(s, :w_cone_hi) <<< 8) ||| (reach(s, :w_cone_lo) >>> 24)) &&& 0xFFFFFFFF; {((t13_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t13_lo >>> 1) &&& 0x7F7F7F7F) ||| ((t14_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t14_lo >>> 1) &&& 0x7F7F7F7F), ((t13_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t13_hi >>> 1) &&& 0x7F7F7F7F) ||| ((t14_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t14_hi >>> 1) &&& 0x7F7F7F7F)}))
-    hits_lo = t456
-    hits_hi = t457
-    king_lo = if(white, do: reach(s, :w_king_lo), else: reach(s, :b_king_lo))
-    king_hi = if(white, do: reach(s, :w_king_hi), else: reach(s, :b_king_hi))
-    {t458, t459} = zone(if(white, do: reach(s, :b_king_lo), else: reach(s, :w_king_lo)), if(white, do: reach(s, :b_king_hi), else: reach(s, :w_king_hi)))
-    free_lo = bnot(if(white, do: reach(s, :w_cone_lo), else: reach(s, :b_cone_lo)) ||| reach(s, :boxed_lo) ||| t458 ||| hits_lo) &&& 0xFFFFFFFF
-    free_hi = bnot(if(white, do: reach(s, :w_cone_hi), else: reach(s, :b_cone_hi)) ||| reach(s, :boxed_hi) ||| t459 ||| hits_hi) &&& 0xFFFFFFFF
-    spare_lo = free_lo &&& bnot(if(white, do: reach(s, :w_bish_lo), else: reach(s, :b_bish_lo)))
-    spare_hi = free_hi &&& bnot(if(white, do: reach(s, :w_bish_hi), else: reach(s, :b_bish_hi)))
-    two_lo = ((free_lo <<< 8) ||| (free_lo >>> 8) ||| (free_hi <<< 24)) &&& (((free_lo <<< 1) &&& 0xFEFEFEFE) ||| ((free_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(if(white, do: census(c, :w_twin_lo), else: census(c, :b_twin_lo)))
-    two_hi = ((free_hi <<< 8) ||| (free_lo >>> 24) ||| (free_hi >>> 8)) &&& (((free_hi <<< 1) &&& 0xFEFEFEFE) ||| ((free_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(if(white, do: census(c, :w_twin_hi), else: census(c, :b_twin_hi)))
+  # The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
+  # ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
+  # where the mater's king can; twins: where the second flight rule does not count.
+  defp net_catches(hits_lo, hits_hi, king_lo, king_hi, bishops_lo, bishops_hi, cone_lo, cone_hi, mater_lo, mater_hi, boxed_lo, boxed_hi, twins_lo, twins_hi) do
+    {t467, t468} = zone(mater_lo, mater_hi)
+    free_lo = bnot(cone_lo ||| boxed_lo ||| t467 ||| hits_lo) &&& 0xFFFFFFFF
+    free_hi = bnot(cone_hi ||| boxed_hi ||| t468 ||| hits_hi) &&& 0xFFFFFFFF
+    spare_lo = free_lo &&& bnot(bishops_lo)
+    spare_hi = free_hi &&& bnot(bishops_hi)
+    two_lo = ((free_lo <<< 8) ||| (free_lo >>> 8) ||| (free_hi <<< 24)) &&& (((free_lo <<< 1) &&& 0xFEFEFEFE) ||| ((free_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(twins_lo)
+    two_hi = ((free_hi <<< 8) ||| (free_lo >>> 24) ||| (free_hi >>> 8)) &&& (((free_hi <<< 1) &&& 0xFEFEFEFE) ||| ((free_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(twins_hi)
     ((hits_lo &&& king_lo &&& bnot(((spare_lo <<< 1) &&& 0xFEFEFEFE) ||| ((spare_lo >>> 1) &&& 0x7F7F7F7F) ||| (spare_lo <<< 8) ||| (spare_lo >>> 8) ||| (spare_hi <<< 24) ||| two_lo)) ||| (hits_hi &&& king_hi &&& bnot(((spare_hi <<< 1) &&& 0xFEFEFEFE) ||| ((spare_hi >>> 1) &&& 0x7F7F7F7F) ||| (spare_hi <<< 8) ||| (spare_lo >>> 24) ||| (spare_hi >>> 8) ||| two_hi))) != 0
   end
 
   # Of the sides in ask, those whose king the net can catch.
   defp net_leaks_to(c, s, ask) do
     leaks = 0
-    leaks = if (ask &&& @ask_white) != 0 and net_leaks(c, s, @white), do: leaks ||| @ask_white, else: leaks
-    if (ask &&& @ask_black) != 0 and net_leaks(c, s, @black), do: leaks ||| @ask_black, else: leaks
+    leaks =
+      if (ask &&& @ask_white) != 0 do
+        t10_lo = ((reach(s, :b_bish_lo) <<< 8) ||| (reach(s, :b_bish_lo) >>> 8) ||| (reach(s, :b_bish_hi) <<< 24)) &&& 0xFFFFFFFF
+        t10_hi = ((reach(s, :b_bish_hi) <<< 8) ||| (reach(s, :b_bish_lo) >>> 24) ||| (reach(s, :b_bish_hi) >>> 8)) &&& 0xFFFFFFFF
+        t11_lo = ((reach(s, :b_cone_lo) >>> 8) ||| (reach(s, :b_cone_hi) <<< 24)) &&& 0xFFFFFFFF
+        t11_hi = reach(s, :b_cone_hi) >>> 8
+        hits_lo = ((t10_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t10_lo >>> 1) &&& 0x7F7F7F7F) ||| ((t11_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t11_lo >>> 1) &&& 0x7F7F7F7F)
+        hits_hi = ((t10_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t10_hi >>> 1) &&& 0x7F7F7F7F) ||| ((t11_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t11_hi >>> 1) &&& 0x7F7F7F7F)
+        if net_catches(hits_lo, hits_hi, reach(s, :w_king_lo), reach(s, :w_king_hi), reach(s, :w_bish_lo), reach(s, :w_bish_hi), reach(s, :w_cone_lo), reach(s, :w_cone_hi), reach(s, :b_king_lo), reach(s, :b_king_hi), reach(s, :boxed_lo), reach(s, :boxed_hi), census(c, :w_twin_lo), census(c, :w_twin_hi)) do
+          leaks ||| @ask_white
+        else
+          leaks
+        end
+      else
+        leaks
+      end
+    leaks =
+      if (ask &&& @ask_black) != 0 do
+        t12_lo = ((reach(s, :w_bish_lo) <<< 8) ||| (reach(s, :w_bish_lo) >>> 8) ||| (reach(s, :w_bish_hi) <<< 24)) &&& 0xFFFFFFFF
+        t12_hi = ((reach(s, :w_bish_hi) <<< 8) ||| (reach(s, :w_bish_lo) >>> 24) ||| (reach(s, :w_bish_hi) >>> 8)) &&& 0xFFFFFFFF
+        t13_lo = (reach(s, :w_cone_lo) <<< 8) &&& 0xFFFFFFFF
+        t13_hi = ((reach(s, :w_cone_hi) <<< 8) ||| (reach(s, :w_cone_lo) >>> 24)) &&& 0xFFFFFFFF
+        hits_lo = ((t12_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t12_lo >>> 1) &&& 0x7F7F7F7F) ||| ((t13_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t13_lo >>> 1) &&& 0x7F7F7F7F)
+        hits_hi = ((t12_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t12_hi >>> 1) &&& 0x7F7F7F7F) ||| ((t13_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t13_hi >>> 1) &&& 0x7F7F7F7F)
+        if net_catches(hits_lo, hits_hi, reach(s, :b_king_lo), reach(s, :b_king_hi), reach(s, :b_bish_lo), reach(s, :b_bish_hi), reach(s, :b_cone_lo), reach(s, :b_cone_hi), reach(s, :w_king_lo), reach(s, :w_king_hi), reach(s, :boxed_lo), reach(s, :boxed_hi), census(c, :b_twin_lo), census(c, :b_twin_hi)) do
+          leaks ||| @ask_black
+        else
+          leaks
+        end
+      else
+        leaks
+      end
+    leaks
   end
 
   # The stalemate guard. A pawn the enemy king may take leaves the wall. It need not when taking it always
@@ -1266,8 +1297,8 @@ defmodule Mateless do
   # `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
   # squares it can never step to; block: squares a bishop's line never crosses.
   defp diagonal_meets(from, block_lo, block_hi, squares_lo, squares_hi) do
-    {t461, t462} = bishop_from(from, block_lo, block_hi)
-    ((t461 &&& squares_lo) ||| (t462 &&& squares_hi)) != 0
+    {t470, t471} = bishop_from(from, block_lo, block_hi)
+    ((t470 &&& squares_lo) ||| (t471 &&& squares_hi)) != 0
   end
 
   defp stalemate_guard(taken_lo, taken_hi, reach_lo, reach_hi, shut_lo, shut_hi, enemy_king_lo, enemy_king_hi, enemy_bishops, block_lo, block_hi) do
@@ -1307,8 +1338,8 @@ defmodule Mateless do
     if (kings_lo ||| kings_hi) != 0 and held do
       k = lsb(kings_lo, kings_hi)
       {kings_lo, kings_hi} = pop(kings_lo, kings_hi)
-      {t465, t466} = king_from(k)
-      if ((t465 &&& bnot(closed_lo)) ||| (t466 &&& bnot(closed_hi))) != 0 do
+      {t474, t475} = king_from(k)
+      if ((t474 &&& bnot(closed_lo)) ||| (t475 &&& bnot(closed_hi))) != 0 do
         held = false
         stalemate_guard_loop2(enemy_bishops, block_lo, block_hi, pawn_lo, pawn_hi, from_lo, from_hi, kings_lo, kings_hi, closed_lo, closed_hi, held)
       else
@@ -1340,18 +1371,18 @@ defmodule Mateless do
     if (census(c, :wb_lo) ||| census(c, :bb_lo) ||| census(c, :wb_hi) ||| census(c, :bb_hi)) != 0 do
       {king_lo, king_hi}
     else
-      {t467, t468} = if(white, do: (t15_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t15_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t15_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t15_lo >>> 1) &&& 0x7F7F7F7F), ((t15_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t15_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t16_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t16_hi = king_hi >>> 8; {((t16_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t16_lo >>> 1) &&& 0x7F7F7F7F), ((t16_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t16_hi >>> 1) &&& 0x7F7F7F7F)}))
-      checking_lo = t467 &&& pawns_lo
-      checking_hi = t468 &&& pawns_hi
+      {t476, t477} = if(white, do: (t14_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t14_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t14_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t14_lo >>> 1) &&& 0x7F7F7F7F), ((t14_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t14_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t15_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t15_hi = king_hi >>> 8; {((t15_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t15_lo >>> 1) &&& 0x7F7F7F7F), ((t15_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t15_hi >>> 1) &&& 0x7F7F7F7F)}))
+      checking_lo = t476 &&& pawns_lo
+      checking_hi = t477 &&& pawns_hi
       if (checking_lo ||| checking_hi) == 0 do
         {king_lo, king_hi}
       else
-        {t469, t470} = king_from(lsb(king_lo, king_hi))
-        {t471, t472} = if(not white, do: (t17_lo = (pawns_lo <<< 8) &&& 0xFFFFFFFF; t17_hi = ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t17_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t17_lo >>> 1) &&& 0x7F7F7F7F), ((t17_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t17_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t18_lo = ((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF; t18_hi = pawns_hi >>> 8; {((t18_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t18_lo >>> 1) &&& 0x7F7F7F7F), ((t18_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t18_hi >>> 1) &&& 0x7F7F7F7F)}))
-        {t473, t474} = king_from(lsb(enemy_lo, enemy_hi))
-        steps_lo = t469 &&& bnot(own_lo) &&& bnot(t471) &&& bnot(t473)
-        steps_hi = t470 &&& bnot(own_hi) &&& bnot(t472) &&& bnot(t474)
-        if (steps_lo ||| steps_hi) == 0 or ({t475, t476} = if(not white, do: (t19_lo = (checking_lo <<< 8) &&& 0xFFFFFFFF; t19_hi = ((checking_hi <<< 8) ||| (checking_lo >>> 24)) &&& 0xFFFFFFFF; {((t19_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t19_lo >>> 1) &&& 0x7F7F7F7F), ((t19_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t19_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t20_lo = ((checking_lo >>> 8) ||| (checking_hi <<< 24)) &&& 0xFFFFFFFF; t20_hi = checking_hi >>> 8; {((t20_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t20_lo >>> 1) &&& 0x7F7F7F7F), ((t20_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t20_hi >>> 1) &&& 0x7F7F7F7F)})); ((t475 &&& own_lo) ||| (t476 &&& own_hi)) != 0) do
+        {t478, t479} = king_from(lsb(king_lo, king_hi))
+        {t480, t481} = if(not white, do: (t16_lo = (pawns_lo <<< 8) &&& 0xFFFFFFFF; t16_hi = ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t16_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t16_lo >>> 1) &&& 0x7F7F7F7F), ((t16_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t16_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t17_lo = ((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF; t17_hi = pawns_hi >>> 8; {((t17_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t17_lo >>> 1) &&& 0x7F7F7F7F), ((t17_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t17_hi >>> 1) &&& 0x7F7F7F7F)}))
+        {t482, t483} = king_from(lsb(enemy_lo, enemy_hi))
+        steps_lo = t478 &&& bnot(own_lo) &&& bnot(t480) &&& bnot(t482)
+        steps_hi = t479 &&& bnot(own_hi) &&& bnot(t481) &&& bnot(t483)
+        if (steps_lo ||| steps_hi) == 0 or ({t484, t485} = if(not white, do: (t18_lo = (checking_lo <<< 8) &&& 0xFFFFFFFF; t18_hi = ((checking_hi <<< 8) ||| (checking_lo >>> 24)) &&& 0xFFFFFFFF; {((t18_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t18_lo >>> 1) &&& 0x7F7F7F7F), ((t18_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t18_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t19_lo = ((checking_lo >>> 8) ||| (checking_hi <<< 24)) &&& 0xFFFFFFFF; t19_hi = checking_hi >>> 8; {((t19_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t19_lo >>> 1) &&& 0x7F7F7F7F), ((t19_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t19_hi >>> 1) &&& 0x7F7F7F7F)})); ((t484 &&& own_lo) ||| (t485 &&& own_hi)) != 0) do
           {king_lo, king_hi}
         else
           {steps_lo, steps_hi}
@@ -1360,8 +1391,8 @@ defmodule Mateless do
     end
   end
 
-  # One level of the lock detector: walls . fixed pawns . the kings' reaches . the squares they take on
-  # . walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
+  # One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
+  # -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
   # structure leaks whichever side is asked about, otherwise the sets the net reads.
   defp lock_level(c, frozen_lo, frozen_hi) do
     out = reach()
@@ -1375,28 +1406,28 @@ defmodule Mateless do
     bk_hi = census(c, :bk_hi)
     white_frozen = frozen_lo == wk_lo and frozen_hi == wk_hi
     black_frozen = frozen_lo == bk_lo and frozen_hi == bk_hi
-    {t477, t478} = fill_north(wp_lo, wp_hi, bnot((bp_lo &&& bnot(wk_lo)) ||| frozen_lo) &&& 0xFFFFFFFF, bnot((bp_hi &&& bnot(wk_hi)) ||| frozen_hi) &&& 0xFFFFFFFF)
-    t21_lo = t477
-    t21_hi = t478
-    {t479, t480} = fill_south(bp_lo, bp_hi, bnot((wp_lo &&& bnot(bk_lo)) ||| frozen_lo) &&& 0xFFFFFFFF, bnot((wp_hi &&& bnot(bk_hi)) ||| frozen_hi) &&& 0xFFFFFFFF)
-    t22_lo = t479
-    t22_hi = t480
-    t481 = ((t21_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t21_lo >>> 1) &&& 0x7F7F7F7F)
-    if ((t22_lo &&& 0x000000FF) ||| ((t481 <<< 8) &&& t22_lo) ||| (t21_hi &&& 0xFF000000) ||| ((((((t21_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t21_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t481 >>> 24)) &&& t22_hi)) != 0 do
+    {t486, t487} = fill_north(wp_lo, wp_hi, bnot((bp_lo &&& bnot(wk_lo)) ||| frozen_lo) &&& 0xFFFFFFFF, bnot((bp_hi &&& bnot(wk_hi)) ||| frozen_hi) &&& 0xFFFFFFFF)
+    t20_lo = t486
+    t20_hi = t487
+    {t488, t489} = fill_south(bp_lo, bp_hi, bnot((wp_lo &&& bnot(bk_lo)) ||| frozen_lo) &&& 0xFFFFFFFF, bnot((wp_hi &&& bnot(bk_hi)) ||| frozen_hi) &&& 0xFFFFFFFF)
+    t21_lo = t488
+    t21_hi = t489
+    t490 = ((t20_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t20_lo >>> 1) &&& 0x7F7F7F7F)
+    if ((t21_lo &&& 0x000000FF) ||| ((t490 <<< 8) &&& t21_lo) ||| (t20_hi &&& 0xFF000000) ||| ((((((t20_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t20_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t490 >>> 24)) &&& t21_hi)) != 0 do
       {false, out}
     else
-      {t484, t485} = if(white_frozen, do: zone(wk_lo, wk_hi), else: {0, 0})
-      near_white_lo = t484
-      near_white_hi = t485
-      {t488, t489} = if(black_frozen, do: zone(bk_lo, bk_hi), else: {0, 0})
-      near_black_lo = t488
-      near_black_hi = t489
-      {t492, t493} = if((frozen_lo ||| frozen_hi) == 0 and census(c, :side) == @white, do: check_seed(c), else: {wk_lo, wk_hi})
-      w_seed_lo = t492
-      w_seed_hi = t493
-      {t496, t497} = if((frozen_lo ||| frozen_hi) == 0 and census(c, :side) == @black, do: check_seed(c), else: {bk_lo, bk_hi})
-      b_seed_lo = t496
-      b_seed_hi = t497
+      {t493, t494} = if(white_frozen, do: zone(wk_lo, wk_hi), else: {0, 0})
+      near_white_lo = t493
+      near_white_hi = t494
+      {t497, t498} = if(black_frozen, do: zone(bk_lo, bk_hi), else: {0, 0})
+      near_black_lo = t497
+      near_black_hi = t498
+      {t501, t502} = if((frozen_lo ||| frozen_hi) == 0 and census(c, :side) == @white, do: check_seed(c), else: {wk_lo, wk_hi})
+      w_seed_lo = t501
+      w_seed_hi = t502
+      {t505, t506} = if((frozen_lo ||| frozen_hi) == 0 and census(c, :side) == @black, do: check_seed(c), else: {bk_lo, bk_hi})
+      b_seed_lo = t505
+      b_seed_hi = t506
       w_fixed_lo = wp_lo
       w_fixed_hi = wp_hi
       b_fixed_lo = bp_lo
@@ -1432,38 +1463,50 @@ defmodule Mateless do
       w_wall_hi = (wp_hi &&& bnot(b_take_hi &&& bnot(w_guard_hi))) ||| frozen_hi
       b_wall_lo = (bp_lo &&& bnot(w_take_lo &&& bnot(b_guard_lo))) ||| frozen_lo
       b_wall_hi = (bp_hi &&& bnot(w_take_hi &&& bnot(b_guard_hi))) ||| frozen_hi
-      t498 = b_wall_hi ||| w_fixed_hi
-      wf_lo = w_fixed_lo &&& w_wall_lo &&& (((b_wall_lo ||| w_fixed_lo) >>> 8) ||| (t498 <<< 24))
-      wf_hi = w_fixed_hi &&& w_wall_hi &&& (t498 >>> 8)
-      t499 = w_wall_lo ||| b_fixed_lo
-      bf_lo = b_fixed_lo &&& b_wall_lo &&& (t499 <<< 8)
-      bf_hi = b_fixed_hi &&& b_wall_hi &&& (((w_wall_hi ||| b_fixed_hi) <<< 8) ||| (t499 >>> 24))
+      t507 = b_wall_hi ||| w_fixed_hi
+      wf_lo = w_fixed_lo &&& w_wall_lo &&& (((b_wall_lo ||| w_fixed_lo) >>> 8) ||| (t507 <<< 24))
+      wf_hi = w_fixed_hi &&& w_wall_hi &&& (t507 >>> 8)
+      t508 = w_wall_lo ||| b_fixed_lo
+      bf_lo = b_fixed_lo &&& b_wall_lo &&& (t508 <<< 8)
+      bf_hi = b_fixed_hi &&& b_wall_hi &&& (((w_wall_hi ||| b_fixed_hi) <<< 8) ||| (t508 >>> 24))
       if w_wall_lo == w_wall_before_lo and w_wall_hi == w_wall_before_hi and b_wall_lo == b_wall_before_lo and b_wall_hi == b_wall_before_hi and wf_lo == w_fixed_lo and wf_hi == w_fixed_hi and bf_lo == b_fixed_lo and bf_hi == b_fixed_hi do
         lock_level_next1(c, out, wp_lo, wp_hi, bp_lo, bp_hi, near_white_lo, near_white_hi, near_black_lo, near_black_hi, w_seed_lo, w_seed_hi, b_seed_lo, b_seed_hi, w_fixed_lo, w_fixed_hi, b_fixed_lo, b_fixed_hi, w_king_lo, w_king_hi, b_king_lo, b_king_hi, w_wall_lo, w_wall_hi, b_wall_lo, b_wall_hi, w_guard_lo, w_guard_hi, b_guard_lo, b_guard_hi)
       else
-        t23_lo = ((bf_lo >>> 8) ||| (bf_hi <<< 24)) &&& 0xFFFFFFFF
-        t23_hi = bf_hi >>> 8
-        b_hits_lo = ((t23_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t23_lo >>> 1) &&& 0x7F7F7F7F)
-        b_hits_hi = ((t23_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t23_hi >>> 1) &&& 0x7F7F7F7F)
-        t24_lo = (wf_lo <<< 8) &&& 0xFFFFFFFF
-        t24_hi = ((wf_hi <<< 8) ||| (wf_lo >>> 24)) &&& 0xFFFFFFFF
-        w_hits_lo = ((t24_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t24_lo >>> 1) &&& 0x7F7F7F7F)
-        w_hits_hi = ((t24_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t24_hi >>> 1) &&& 0x7F7F7F7F)
-        {w_lo, w_hi} = fill_king(w_king_lo, w_king_hi, bnot(wf_lo ||| b_hits_lo ||| near_black_lo) &&& 0xFFFFFFFF, bnot(wf_hi ||| b_hits_hi ||| near_black_hi) &&& 0xFFFFFFFF)
-        {b_lo, b_hi} = fill_king(b_king_lo, b_king_hi, bnot(bf_lo ||| w_hits_lo ||| near_white_lo) &&& 0xFFFFFFFF, bnot(bf_hi ||| w_hits_hi ||| near_white_hi) &&& 0xFFFFFFFF)
+        t22_lo = ((bf_lo >>> 8) ||| (bf_hi <<< 24)) &&& 0xFFFFFFFF
+        t22_hi = bf_hi >>> 8
+        b_hits_lo = ((t22_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t22_lo >>> 1) &&& 0x7F7F7F7F)
+        b_hits_hi = ((t22_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t22_hi >>> 1) &&& 0x7F7F7F7F)
+        t23_lo = (wf_lo <<< 8) &&& 0xFFFFFFFF
+        t23_hi = (wf_hi <<< 8) ||| (wf_lo >>> 24)
+        w_hits_lo = ((t23_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t23_lo >>> 1) &&& 0x7F7F7F7F)
+        w_hits_hi = ((t23_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t23_hi >>> 1) &&& 0x7F7F7F7F)
+        w_lo = w_king_lo
+        w_hi = w_king_hi
+        b_lo = b_king_lo
+        b_hi = b_king_hi
+        w_open_lo = bnot(wf_lo ||| b_hits_lo ||| near_black_lo) &&& 0xFFFFFFFF
+        w_open_hi = bnot(wf_hi ||| b_hits_hi ||| near_black_hi) &&& 0xFFFFFFFF
+        b_open_lo = bnot(bf_lo ||| w_hits_lo ||| near_white_lo) &&& 0xFFFFFFFF
+        b_open_hi = bnot(bf_hi ||| w_hits_hi ||| near_white_hi) &&& 0xFFFFFFFF
+        {t509, t510} = fill_king(w_lo, w_hi, w_open_lo, w_open_hi)
+        w_lo = t509
+        w_hi = t510
+        {t511, t512} = fill_king(b_lo, b_hi, b_open_lo, b_open_hi)
+        b_lo = t511
+        b_hi = t512
         if (white_frozen and (w_lo != wk_lo or w_hi != wk_hi)) or (black_frozen and (b_lo != bk_lo or b_hi != bk_hi)) do
           {false, out}   # the frozen king can move
         else
-          t25_lo = b_take_lo ||| b_lo
-          t25_hi = b_take_hi ||| b_hi
-          {t504, t505} = fill_south(t25_lo &&& bnot(b_wall_lo), t25_hi &&& bnot(b_wall_hi), bnot(b_wall_lo) &&& 0xFFFFFFFF, bnot(b_wall_hi) &&& 0xFFFFFFFF)
-          bt_lo = (t25_lo ||| (t504 >>> 8) ||| (t505 <<< 24)) &&& 0xFFFFFFFF
-          bt_hi = t25_hi ||| (t505 >>> 8)
-          t26_lo = w_take_lo ||| w_lo
-          t26_hi = w_take_hi ||| w_hi
-          {t506, t507} = fill_north(t26_lo &&& bnot(w_wall_lo), t26_hi &&& bnot(w_wall_hi), bnot(w_wall_lo) &&& 0xFFFFFFFF, bnot(w_wall_hi) &&& 0xFFFFFFFF)
-          wt_lo = (t26_lo ||| (t506 <<< 8)) &&& 0xFFFFFFFF
-          wt_hi = (t26_hi ||| (t507 <<< 8) ||| (t506 >>> 24)) &&& 0xFFFFFFFF
+          t24_lo = b_take_lo ||| b_lo
+          t24_hi = b_take_hi ||| b_hi
+          {t513, t514} = fill_south(t24_lo &&& bnot(b_wall_lo), t24_hi &&& bnot(b_wall_hi), bnot(b_wall_lo) &&& 0xFFFFFFFF, bnot(b_wall_hi) &&& 0xFFFFFFFF)
+          bt_lo = (t24_lo ||| (t513 >>> 8) ||| (t514 <<< 24)) &&& 0xFFFFFFFF
+          bt_hi = t24_hi ||| (t514 >>> 8)
+          t25_lo = w_take_lo ||| w_lo
+          t25_hi = w_take_hi ||| w_hi
+          {t515, t516} = fill_north(t25_lo &&& bnot(w_wall_lo), t25_hi &&& bnot(w_wall_hi), bnot(w_wall_lo) &&& 0xFFFFFFFF, bnot(w_wall_hi) &&& 0xFFFFFFFF)
+          wt_lo = (t25_lo ||| (t515 <<< 8)) &&& 0xFFFFFFFF
+          wt_hi = (t25_hi ||| (t516 <<< 8) ||| (t515 >>> 24)) &&& 0xFFFFFFFF
           block_lo = wf_lo ||| bf_lo
           block_hi = wf_hi ||| bf_hi
           w_taken_lo = wp_lo &&& bt_lo &&& wf_lo
@@ -1476,18 +1519,18 @@ defmodule Mateless do
           bg_hi = 0
           {wg_lo, wg_hi} =
             if (census(c, :wb_lo) ||| census(c, :wb_hi)) == 0 and (w_taken_lo ||| w_taken_hi) != 0 and wp_lo == wf_lo and wp_hi == wf_hi do
-              {t508, t509} = stalemate_guard(w_taken_lo, w_taken_hi, w_lo, w_hi, wf_lo ||| b_hits_lo, wf_hi ||| b_hits_hi, b_lo, b_hi, (census(c, :bb_lo) ||| census(c, :bb_hi)) != 0, block_lo, block_hi)
-              wg_lo = t508
-              wg_hi = t509
+              {t517, t518} = stalemate_guard(w_taken_lo, w_taken_hi, w_lo, w_hi, wf_lo ||| b_hits_lo, wf_hi ||| b_hits_hi, b_lo, b_hi, (census(c, :bb_lo) ||| census(c, :bb_hi)) != 0, block_lo, block_hi)
+              wg_lo = t517
+              wg_hi = t518
               {wg_lo, wg_hi}
             else
               {wg_lo, wg_hi}
             end
           {bg_lo, bg_hi} =
             if (census(c, :bb_lo) ||| census(c, :bb_hi)) == 0 and (b_taken_lo ||| b_taken_hi) != 0 and bp_lo == bf_lo and bp_hi == bf_hi do
-              {t510, t511} = stalemate_guard(b_taken_lo, b_taken_hi, b_lo, b_hi, bf_lo ||| w_hits_lo, bf_hi ||| w_hits_hi, w_lo, w_hi, (census(c, :wb_lo) ||| census(c, :wb_hi)) != 0, block_lo, block_hi)
-              bg_lo = t510
-              bg_hi = t511
+              {t519, t520} = stalemate_guard(b_taken_lo, b_taken_hi, b_lo, b_hi, bf_lo ||| w_hits_lo, bf_hi ||| w_hits_hi, w_lo, w_hi, (census(c, :wb_lo) ||| census(c, :wb_hi)) != 0, block_lo, block_hi)
+              bg_lo = t519
+              bg_hi = t520
               {bg_lo, bg_hi}
             else
               {bg_lo, bg_hi}
@@ -1520,16 +1563,24 @@ defmodule Mateless do
   defp lock_level_next1(c, out, wp_lo, wp_hi, bp_lo, bp_hi, near_white_lo, near_white_hi, near_black_lo, near_black_hi, w_seed_lo, w_seed_hi, b_seed_lo, b_seed_hi, w_fixed_lo, w_fixed_hi, b_fixed_lo, b_fixed_hi, w_king_lo, w_king_hi, b_king_lo, b_king_hi, w_wall_lo, w_wall_hi, b_wall_lo, b_wall_hi, w_guard_lo, w_guard_hi, b_guard_lo, b_guard_hi) do
     {w_king_lo, w_king_hi, b_king_lo, b_king_hi} =
       if (w_guard_lo ||| b_guard_lo ||| w_guard_hi ||| b_guard_hi) != 0 do
-        t27_lo = ((b_fixed_lo >>> 8) ||| (b_fixed_hi <<< 24)) &&& 0xFFFFFFFF
-        t27_hi = b_fixed_hi >>> 8
-        {t512, t513} = fill_king(w_seed_lo, w_seed_hi, bnot(w_fixed_lo ||| ((t27_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t27_lo >>> 1) &&& 0x7F7F7F7F) ||| near_black_lo ||| (bp_lo &&& b_guard_lo)) &&& 0xFFFFFFFF, bnot(w_fixed_hi ||| ((t27_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t27_hi >>> 1) &&& 0x7F7F7F7F) ||| near_black_hi ||| (bp_hi &&& b_guard_hi)) &&& 0xFFFFFFFF)
-        w_king_lo = t512
-        w_king_hi = t513
-        t28_lo = (w_fixed_lo <<< 8) &&& 0xFFFFFFFF
-        t28_hi = ((w_fixed_hi <<< 8) ||| (w_fixed_lo >>> 24)) &&& 0xFFFFFFFF
-        {t514, t515} = fill_king(b_seed_lo, b_seed_hi, bnot(b_fixed_lo ||| ((t28_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t28_lo >>> 1) &&& 0x7F7F7F7F) ||| near_white_lo ||| (wp_lo &&& w_guard_lo)) &&& 0xFFFFFFFF, bnot(b_fixed_hi ||| ((t28_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t28_hi >>> 1) &&& 0x7F7F7F7F) ||| near_white_hi ||| (wp_hi &&& w_guard_hi)) &&& 0xFFFFFFFF)
-        b_king_lo = t514
-        b_king_hi = t515
+        t26_lo = ((b_fixed_lo >>> 8) ||| (b_fixed_hi <<< 24)) &&& 0xFFFFFFFF
+        t26_hi = b_fixed_hi >>> 8
+        w_open_lo = bnot(w_fixed_lo ||| ((t26_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t26_lo >>> 1) &&& 0x7F7F7F7F) ||| near_black_lo ||| (bp_lo &&& b_guard_lo)) &&& 0xFFFFFFFF
+        w_open_hi = bnot(w_fixed_hi ||| ((t26_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t26_hi >>> 1) &&& 0x7F7F7F7F) ||| near_black_hi ||| (bp_hi &&& b_guard_hi)) &&& 0xFFFFFFFF
+        t27_lo = (w_fixed_lo <<< 8) &&& 0xFFFFFFFF
+        t27_hi = ((w_fixed_hi <<< 8) ||| (w_fixed_lo >>> 24)) &&& 0xFFFFFFFF
+        b_open_lo = bnot(b_fixed_lo ||| ((t27_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t27_lo >>> 1) &&& 0x7F7F7F7F) ||| near_white_lo ||| (wp_lo &&& w_guard_lo)) &&& 0xFFFFFFFF
+        b_open_hi = bnot(b_fixed_hi ||| ((t27_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t27_hi >>> 1) &&& 0x7F7F7F7F) ||| near_white_hi ||| (wp_hi &&& w_guard_hi)) &&& 0xFFFFFFFF
+        w_king_lo = w_seed_lo
+        w_king_hi = w_seed_hi
+        b_king_lo = b_seed_lo
+        b_king_hi = b_seed_hi
+        {t521, t522} = fill_king(w_king_lo, w_king_hi, w_open_lo, w_open_hi)
+        w_king_lo = t521
+        w_king_hi = t522
+        {t523, t524} = fill_king(b_king_lo, b_king_hi, b_open_lo, b_open_hi)
+        b_king_lo = t523
+        b_king_hi = t524
         {w_king_lo, w_king_hi, b_king_lo, b_king_hi}
       else
         {w_king_lo, w_king_hi, b_king_lo, b_king_hi}
@@ -1540,22 +1591,24 @@ defmodule Mateless do
     w_bish_hi = census(c, :wb_hi)
     b_bish_lo = census(c, :bb_lo)
     b_bish_hi = census(c, :bb_hi)
-    t520 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)
-    if ((b_cone_lo &&& 0x000000FF) ||| ((t520 <<< 8) &&& b_cone_lo) ||| (w_cone_hi &&& 0xFF000000) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t520 >>> 24)) &&& b_cone_hi)) != 0 do
+    t529 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)
+    if ((b_cone_lo &&& 0x000000FF) ||| ((t529 <<< 8) &&& b_cone_lo) ||| (w_cone_hi &&& 0xFF000000) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t529 >>> 24)) &&& b_cone_hi)) != 0 do
       {false, out}
     else
       if (w_bish_lo ||| b_bish_lo ||| w_bish_hi ||| b_bish_hi) != 0 do
-        {t521, t522} = fill_bishops(w_bish_lo, w_bish_hi, bnot(w_fixed_lo ||| b_fixed_lo) &&& 0xFFFFFFFF, bnot(w_fixed_hi ||| b_fixed_hi) &&& 0xFFFFFFFF)
-        w_bish_lo = t521
-        w_bish_hi = t522
-        {t523, t524} = fill_bishops(b_bish_lo, b_bish_hi, bnot(w_fixed_lo ||| b_fixed_lo) &&& 0xFFFFFFFF, bnot(w_fixed_hi ||| b_fixed_hi) &&& 0xFFFFFFFF)
-        b_bish_lo = t523
-        b_bish_hi = t524
-        t29_lo = ((w_bish_lo <<< 8) ||| (w_bish_lo >>> 8) ||| (w_bish_hi <<< 24)) &&& 0xFFFFFFFF   # a bishop meets a pawn's path
-        t29_hi = ((w_bish_hi <<< 8) ||| (w_bish_lo >>> 24) ||| (w_bish_hi >>> 8)) &&& 0xFFFFFFFF
-        t30_lo = ((b_bish_lo <<< 8) ||| (b_bish_lo >>> 8) ||| (b_bish_hi <<< 24)) &&& 0xFFFFFFFF
-        t30_hi = ((b_bish_hi <<< 8) ||| (b_bish_lo >>> 24) ||| (b_bish_hi >>> 8)) &&& 0xFFFFFFFF
-        if (((((t29_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t29_lo >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_lo) ||| ((((t30_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t30_lo >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_lo) ||| ((((t29_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t29_hi >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_hi) ||| ((((t30_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t30_hi >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_hi)) != 0 do
+        open_lo = bnot(w_fixed_lo ||| b_fixed_lo) &&& 0xFFFFFFFF
+        open_hi = bnot(w_fixed_hi ||| b_fixed_hi) &&& 0xFFFFFFFF
+        {t530, t531} = fill_bishops(w_bish_lo, w_bish_hi, open_lo, open_hi)
+        w_bish_lo = t530
+        w_bish_hi = t531
+        {t532, t533} = fill_bishops(b_bish_lo, b_bish_hi, open_lo, open_hi)
+        b_bish_lo = t532
+        b_bish_hi = t533
+        t28_lo = ((w_bish_lo <<< 8) ||| (w_bish_lo >>> 8) ||| (w_bish_hi <<< 24)) &&& 0xFFFFFFFF   # a bishop meets a pawn's path
+        t28_hi = ((w_bish_hi <<< 8) ||| (w_bish_lo >>> 24) ||| (w_bish_hi >>> 8)) &&& 0xFFFFFFFF
+        t29_lo = ((b_bish_lo <<< 8) ||| (b_bish_lo >>> 8) ||| (b_bish_hi <<< 24)) &&& 0xFFFFFFFF
+        t29_hi = ((b_bish_hi <<< 8) ||| (b_bish_lo >>> 24) ||| (b_bish_hi >>> 8)) &&& 0xFFFFFFFF
+        if (((((t28_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t28_lo >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_lo) ||| ((((t29_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t29_lo >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_lo) ||| ((((t28_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t28_hi >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_hi) ||| ((((t29_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t29_hi >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_hi)) != 0 do
           {false, out}
         else
           lock_level_next2(out, w_king_lo, w_king_hi, b_king_lo, b_king_hi, w_cone_lo, w_cone_hi, b_cone_lo, b_cone_hi, w_bish_lo, w_bish_hi, b_bish_lo, b_bish_hi)
@@ -1595,20 +1648,20 @@ defmodule Mateless do
     wall_hi = family(g, :wall_hi) ||| frozen_hi
     white_frozen = frozen_lo == wk_lo and frozen_hi == wk_hi
     black_frozen = frozen_lo == bk_lo and frozen_hi == bk_hi
-    {t527, t528} = if(white_frozen, do: zone(wk_lo, wk_hi), else: {0, 0})
-    near_white_lo = t527
-    near_white_hi = t528
-    {t531, t532} = if(black_frozen, do: zone(bk_lo, bk_hi), else: {0, 0})
-    near_black_lo = t531
-    near_black_hi = t532
-    {t533, t534} = fill_north(wp_lo, wp_hi, bnot((bp_lo &&& bnot(family(g, :w_take_lo))) ||| wall_lo) &&& 0xFFFFFFFF, bnot((bp_hi &&& bnot(family(g, :w_take_hi))) ||| wall_hi) &&& 0xFFFFFFFF)
-    t31_lo = t533
-    t31_hi = t534
-    {t535, t536} = fill_south(bp_lo, bp_hi, bnot((wp_lo &&& bnot(family(g, :b_take_lo))) ||| wall_lo) &&& 0xFFFFFFFF, bnot((wp_hi &&& bnot(family(g, :b_take_hi))) ||| wall_hi) &&& 0xFFFFFFFF)
-    t32_lo = t535
-    t32_hi = t536
-    t537 = ((t31_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t31_lo >>> 1) &&& 0x7F7F7F7F)
-    if ((t32_lo &&& 0x000000FF) ||| ((t537 <<< 8) &&& t32_lo) ||| (t31_hi &&& 0xFF000000) ||| ((((((t31_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t31_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t537 >>> 24)) &&& t32_hi)) != 0 do
+    {t536, t537} = if(white_frozen, do: zone(wk_lo, wk_hi), else: {0, 0})
+    near_white_lo = t536
+    near_white_hi = t537
+    {t540, t541} = if(black_frozen, do: zone(bk_lo, bk_hi), else: {0, 0})
+    near_black_lo = t540
+    near_black_hi = t541
+    {t542, t543} = fill_north(wp_lo, wp_hi, bnot((bp_lo &&& bnot(family(g, :w_take_lo))) ||| wall_lo) &&& 0xFFFFFFFF, bnot((bp_hi &&& bnot(family(g, :w_take_hi))) ||| wall_hi) &&& 0xFFFFFFFF)
+    t30_lo = t542
+    t30_hi = t543
+    {t544, t545} = fill_south(bp_lo, bp_hi, bnot((wp_lo &&& bnot(family(g, :b_take_lo))) ||| wall_lo) &&& 0xFFFFFFFF, bnot((wp_hi &&& bnot(family(g, :b_take_hi))) ||| wall_hi) &&& 0xFFFFFFFF)
+    t31_lo = t544
+    t31_hi = t545
+    t546 = ((t30_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t30_lo >>> 1) &&& 0x7F7F7F7F)
+    if ((t31_lo &&& 0x000000FF) ||| ((t546 <<< 8) &&& t31_lo) ||| (t30_hi &&& 0xFF000000) ||| ((((((t30_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t30_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t546 >>> 24)) &&& t31_hi)) != 0 do
       {false, g}
     else
       w_fixed_lo = wp_lo
@@ -1642,34 +1695,46 @@ defmodule Mateless do
       w_wall_hi = (wp_hi &&& bnot(b_take_hi)) ||| wall_hi
       b_wall_lo = (bp_lo &&& bnot(w_take_lo)) ||| wall_lo
       b_wall_hi = (bp_hi &&& bnot(w_take_hi)) ||| wall_hi
-      t538 = b_wall_hi ||| w_fixed_hi
-      wf_lo = w_fixed_lo &&& w_wall_lo &&& (((b_wall_lo ||| w_fixed_lo) >>> 8) ||| (t538 <<< 24))
-      wf_hi = w_fixed_hi &&& w_wall_hi &&& (t538 >>> 8)
-      t539 = w_wall_lo ||| b_fixed_lo
-      bf_lo = b_fixed_lo &&& b_wall_lo &&& (t539 <<< 8)
-      bf_hi = b_fixed_hi &&& b_wall_hi &&& (((w_wall_hi ||| b_fixed_hi) <<< 8) ||| (t539 >>> 24))
+      t547 = b_wall_hi ||| w_fixed_hi
+      wf_lo = w_fixed_lo &&& w_wall_lo &&& (((b_wall_lo ||| w_fixed_lo) >>> 8) ||| (t547 <<< 24))
+      wf_hi = w_fixed_hi &&& w_wall_hi &&& (t547 >>> 8)
+      t548 = w_wall_lo ||| b_fixed_lo
+      bf_lo = b_fixed_lo &&& b_wall_lo &&& (t548 <<< 8)
+      bf_hi = b_fixed_hi &&& b_wall_hi &&& (((w_wall_hi ||| b_fixed_hi) <<< 8) ||| (t548 >>> 24))
       if w_wall_lo == w_wall_before_lo and w_wall_hi == w_wall_before_hi and b_wall_lo == b_wall_before_lo and b_wall_hi == b_wall_before_hi and wf_lo == w_fixed_lo and wf_hi == w_fixed_hi and bf_lo == b_fixed_lo and bf_hi == b_fixed_hi do
         family_level_next1(g, wp_lo, wp_hi, bp_lo, bp_hi, w_fixed_lo, w_fixed_hi, b_fixed_lo, b_fixed_hi, w_king_lo, w_king_hi, b_king_lo, b_king_hi, w_take_lo, w_take_hi, b_take_lo, b_take_hi, w_wall_lo, w_wall_hi, b_wall_lo, b_wall_hi)
       else
-        t33_lo = ((bf_lo >>> 8) ||| (bf_hi <<< 24)) &&& 0xFFFFFFFF
-        t33_hi = bf_hi >>> 8
-        {w_lo, w_hi} = fill_king(w_king_lo, w_king_hi, bnot(wf_lo ||| ((t33_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t33_lo >>> 1) &&& 0x7F7F7F7F) ||| near_black_lo) &&& 0xFFFFFFFF, bnot(wf_hi ||| ((t33_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t33_hi >>> 1) &&& 0x7F7F7F7F) ||| near_black_hi) &&& 0xFFFFFFFF)
-        t34_lo = (wf_lo <<< 8) &&& 0xFFFFFFFF
-        t34_hi = ((wf_hi <<< 8) ||| (wf_lo >>> 24)) &&& 0xFFFFFFFF
-        {b_lo, b_hi} = fill_king(b_king_lo, b_king_hi, bnot(bf_lo ||| ((t34_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t34_lo >>> 1) &&& 0x7F7F7F7F) ||| near_white_lo) &&& 0xFFFFFFFF, bnot(bf_hi ||| ((t34_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t34_hi >>> 1) &&& 0x7F7F7F7F) ||| near_white_hi) &&& 0xFFFFFFFF)
+        w_lo = w_king_lo
+        w_hi = w_king_hi
+        b_lo = b_king_lo
+        b_hi = b_king_hi
+        t32_lo = ((bf_lo >>> 8) ||| (bf_hi <<< 24)) &&& 0xFFFFFFFF
+        t32_hi = bf_hi >>> 8
+        w_open_lo = bnot(wf_lo ||| ((t32_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t32_lo >>> 1) &&& 0x7F7F7F7F) ||| near_black_lo) &&& 0xFFFFFFFF
+        w_open_hi = bnot(wf_hi ||| ((t32_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t32_hi >>> 1) &&& 0x7F7F7F7F) ||| near_black_hi) &&& 0xFFFFFFFF
+        t33_lo = (wf_lo <<< 8) &&& 0xFFFFFFFF
+        t33_hi = (wf_hi <<< 8) ||| (wf_lo >>> 24)
+        b_open_lo = bnot(bf_lo ||| ((t33_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t33_lo >>> 1) &&& 0x7F7F7F7F) ||| near_white_lo) &&& 0xFFFFFFFF
+        b_open_hi = bnot(bf_hi ||| ((t33_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t33_hi >>> 1) &&& 0x7F7F7F7F) ||| near_white_hi) &&& 0xFFFFFFFF
+        {t549, t550} = fill_king(w_lo, w_hi, w_open_lo, w_open_hi)
+        w_lo = t549
+        w_hi = t550
+        {t551, t552} = fill_king(b_lo, b_hi, b_open_lo, b_open_hi)
+        b_lo = t551
+        b_hi = t552
         if (white_frozen and (w_lo != wk_lo or w_hi != wk_hi)) or (black_frozen and (b_lo != bk_lo or b_hi != bk_hi)) do
           {false, g}
         else
-          t35_lo = b_take_lo ||| b_lo
-          t35_hi = b_take_hi ||| b_hi
-          {t544, t545} = fill_south(t35_lo &&& bnot(b_wall_lo), t35_hi &&& bnot(b_wall_hi), bnot(b_wall_lo) &&& 0xFFFFFFFF, bnot(b_wall_hi) &&& 0xFFFFFFFF)
-          bt_lo = (t35_lo ||| (t544 >>> 8) ||| (t545 <<< 24)) &&& 0xFFFFFFFF
-          bt_hi = t35_hi ||| (t545 >>> 8)
-          t36_lo = w_take_lo ||| w_lo
-          t36_hi = w_take_hi ||| w_hi
-          {t546, t547} = fill_north(t36_lo &&& bnot(w_wall_lo), t36_hi &&& bnot(w_wall_hi), bnot(w_wall_lo) &&& 0xFFFFFFFF, bnot(w_wall_hi) &&& 0xFFFFFFFF)
-          wt_lo = (t36_lo ||| (t546 <<< 8)) &&& 0xFFFFFFFF
-          wt_hi = (t36_hi ||| (t547 <<< 8) ||| (t546 >>> 24)) &&& 0xFFFFFFFF
+          t34_lo = b_take_lo ||| b_lo
+          t34_hi = b_take_hi ||| b_hi
+          {t553, t554} = fill_south(t34_lo &&& bnot(b_wall_lo), t34_hi &&& bnot(b_wall_hi), bnot(b_wall_lo) &&& 0xFFFFFFFF, bnot(b_wall_hi) &&& 0xFFFFFFFF)
+          bt_lo = (t34_lo ||| (t553 >>> 8) ||| (t554 <<< 24)) &&& 0xFFFFFFFF
+          bt_hi = t34_hi ||| (t554 >>> 8)
+          t35_lo = w_take_lo ||| w_lo
+          t35_hi = w_take_hi ||| w_hi
+          {t555, t556} = fill_north(t35_lo &&& bnot(w_wall_lo), t35_hi &&& bnot(w_wall_hi), bnot(w_wall_lo) &&& 0xFFFFFFFF, bnot(w_wall_hi) &&& 0xFFFFFFFF)
+          wt_lo = (t35_lo ||| (t555 <<< 8)) &&& 0xFFFFFFFF
+          wt_hi = (t35_hi ||| (t556 <<< 8) ||| (t555 >>> 24)) &&& 0xFFFFFFFF
           changed = wf_lo != w_fixed_lo or wf_hi != w_fixed_hi or bf_lo != b_fixed_lo or bf_hi != b_fixed_hi or w_lo != w_king_lo or w_hi != w_king_hi or b_lo != b_king_lo or b_hi != b_king_hi or bt_lo != b_take_lo or bt_hi != b_take_hi or wt_lo != w_take_lo or wt_hi != w_take_hi
           w_fixed_lo = wf_lo
           w_fixed_hi = wf_hi
@@ -1698,22 +1763,24 @@ defmodule Mateless do
     w_bish_hi = family(g, :w_bish_hi)
     b_bish_lo = family(g, :b_bish_lo)
     b_bish_hi = family(g, :b_bish_hi)
-    t552 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)
-    if ((b_cone_lo &&& 0x000000FF) ||| ((t552 <<< 8) &&& b_cone_lo) ||| (w_cone_hi &&& 0xFF000000) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t552 >>> 24)) &&& b_cone_hi)) != 0 do
+    t561 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)
+    if ((b_cone_lo &&& 0x000000FF) ||| ((t561 <<< 8) &&& b_cone_lo) ||| (w_cone_hi &&& 0xFF000000) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t561 >>> 24)) &&& b_cone_hi)) != 0 do
       {false, g}
     else
       if (w_bish_lo ||| b_bish_lo ||| w_bish_hi ||| b_bish_hi) != 0 do
-        {t553, t554} = fill_bishops(w_bish_lo, w_bish_hi, bnot(w_fixed_lo ||| b_fixed_lo) &&& 0xFFFFFFFF, bnot(w_fixed_hi ||| b_fixed_hi) &&& 0xFFFFFFFF)
-        w_bish_lo = t553
-        w_bish_hi = t554
-        {t555, t556} = fill_bishops(b_bish_lo, b_bish_hi, bnot(w_fixed_lo ||| b_fixed_lo) &&& 0xFFFFFFFF, bnot(w_fixed_hi ||| b_fixed_hi) &&& 0xFFFFFFFF)
-        b_bish_lo = t555
-        b_bish_hi = t556
-        t37_lo = ((w_bish_lo <<< 8) ||| (w_bish_lo >>> 8) ||| (w_bish_hi <<< 24)) &&& 0xFFFFFFFF
-        t37_hi = ((w_bish_hi <<< 8) ||| (w_bish_lo >>> 24) ||| (w_bish_hi >>> 8)) &&& 0xFFFFFFFF
-        t38_lo = ((b_bish_lo <<< 8) ||| (b_bish_lo >>> 8) ||| (b_bish_hi <<< 24)) &&& 0xFFFFFFFF
-        t38_hi = ((b_bish_hi <<< 8) ||| (b_bish_lo >>> 24) ||| (b_bish_hi >>> 8)) &&& 0xFFFFFFFF
-        if (((((t37_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t37_lo >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_lo) ||| ((((t38_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t38_lo >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_lo) ||| ((((t37_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t37_hi >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_hi) ||| ((((t38_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t38_hi >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_hi)) != 0 do
+        open_lo = bnot(w_fixed_lo ||| b_fixed_lo) &&& 0xFFFFFFFF
+        open_hi = bnot(w_fixed_hi ||| b_fixed_hi) &&& 0xFFFFFFFF
+        {t562, t563} = fill_bishops(w_bish_lo, w_bish_hi, open_lo, open_hi)
+        w_bish_lo = t562
+        w_bish_hi = t563
+        {t564, t565} = fill_bishops(b_bish_lo, b_bish_hi, open_lo, open_hi)
+        b_bish_lo = t564
+        b_bish_hi = t565
+        t36_lo = ((w_bish_lo <<< 8) ||| (w_bish_lo >>> 8) ||| (w_bish_hi <<< 24)) &&& 0xFFFFFFFF
+        t36_hi = ((w_bish_hi <<< 8) ||| (w_bish_lo >>> 24) ||| (w_bish_hi >>> 8)) &&& 0xFFFFFFFF
+        t37_lo = ((b_bish_lo <<< 8) ||| (b_bish_lo >>> 8) ||| (b_bish_hi <<< 24)) &&& 0xFFFFFFFF
+        t37_hi = ((b_bish_hi <<< 8) ||| (b_bish_lo >>> 24) ||| (b_bish_hi >>> 8)) &&& 0xFFFFFFFF
+        if (((((t36_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t36_lo >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_lo) ||| ((((t37_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t37_lo >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_lo) ||| ((((t36_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t36_hi >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_hi) ||| ((((t37_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t37_hi >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_hi)) != 0 do
           {false, g}
         else
           family_level_next2(g, w_fixed_lo, w_fixed_hi, b_fixed_lo, b_fixed_hi, w_king_lo, w_king_hi, b_king_lo, b_king_hi, w_take_lo, w_take_hi, b_take_lo, b_take_hi, w_cone_lo, w_cone_hi, b_cone_lo, b_cone_hi, w_bish_lo, w_bish_hi, b_bish_lo, b_bish_hi)
@@ -1732,8 +1799,8 @@ defmodule Mateless do
   # A family's level and nets: of the sides in ask, those it does not leak to. held: the pawns of the pairs
   # that have not moved; they must be fixed.
   defp family_proves(c, g, frozen_lo, frozen_hi, held_lo, held_hi, ask) do
-    {t1272, g} = family_level(c, g, frozen_lo, frozen_hi)
-    if not t1272 do
+    {t1283, g} = family_level(c, g, frozen_lo, frozen_hi)
+    if not t1283 do
       {0, g}
     else
       if ((held_lo &&& bnot(family(g, :w_fixed_lo) ||| family(g, :b_fixed_lo))) ||| (held_hi &&& bnot(family(g, :w_fixed_hi) ||| family(g, :b_fixed_hi)))) != 0 do
@@ -1773,8 +1840,8 @@ defmodule Mateless do
         held_hi = 0
         rest = f
         {g, held_lo, held_hi} = families_prove_loop3(0, k, sets, gap, f, g, held_lo, held_hi, rest)
-        {t1274, g} = family_proves(c, g, frozen_lo, frozen_hi, held_lo, held_hi, ask)
-        ask = t1274
+        {t1285, g} = family_proves(c, g, frozen_lo, frozen_hi, held_lo, held_hi, ask)
+        ask = t1285
         sets = Map.put(sets, 6 * f, {family(g, :w_king_lo), family(g, :w_king_hi)})
         sets = Map.put(sets, 6 * f + 1, {family(g, :b_king_lo), family(g, :b_king_hi)})
         sets = Map.put(sets, 6 * f + 2, {family(g, :w_take_lo), family(g, :w_take_hi)})
@@ -1791,51 +1858,51 @@ defmodule Mateless do
   defp families_prove_loop3(i, k, sets, gap, f, g, held_lo, held_hi, rest) do
     if i < k do
       state = rem(rest, 3)
-      {t562, t563} = if(state == 1, do: ({t558, t559} = elem(gap, i); {((t558 >>> 8) ||| (t559 <<< 24)) &&& 0xFFFFFFFF, t559 >>> 8}), else: ({t560, t561} = elem(gap, i); {(t560 <<< 8) &&& 0xFFFFFFFF, ((t561 <<< 8) ||| (t560 >>> 24)) &&& 0xFFFFFFFF}))
-      pawn_lo = t562
-      pawn_hi = t563
+      {t571, t572} = if(state == 1, do: ({t567, t568} = elem(gap, i); {((t567 >>> 8) ||| (t568 <<< 24)) &&& 0xFFFFFFFF, t568 >>> 8}), else: ({t569, t570} = elem(gap, i); {(t569 <<< 8) &&& 0xFFFFFFFF, ((t570 <<< 8) ||| (t569 >>> 24)) &&& 0xFFFFFFFF}))
+      pawn_lo = t571
+      pawn_hi = t572
       rest = div(rest, 3)
       if state == 0 do
-        {t564, t565} = elem(gap, i)
-        g = family(g, wall_lo: family(g, :wall_lo) ||| t564)
-        g = family(g, wall_hi: family(g, :wall_hi) ||| t565)
-        {t566, t567} = elem(gap, i)
-        {t568, t569} = elem(gap, i)
-        held_lo = (held_lo ||| (t566 >>> 8) ||| (t567 <<< 24) ||| (t568 <<< 8)) &&& 0xFFFFFFFF
-        held_hi = (held_hi ||| (t567 >>> 8) ||| (t569 <<< 8) ||| (t568 >>> 24)) &&& 0xFFFFFFFF
+        {t573, t574} = elem(gap, i)
+        g = family(g, wall_lo: family(g, :wall_lo) ||| t573)
+        g = family(g, wall_hi: family(g, :wall_hi) ||| t574)
+        {t575, t576} = elem(gap, i)
+        {t577, t578} = elem(gap, i)
+        held_lo = (held_lo ||| (t575 >>> 8) ||| (t576 <<< 24) ||| (t577 <<< 8)) &&& 0xFFFFFFFF
+        held_hi = (held_hi ||| (t576 >>> 8) ||| (t578 <<< 8) ||| (t577 >>> 24)) &&& 0xFFFFFFFF
         families_prove_loop3(i + 1, k, sets, gap, f, g, held_lo, held_hi, rest)
       else
         g =
           if state == 1 do
-            {t570, t571} = elem(gap, i)
-            family(g, wp_lo: (family(g, :wp_lo) &&& bnot(pawn_lo)) ||| t570, wp_hi: (family(g, :wp_hi) &&& bnot(pawn_hi)) ||| t571)
+            {t579, t580} = elem(gap, i)
+            family(g, wp_lo: (family(g, :wp_lo) &&& bnot(pawn_lo)) ||| t579, wp_hi: (family(g, :wp_hi) &&& bnot(pawn_hi)) ||| t580)
           else
-            {t572, t573} = elem(gap, i)
-            family(g, bp_lo: (family(g, :bp_lo) &&& bnot(pawn_lo)) ||| t572, bp_hi: (family(g, :bp_hi) &&& bnot(pawn_hi)) ||| t573)
+            {t581, t582} = elem(gap, i)
+            family(g, bp_lo: (family(g, :bp_lo) &&& bnot(pawn_lo)) ||| t581, bp_hi: (family(g, :bp_hi) &&& bnot(pawn_hi)) ||| t582)
           end
         from = 6 * (f - state * elem(@power_of_3, i))
-        {t574, t575} = Map.fetch!(sets, from)
-        {t576, t577} = elem(gap, i)
-        g = family(g, w_king_lo: family(g, :w_king_lo) ||| (t574 &&& bnot(t576)))
-        g = family(g, w_king_hi: family(g, :w_king_hi) ||| (t575 &&& bnot(t577)))
-        {t578, t579} = Map.fetch!(sets, from + 1)
-        {t580, t581} = elem(gap, i)
-        g = family(g, b_king_lo: family(g, :b_king_lo) ||| (t578 &&& bnot(t580)))
-        g = family(g, b_king_hi: family(g, :b_king_hi) ||| (t579 &&& bnot(t581)))
-        {t582, t583} = Map.fetch!(sets, from + 2)
-        g = family(g, w_take_lo: family(g, :w_take_lo) ||| t582)
-        g = family(g, w_take_hi: family(g, :w_take_hi) ||| t583)
-        {t584, t585} = Map.fetch!(sets, from + 3)
-        g = family(g, b_take_lo: family(g, :b_take_lo) ||| t584)
-        g = family(g, b_take_hi: family(g, :b_take_hi) ||| t585)
-        {t586, t587} = Map.fetch!(sets, from + 4)
-        {t588, t589} = elem(gap, i)
-        g = family(g, w_bish_lo: family(g, :w_bish_lo) ||| (t586 &&& bnot(t588)))
-        g = family(g, w_bish_hi: family(g, :w_bish_hi) ||| (t587 &&& bnot(t589)))
-        {t590, t591} = Map.fetch!(sets, from + 5)
-        {t592, t593} = elem(gap, i)
-        g = family(g, b_bish_lo: family(g, :b_bish_lo) ||| (t590 &&& bnot(t592)))
-        g = family(g, b_bish_hi: family(g, :b_bish_hi) ||| (t591 &&& bnot(t593)))
+        {t583, t584} = Map.fetch!(sets, from)
+        {t585, t586} = elem(gap, i)
+        g = family(g, w_king_lo: family(g, :w_king_lo) ||| (t583 &&& bnot(t585)))
+        g = family(g, w_king_hi: family(g, :w_king_hi) ||| (t584 &&& bnot(t586)))
+        {t587, t588} = Map.fetch!(sets, from + 1)
+        {t589, t590} = elem(gap, i)
+        g = family(g, b_king_lo: family(g, :b_king_lo) ||| (t587 &&& bnot(t589)))
+        g = family(g, b_king_hi: family(g, :b_king_hi) ||| (t588 &&& bnot(t590)))
+        {t591, t592} = Map.fetch!(sets, from + 2)
+        g = family(g, w_take_lo: family(g, :w_take_lo) ||| t591)
+        g = family(g, w_take_hi: family(g, :w_take_hi) ||| t592)
+        {t593, t594} = Map.fetch!(sets, from + 3)
+        g = family(g, b_take_lo: family(g, :b_take_lo) ||| t593)
+        g = family(g, b_take_hi: family(g, :b_take_hi) ||| t594)
+        {t595, t596} = Map.fetch!(sets, from + 4)
+        {t597, t598} = elem(gap, i)
+        g = family(g, w_bish_lo: family(g, :w_bish_lo) ||| (t595 &&& bnot(t597)))
+        g = family(g, w_bish_hi: family(g, :w_bish_hi) ||| (t596 &&& bnot(t598)))
+        {t599, t600} = Map.fetch!(sets, from + 5)
+        {t601, t602} = elem(gap, i)
+        g = family(g, b_bish_lo: family(g, :b_bish_lo) ||| (t599 &&& bnot(t601)))
+        g = family(g, b_bish_hi: family(g, :b_bish_hi) ||| (t600 &&& bnot(t602)))
         families_prove_loop3(i + 1, k, sets, gap, f, g, held_lo, held_hi, rest)
       end
     else
@@ -1845,8 +1912,8 @@ defmodule Mateless do
 
   defp families_prove_loop1(i, gaps_lo, gaps_hi, k, gap) do
     if i < k do
-      t557 = lsb(gaps_lo, gaps_hi)
-      gap = put_elem(gap, i, {bit_lo(t557), bit_hi(t557)})
+      t566 = lsb(gaps_lo, gaps_hi)
+      gap = put_elem(gap, i, {bit_lo(t566), bit_hi(t566)})
       if gaps_lo != 0 do
         gaps_lo = gaps_lo &&& (gaps_lo - 1)
         families_prove_loop1(i + 1, gaps_lo, gaps_hi, k, gap)
@@ -1868,8 +1935,8 @@ defmodule Mateless do
     if k <= @max_pairs do
       g = family()
       g = family(g, wp_lo: census(c, :wp_lo), wp_hi: census(c, :wp_hi), bp_lo: census(c, :bp_lo), bp_hi: census(c, :bp_hi), wall_lo: gaps_lo, wall_hi: gaps_hi, w_king_lo: census(c, :wk_lo), w_king_hi: census(c, :wk_hi), b_king_lo: census(c, :bk_lo), b_king_hi: census(c, :bk_hi), w_take_lo: census(c, :wk_lo), w_take_hi: census(c, :wk_hi), b_take_lo: census(c, :bk_lo), b_take_hi: census(c, :bk_hi), w_bish_lo: census(c, :wb_lo), w_bish_hi: census(c, :wb_hi), b_bish_lo: census(c, :bb_lo), b_bish_hi: census(c, :bb_hi))
-      {t1276, g} = family_level(c, g, frozen_lo, frozen_hi)
-      if not t1276 do
+      {t1287, g} = family_level(c, g, frozen_lo, frozen_hi)
+      if not t1287 do
         0
       else
         s = reach(s, w_cone_lo: family(g, :w_cone_lo), w_cone_hi: family(g, :w_cone_hi), b_cone_lo: family(g, :b_cone_lo), b_cone_hi: family(g, :b_cone_hi), w_king_lo: family(g, :w_king_lo), w_king_hi: family(g, :w_king_hi), b_king_lo: family(g, :b_king_lo), b_king_hi: family(g, :b_king_hi), w_bish_lo: family(g, :w_bish_lo), w_bish_hi: family(g, :w_bish_hi), b_bish_lo: family(g, :b_bish_lo), b_bish_hi: family(g, :b_bish_hi), boxed_lo: 0, boxed_hi: 0)
@@ -1894,16 +1961,16 @@ defmodule Mateless do
   end
 
   defp pairs_level_next1(c, frozen_lo, frozen_hi, rest, proven, s) do
-    t1255 = false
-    {s, t1255} =
+    t1266 = false
+    {s, t1266} =
       if rest != 0 do
-        {t1275, s} = lock_level(c, frozen_lo, frozen_hi)
-        t1255 = t1275
-        {s, t1255}
+        {t1286, s} = lock_level(c, frozen_lo, frozen_hi)
+        t1266 = t1286
+        {s, t1266}
       else
-        {s, t1255}
+        {s, t1266}
       end
-    if t1255, do: proven ||| (rest &&& bnot(net_leaks_to(c, s, rest))), else: proven
+    if t1266, do: proven ||| (rest &&& bnot(net_leaks_to(c, s, rest))), else: proven
   end
 
   # Boxed knights, rooks and queens. One whose every step is held for good by its own men (a fixed pawn,
@@ -1915,24 +1982,24 @@ defmodule Mateless do
   defp boxed_steps(knights_lo, knights_hi, rooks_lo, rooks_hi, queens_lo, queens_hi, own_lo, own_hi) do
     straight_lo = rooks_lo ||| queens_lo
     straight_hi = rooks_hi ||| queens_hi
-    t39_lo = ((queens_lo <<< 8) ||| (queens_lo >>> 8) ||| (queens_hi <<< 24)) &&& 0xFFFFFFFF
-    t39_hi = ((queens_hi <<< 8) ||| (queens_lo >>> 24) ||| (queens_hi >>> 8)) &&& 0xFFFFFFFF
-    steps_lo = (((straight_lo <<< 1) &&& 0xFEFEFEFE) ||| ((straight_lo >>> 1) &&& 0x7F7F7F7F) ||| (straight_lo <<< 8) ||| (straight_lo >>> 8) ||| (straight_hi <<< 24) ||| ((t39_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t39_lo >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF
-    steps_hi = (((straight_hi <<< 1) &&& 0xFEFEFEFE) ||| ((straight_hi >>> 1) &&& 0x7F7F7F7F) ||| (straight_hi <<< 8) ||| (straight_lo >>> 24) ||| (straight_hi >>> 8) ||| ((t39_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t39_hi >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF
+    t38_lo = ((queens_lo <<< 8) ||| (queens_lo >>> 8) ||| (queens_hi <<< 24)) &&& 0xFFFFFFFF
+    t38_hi = ((queens_hi <<< 8) ||| (queens_lo >>> 24) ||| (queens_hi >>> 8)) &&& 0xFFFFFFFF
+    steps_lo = (((straight_lo <<< 1) &&& 0xFEFEFEFE) ||| ((straight_lo >>> 1) &&& 0x7F7F7F7F) ||| (straight_lo <<< 8) ||| (straight_lo >>> 8) ||| (straight_hi <<< 24) ||| ((t38_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t38_lo >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF
+    steps_hi = (((straight_hi <<< 1) &&& 0xFEFEFEFE) ||| ((straight_hi >>> 1) &&& 0x7F7F7F7F) ||| (straight_hi <<< 8) ||| (straight_lo >>> 24) ||| (straight_hi >>> 8) ||| ((t38_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t38_hi >>> 1) &&& 0x7F7F7F7F)) &&& 0xFFFFFFFF
     if ((steps_lo &&& bnot(own_lo)) ||| (steps_hi &&& bnot(own_hi))) != 0 do
       {0, 0}
     else
       {steps_lo, steps_hi} = boxed_steps_loop1(knights_lo, knights_hi, steps_lo, steps_hi)
-      t596 = ((steps_lo &&& bnot(own_lo)) ||| (steps_hi &&& bnot(own_hi))) != 0
-      {if(t596, do: 0, else: steps_lo), if(t596, do: 0, else: steps_hi)}
+      t605 = ((steps_lo &&& bnot(own_lo)) ||| (steps_hi &&& bnot(own_hi))) != 0
+      {if(t605, do: 0, else: steps_lo), if(t605, do: 0, else: steps_hi)}
     end
   end
 
   defp boxed_steps_loop1(knights_lo, knights_hi, steps_lo, steps_hi) do
     if (knights_lo ||| knights_hi) != 0 do
-      {t594, t595} = knight_from(lsb(knights_lo, knights_hi))
-      steps_lo = steps_lo ||| t594
-      steps_hi = steps_hi ||| t595
+      {t603, t604} = knight_from(lsb(knights_lo, knights_hi))
+      steps_lo = steps_lo ||| t603
+      steps_hi = steps_hi ||| t604
       if knights_lo != 0 do
         knights_lo = knights_lo &&& (knights_lo - 1)
         boxed_steps_loop1(knights_lo, knights_hi, steps_lo, steps_hi)
@@ -1970,13 +2037,13 @@ defmodule Mateless do
 
   defp still_bishops_loop2(held_lo, held_hi, still_lo, still_hi, last_lo, last_hi, m_lo, m_hi) do
     if (m_lo ||| m_hi) != 0 do
-      t597 = lsb(m_lo, m_hi)
-      one_lo = bit_lo(t597)
-      one_hi = bit_hi(t597)
+      t606 = lsb(m_lo, m_hi)
+      one_lo = bit_lo(t606)
+      one_hi = bit_hi(t606)
       {m_lo, m_hi} = pop(m_lo, m_hi)
-      t40_lo = ((one_lo <<< 8) ||| (one_lo >>> 8) ||| (one_hi <<< 24)) &&& 0xFFFFFFFF
-      t40_hi = ((one_hi <<< 8) ||| (one_lo >>> 24) ||| (one_hi >>> 8)) &&& 0xFFFFFFFF
-      if (((((t40_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t40_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(held_lo ||| last_lo)) ||| ((((t40_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t40_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(held_hi ||| last_hi))) != 0 do
+      t39_lo = ((one_lo <<< 8) ||| (one_lo >>> 8) ||| (one_hi <<< 24)) &&& 0xFFFFFFFF
+      t39_hi = ((one_hi <<< 8) ||| (one_lo >>> 24) ||| (one_hi >>> 8)) &&& 0xFFFFFFFF
+      if (((((t39_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t39_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(held_lo ||| last_lo)) ||| ((((t39_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t39_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(held_hi ||| last_hi))) != 0 do
         still_lo = still_lo &&& bnot(one_lo)
         still_hi = still_hi &&& bnot(one_hi)
         still_bishops_loop2(held_lo, held_hi, still_lo, still_hi, last_lo, last_hi, m_lo, m_hi)
@@ -2005,12 +2072,12 @@ defmodule Mateless do
     bx_hi = boxes(x, :bx_hi)
     white_frozen = frozen_lo == wk_lo and frozen_hi == wk_hi
     black_frozen = frozen_lo == bk_lo and frozen_hi == bk_hi
-    {t600, t601} = if(white_frozen, do: zone(wk_lo, wk_hi), else: {0, 0})
-    near_white_lo = t600
-    near_white_hi = t601
-    {t604, t605} = if(black_frozen, do: zone(bk_lo, bk_hi), else: {0, 0})
-    near_black_lo = t604
-    near_black_hi = t605
+    {t609, t610} = if(white_frozen, do: zone(wk_lo, wk_hi), else: {0, 0})
+    near_white_lo = t609
+    near_white_hi = t610
+    {t613, t614} = if(black_frozen, do: zone(bk_lo, bk_hi), else: {0, 0})
+    near_black_lo = t613
+    near_black_hi = t614
     w_cone_lo = wp_lo
     w_cone_hi = wp_hi
     b_cone_lo = bp_lo
@@ -2037,34 +2104,34 @@ defmodule Mateless do
     w_last_hi = wx_hi &&& bnot(b_king_hi ||| b_bish_hi)
     b_last_lo = bx_lo &&& bnot(w_king_lo ||| w_bish_lo)
     b_last_hi = bx_hi &&& bnot(w_king_hi ||| w_bish_hi)
-    t628 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)
-    if ((b_cone_lo &&& 0x000000FF) ||| ((t628 <<< 8) &&& b_cone_lo) ||| (w_cone_hi &&& 0xFF000000) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t628 >>> 24)) &&& b_cone_hi)) != 0 do
+    t637 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)
+    if ((b_cone_lo &&& 0x000000FF) ||| ((t637 <<< 8) &&& b_cone_lo) ||| (w_cone_hi &&& 0xFF000000) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t637 >>> 24)) &&& b_cone_hi)) != 0 do
       {false, out}
     else
-      t629 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)   # a pawn can take one
-      t630 = ((b_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((b_cone_hi >>> 1) &&& 0x7F7F7F7F)
-      if (((t629 <<< 8) &&& bx_lo) ||| ((((((b_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((b_cone_lo >>> 1) &&& 0x7F7F7F7F)) >>> 8) ||| (t630 <<< 24)) &&& wx_lo) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t629 >>> 24)) &&& bx_hi) ||| ((t630 >>> 8) &&& wx_hi)) != 0 do
+      t638 = ((w_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_lo >>> 1) &&& 0x7F7F7F7F)   # a pawn can take one
+      t639 = ((b_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((b_cone_hi >>> 1) &&& 0x7F7F7F7F)
+      if (((t638 <<< 8) &&& bx_lo) ||| ((((((b_cone_lo <<< 1) &&& 0xFEFEFEFE) ||| ((b_cone_lo >>> 1) &&& 0x7F7F7F7F)) >>> 8) ||| (t639 <<< 24)) &&& wx_lo) ||| ((((((w_cone_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_cone_hi >>> 1) &&& 0x7F7F7F7F)) <<< 8) ||| (t638 >>> 24)) &&& bx_hi) ||| ((t639 >>> 8) &&& wx_hi)) != 0 do
         {false, out}
       else
         if (white_frozen and (w_king_lo != wk_lo or w_king_hi != wk_hi)) or (black_frozen and (b_king_lo != bk_lo or b_king_hi != bk_hi)) do
           {false, out}
         else
-          t45_lo = ((w_bish_lo <<< 8) ||| (w_bish_lo >>> 8) ||| (w_bish_hi <<< 24)) &&& 0xFFFFFFFF
-          t45_hi = ((w_bish_hi <<< 8) ||| (w_bish_lo >>> 24) ||| (w_bish_hi >>> 8)) &&& 0xFFFFFFFF
-          t46_lo = ((b_bish_lo <<< 8) ||| (b_bish_lo >>> 8) ||| (b_bish_hi <<< 24)) &&& 0xFFFFFFFF
-          t46_hi = ((b_bish_hi <<< 8) ||| (b_bish_lo >>> 24) ||| (b_bish_hi >>> 8)) &&& 0xFFFFFFFF
-          if (((((t45_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t45_lo >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_lo) ||| ((((t46_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t46_lo >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_lo) ||| ((((t45_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t45_hi >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_hi) ||| ((((t46_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t46_hi >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_hi)) != 0 do
+          t44_lo = ((w_bish_lo <<< 8) ||| (w_bish_lo >>> 8) ||| (w_bish_hi <<< 24)) &&& 0xFFFFFFFF
+          t44_hi = ((w_bish_hi <<< 8) ||| (w_bish_lo >>> 24) ||| (w_bish_hi >>> 8)) &&& 0xFFFFFFFF
+          t45_lo = ((b_bish_lo <<< 8) ||| (b_bish_lo >>> 8) ||| (b_bish_hi <<< 24)) &&& 0xFFFFFFFF
+          t45_hi = ((b_bish_hi <<< 8) ||| (b_bish_lo >>> 24) ||| (b_bish_hi >>> 8)) &&& 0xFFFFFFFF
+          if (((((t44_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t44_lo >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_lo) ||| ((((t45_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t45_lo >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_lo) ||| ((((t44_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t44_hi >>> 1) &&& 0x7F7F7F7F)) &&& b_cone_hi) ||| ((((t45_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t45_hi >>> 1) &&& 0x7F7F7F7F)) &&& w_cone_hi)) != 0 do
             {false, out}
           else
             # does every step square stay held?
-            {t631, t632} = still_bishops(census(c, :wb_lo), census(c, :wb_hi), w_fixed_lo ||| w_last_lo, w_fixed_hi ||| w_last_hi, b_king_lo ||| b_bish_lo, b_king_hi ||| b_bish_hi)
-            t633 = white_frozen and boxes(x, :wk_holds)
-            w_held_lo = w_fixed_lo ||| w_last_lo ||| t631 ||| if(t633, do: wk_lo, else: 0)
-            w_held_hi = w_fixed_hi ||| w_last_hi ||| t632 ||| if(t633, do: wk_hi, else: 0)
-            {t634, t635} = still_bishops(census(c, :bb_lo), census(c, :bb_hi), b_fixed_lo ||| b_last_lo, b_fixed_hi ||| b_last_hi, w_king_lo ||| w_bish_lo, w_king_hi ||| w_bish_hi)
-            t636 = black_frozen and boxes(x, :bk_holds)
-            b_held_lo = b_fixed_lo ||| b_last_lo ||| t634 ||| if(t636, do: bk_lo, else: 0)
-            b_held_hi = b_fixed_hi ||| b_last_hi ||| t635 ||| if(t636, do: bk_hi, else: 0)
+            {t640, t641} = still_bishops(census(c, :wb_lo), census(c, :wb_hi), w_fixed_lo ||| w_last_lo, w_fixed_hi ||| w_last_hi, b_king_lo ||| b_bish_lo, b_king_hi ||| b_bish_hi)
+            t642 = white_frozen and boxes(x, :wk_holds)
+            w_held_lo = w_fixed_lo ||| w_last_lo ||| t640 ||| if(t642, do: wk_lo, else: 0)
+            w_held_hi = w_fixed_hi ||| w_last_hi ||| t641 ||| if(t642, do: wk_hi, else: 0)
+            {t643, t644} = still_bishops(census(c, :bb_lo), census(c, :bb_hi), b_fixed_lo ||| b_last_lo, b_fixed_hi ||| b_last_hi, w_king_lo ||| w_bish_lo, w_king_hi ||| w_bish_hi)
+            t645 = black_frozen and boxes(x, :bk_holds)
+            b_held_lo = b_fixed_lo ||| b_last_lo ||| t643 ||| if(t645, do: bk_lo, else: 0)
+            b_held_hi = b_fixed_hi ||| b_last_hi ||| t644 ||| if(t645, do: bk_hi, else: 0)
             if ((boxes(x, :w_steps_lo) &&& bnot(w_held_lo)) ||| (boxes(x, :b_steps_lo) &&& bnot(b_held_lo)) ||| (boxes(x, :w_steps_hi) &&& bnot(w_held_hi)) ||| (boxes(x, :b_steps_hi) &&& bnot(b_held_hi))) != 0 do
               {false, out}
             else
@@ -2089,34 +2156,56 @@ defmodule Mateless do
       w_wall_hi = (wp_hi &&& bnot(b_take_hi)) ||| walls_hi
       b_wall_lo = (bp_lo &&& bnot(w_take_lo)) ||| walls_lo
       b_wall_hi = (bp_hi &&& bnot(w_take_hi)) ||| walls_hi
-      t606 = b_wall_hi ||| w_fixed_hi
-      wf_lo = w_fixed_lo &&& w_wall_lo &&& (((b_wall_lo ||| w_fixed_lo) >>> 8) ||| (t606 <<< 24))
-      wf_hi = w_fixed_hi &&& w_wall_hi &&& (t606 >>> 8)
-      t607 = w_wall_lo ||| b_fixed_lo
-      bf_lo = b_fixed_lo &&& b_wall_lo &&& (t607 <<< 8)
-      bf_hi = b_fixed_hi &&& b_wall_hi &&& (((w_wall_hi ||| b_fixed_hi) <<< 8) ||| (t607 >>> 24))
+      t615 = b_wall_hi ||| w_fixed_hi
+      wf_lo = w_fixed_lo &&& w_wall_lo &&& (((b_wall_lo ||| w_fixed_lo) >>> 8) ||| (t615 <<< 24))
+      wf_hi = w_fixed_hi &&& w_wall_hi &&& (t615 >>> 8)
+      t616 = w_wall_lo ||| b_fixed_lo
+      bf_lo = b_fixed_lo &&& b_wall_lo &&& (t616 <<< 8)
+      bf_hi = b_fixed_hi &&& b_wall_hi &&& (((w_wall_hi ||| b_fixed_hi) <<< 8) ||| (t616 >>> 24))
       {wc_lo, wc_hi} = fill_north(w_cone_lo, w_cone_hi, bnot(b_wall_lo) &&& 0xFFFFFFFF, bnot(b_wall_hi) &&& 0xFFFFFFFF)
       {bc_lo, bc_hi} = fill_south(b_cone_lo, b_cone_hi, bnot(w_wall_lo) &&& 0xFFFFFFFF, bnot(w_wall_hi) &&& 0xFFFFFFFF)
       {w_still_lo, w_still_hi} = still_bishops(census(c, :wb_lo), census(c, :wb_hi), wf_lo ||| w_boxed_lo, wf_hi ||| w_boxed_hi, b_king_lo ||| b_bish_lo, b_king_hi ||| b_bish_hi)
       {b_still_lo, b_still_hi} = still_bishops(census(c, :bb_lo), census(c, :bb_hi), bf_lo ||| b_boxed_lo, bf_hi ||| b_boxed_hi, w_king_lo ||| w_bish_lo, w_king_hi ||| w_bish_hi)
-      t41_lo = ((bf_lo >>> 8) ||| (bf_hi <<< 24)) &&& 0xFFFFFFFF
-      t41_hi = bf_hi >>> 8
-      {w_lo, w_hi} = fill_king(w_king_lo, w_king_hi, bnot(wf_lo ||| ((t41_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t41_lo >>> 1) &&& 0x7F7F7F7F) ||| near_black_lo ||| w_boxed_lo ||| w_still_lo) &&& 0xFFFFFFFF, bnot(wf_hi ||| ((t41_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t41_hi >>> 1) &&& 0x7F7F7F7F) ||| near_black_hi ||| w_boxed_hi ||| w_still_hi) &&& 0xFFFFFFFF)
-      t42_lo = (wf_lo <<< 8) &&& 0xFFFFFFFF
-      t42_hi = ((wf_hi <<< 8) ||| (wf_lo >>> 24)) &&& 0xFFFFFFFF
-      {b_lo, b_hi} = fill_king(b_king_lo, b_king_hi, bnot(bf_lo ||| ((t42_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t42_lo >>> 1) &&& 0x7F7F7F7F) ||| near_white_lo ||| b_boxed_lo ||| b_still_lo) &&& 0xFFFFFFFF, bnot(bf_hi ||| ((t42_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t42_hi >>> 1) &&& 0x7F7F7F7F) ||| near_white_hi ||| b_boxed_hi ||| b_still_hi) &&& 0xFFFFFFFF)
-      {wb_lo, wb_hi} = fill_bishops(w_bish_lo, w_bish_hi, bnot(wf_lo ||| bf_lo) &&& 0xFFFFFFFF, bnot(wf_hi ||| bf_hi) &&& 0xFFFFFFFF)
-      {bb_lo, bb_hi} = fill_bishops(b_bish_lo, b_bish_hi, bnot(wf_lo ||| bf_lo) &&& 0xFFFFFFFF, bnot(wf_hi ||| bf_hi) &&& 0xFFFFFFFF)
-      t43_lo = b_take_lo ||| b_lo
-      t43_hi = b_take_hi ||| b_hi
-      {t624, t625} = fill_south(t43_lo &&& bnot(b_wall_lo), t43_hi &&& bnot(b_wall_hi), bnot(b_wall_lo) &&& 0xFFFFFFFF, bnot(b_wall_hi) &&& 0xFFFFFFFF)
-      bt_lo = (t43_lo ||| (t624 >>> 8) ||| (t625 <<< 24)) &&& 0xFFFFFFFF
-      bt_hi = t43_hi ||| (t625 >>> 8)
-      t44_lo = w_take_lo ||| w_lo
-      t44_hi = w_take_hi ||| w_hi
-      {t626, t627} = fill_north(t44_lo &&& bnot(w_wall_lo), t44_hi &&& bnot(w_wall_hi), bnot(w_wall_lo) &&& 0xFFFFFFFF, bnot(w_wall_hi) &&& 0xFFFFFFFF)
-      wt_lo = (t44_lo ||| (t626 <<< 8)) &&& 0xFFFFFFFF
-      wt_hi = (t44_hi ||| (t627 <<< 8) ||| (t626 >>> 24)) &&& 0xFFFFFFFF
+      w_lo = w_king_lo
+      w_hi = w_king_hi
+      b_lo = b_king_lo
+      b_hi = b_king_hi
+      wb_lo = w_bish_lo
+      wb_hi = w_bish_hi
+      bb_lo = b_bish_lo
+      bb_hi = b_bish_hi
+      open_lo = bnot(wf_lo ||| bf_lo) &&& 0xFFFFFFFF
+      open_hi = bnot(wf_hi ||| bf_hi) &&& 0xFFFFFFFF
+      t40_lo = ((bf_lo >>> 8) ||| (bf_hi <<< 24)) &&& 0xFFFFFFFF
+      t40_hi = bf_hi >>> 8
+      w_open_lo = bnot(wf_lo ||| ((t40_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t40_lo >>> 1) &&& 0x7F7F7F7F) ||| near_black_lo ||| w_boxed_lo ||| w_still_lo) &&& 0xFFFFFFFF
+      w_open_hi = bnot(wf_hi ||| ((t40_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t40_hi >>> 1) &&& 0x7F7F7F7F) ||| near_black_hi ||| w_boxed_hi ||| w_still_hi) &&& 0xFFFFFFFF
+      t41_lo = (wf_lo <<< 8) &&& 0xFFFFFFFF
+      t41_hi = (wf_hi <<< 8) ||| (wf_lo >>> 24)
+      b_open_lo = bnot(bf_lo ||| ((t41_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t41_lo >>> 1) &&& 0x7F7F7F7F) ||| near_white_lo ||| b_boxed_lo ||| b_still_lo) &&& 0xFFFFFFFF
+      b_open_hi = bnot(bf_hi ||| ((t41_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t41_hi >>> 1) &&& 0x7F7F7F7F) ||| near_white_hi ||| b_boxed_hi ||| b_still_hi) &&& 0xFFFFFFFF
+      {t625, t626} = fill_king(w_lo, w_hi, w_open_lo, w_open_hi)
+      w_lo = t625
+      w_hi = t626
+      {t627, t628} = fill_king(b_lo, b_hi, b_open_lo, b_open_hi)
+      b_lo = t627
+      b_hi = t628
+      {t629, t630} = fill_bishops(wb_lo, wb_hi, open_lo, open_hi)
+      wb_lo = t629
+      wb_hi = t630
+      {t631, t632} = fill_bishops(bb_lo, bb_hi, open_lo, open_hi)
+      bb_lo = t631
+      bb_hi = t632
+      t42_lo = b_take_lo ||| b_lo
+      t42_hi = b_take_hi ||| b_hi
+      {t633, t634} = fill_south(t42_lo &&& bnot(b_wall_lo), t42_hi &&& bnot(b_wall_hi), bnot(b_wall_lo) &&& 0xFFFFFFFF, bnot(b_wall_hi) &&& 0xFFFFFFFF)
+      bt_lo = (t42_lo ||| (t633 >>> 8) ||| (t634 <<< 24)) &&& 0xFFFFFFFF
+      bt_hi = t42_hi ||| (t634 >>> 8)
+      t43_lo = w_take_lo ||| w_lo
+      t43_hi = w_take_hi ||| w_hi
+      {t635, t636} = fill_north(t43_lo &&& bnot(w_wall_lo), t43_hi &&& bnot(w_wall_hi), bnot(w_wall_lo) &&& 0xFFFFFFFF, bnot(w_wall_hi) &&& 0xFFFFFFFF)
+      wt_lo = (t43_lo ||| (t635 <<< 8)) &&& 0xFFFFFFFF
+      wt_hi = (t43_hi ||| (t636 <<< 8) ||| (t635 >>> 24)) &&& 0xFFFFFFFF
       changed = wc_lo != w_cone_lo or wc_hi != w_cone_hi or bc_lo != b_cone_lo or bc_hi != b_cone_hi or wf_lo != w_fixed_lo or wf_hi != w_fixed_hi or bf_lo != b_fixed_lo or bf_hi != b_fixed_hi or w_lo != w_king_lo or w_hi != w_king_hi or b_lo != b_king_lo or b_hi != b_king_hi or wb_lo != w_bish_lo or wb_hi != w_bish_hi or bb_lo != b_bish_lo or bb_hi != b_bish_hi or bt_lo != b_take_lo or bt_hi != b_take_hi or wt_lo != w_take_lo or wt_hi != w_take_hi
       w_cone_lo = wc_lo
       w_cone_hi = wc_hi
@@ -2146,17 +2235,17 @@ defmodule Mateless do
 
   # A quick look first: a rook or queen with a free square beside it. In a game that settles it nearly always.
   defp rook_or_queen_free(b) do
-    {t637, t638} = elem(b, @white ||| @rook)
-    {t639, t640} = elem(b, @white ||| @queen)
-    w_lo = t637 ||| t639
-    w_hi = t638 ||| t640
-    {t641, t642} = elem(b, @black ||| @rook)
-    {t643, t644} = elem(b, @black ||| @queen)
-    v_lo = t641 ||| t643
-    v_hi = t642 ||| t644
-    {t645, t646} = elem(b, @white)
-    {t647, t648} = elem(b, @black)
-    (((((w_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t645)) ||| ((((v_lo <<< 1) &&& 0xFEFEFEFE) ||| ((v_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t647)) ||| ((((w_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t646)) ||| ((((v_hi <<< 1) &&& 0xFEFEFEFE) ||| ((v_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t648))) != 0
+    {t646, t647} = elem(b, @white ||| @rook)
+    {t648, t649} = elem(b, @white ||| @queen)
+    w_lo = t646 ||| t648
+    w_hi = t647 ||| t649
+    {t650, t651} = elem(b, @black ||| @rook)
+    {t652, t653} = elem(b, @black ||| @queen)
+    v_lo = t650 ||| t652
+    v_hi = t651 ||| t653
+    {t654, t655} = elem(b, @white)
+    {t656, t657} = elem(b, @black)
+    (((((w_lo <<< 1) &&& 0xFEFEFEFE) ||| ((w_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t654)) ||| ((((v_lo <<< 1) &&& 0xFEFEFEFE) ||| ((v_lo >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t656)) ||| ((((w_hi <<< 1) &&& 0xFEFEFEFE) ||| ((w_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t655)) ||| ((((v_hi <<< 1) &&& 0xFEFEFEFE) ||| ((v_hi >>> 1) &&& 0x7F7F7F7F)) &&& bnot(t657))) != 0
   end
 
   # The lock detector with knights, rooks or queens on the board: of the sides in ask, those it proves.
@@ -2166,40 +2255,40 @@ defmodule Mateless do
     none_lo = 0
     none_hi = 0
     x = boxes()
-    {t653, t654} = elem(b, @white ||| @knight)
-    {t655, t656} = elem(b, @white ||| @rook)
-    {t657, t658} = elem(b, @white ||| @queen)
-    x = boxes(x, wx_lo: t653 ||| t655 ||| t657, wx_hi: t654 ||| t656 ||| t658)
-    {t659, t660} = elem(b, @black ||| @knight)
-    {t661, t662} = elem(b, @black ||| @rook)
-    {t663, t664} = elem(b, @black ||| @queen)
-    x = boxes(x, bx_lo: t659 ||| t661 ||| t663, bx_hi: t660 ||| t662 ||| t664, wk_holds: (castling &&& 3) == 0 and ({t665, t666} = elem(b, @white ||| @rook); t667 = wk_lo &&& 4; ((t665 &&& (((wk_lo &&& 0x00000040) >>> 1) ||| (t667 <<< 1))) ||| (t666 &&& (t667 >>> 31))) == 0), bk_holds: (castling &&& 12) == 0 and ({t668, t669} = elem(b, @black ||| @rook); t670 = bk_hi &&& 0x40000000; ((t668 &&& ((t670 &&& 0x1) <<< 31)) ||| (t669 &&& ((t670 >>> 1) ||| ((bk_hi &&& 0x04000000) <<< 1)))) == 0))
+    {t662, t663} = elem(b, @white ||| @knight)
+    {t664, t665} = elem(b, @white ||| @rook)
+    {t666, t667} = elem(b, @white ||| @queen)
+    x = boxes(x, wx_lo: t662 ||| t664 ||| t666, wx_hi: t663 ||| t665 ||| t667)
+    {t668, t669} = elem(b, @black ||| @knight)
+    {t670, t671} = elem(b, @black ||| @rook)
+    {t672, t673} = elem(b, @black ||| @queen)
+    x = boxes(x, bx_lo: t668 ||| t670 ||| t672, bx_hi: t669 ||| t671 ||| t673, wk_holds: (castling &&& 3) == 0 and ({t674, t675} = elem(b, @white ||| @rook); t676 = wk_lo &&& 4; ((t674 &&& (((wk_lo &&& 0x00000040) >>> 1) ||| (t676 <<< 1))) ||| (t675 &&& (t676 >>> 31))) == 0), bk_holds: (castling &&& 12) == 0 and ({t677, t678} = elem(b, @black ||| @rook); t679 = bk_hi &&& 0x40000000; ((t677 &&& ((t679 &&& 0x1) <<< 31)) ||| (t678 &&& ((t679 >>> 1) ||| ((bk_hi &&& 0x04000000) <<< 1)))) == 0))
     # A frozen king may hold a step only without a castling right left, and not where a castling leaves
     # it beside its rook (the tests are not asked after a castling).
-    {t671, t672} = elem(b, @white ||| @knight)
-    {t673, t674} = elem(b, @white ||| @rook)
-    {t675, t676} = elem(b, @white ||| @queen)
-    {t677, t678} = elem(b, @white)
-    {t679, t680} = boxed_steps(t671, t672, t673, t674, t675, t676, t677 &&& bnot(if(boxes(x, :wk_holds), do: none_lo, else: wk_lo)), t678 &&& bnot(if(boxes(x, :wk_holds), do: none_hi, else: wk_hi)))
-    x = boxes(x, w_steps_lo: t679, w_steps_hi: t680)
+    {t680, t681} = elem(b, @white ||| @knight)
+    {t682, t683} = elem(b, @white ||| @rook)
+    {t684, t685} = elem(b, @white ||| @queen)
+    {t686, t687} = elem(b, @white)
+    {t688, t689} = boxed_steps(t680, t681, t682, t683, t684, t685, t686 &&& bnot(if(boxes(x, :wk_holds), do: none_lo, else: wk_lo)), t687 &&& bnot(if(boxes(x, :wk_holds), do: none_hi, else: wk_hi)))
+    x = boxes(x, w_steps_lo: t688, w_steps_hi: t689)
     if (boxes(x, :wx_lo) ||| boxes(x, :wx_hi)) != 0 and (boxes(x, :w_steps_lo) ||| boxes(x, :w_steps_hi)) == 0 do
       0
     else
-      {t681, t682} = elem(b, @black ||| @knight)
-      {t683, t684} = elem(b, @black ||| @rook)
-      {t685, t686} = elem(b, @black ||| @queen)
-      {t687, t688} = elem(b, @black)
-      {t689, t690} = boxed_steps(t681, t682, t683, t684, t685, t686, t687 &&& bnot(if(boxes(x, :bk_holds), do: none_lo, else: bk_lo)), t688 &&& bnot(if(boxes(x, :bk_holds), do: none_hi, else: bk_hi)))
-      x = boxes(x, b_steps_lo: t689, b_steps_hi: t690)
+      {t690, t691} = elem(b, @black ||| @knight)
+      {t692, t693} = elem(b, @black ||| @rook)
+      {t694, t695} = elem(b, @black ||| @queen)
+      {t696, t697} = elem(b, @black)
+      {t698, t699} = boxed_steps(t690, t691, t692, t693, t694, t695, t696 &&& bnot(if(boxes(x, :bk_holds), do: none_lo, else: bk_lo)), t697 &&& bnot(if(boxes(x, :bk_holds), do: none_hi, else: bk_hi)))
+      x = boxes(x, b_steps_lo: t698, b_steps_hi: t699)
       if (boxes(x, :bx_lo) ||| boxes(x, :bx_hi)) != 0 and (boxes(x, :b_steps_lo) ||| boxes(x, :b_steps_hi)) == 0 do
         0
       else
         c = census()
         c = take_census(b, side, c)
-        t47_lo = ((census(c, :wp_lo) <<< 8) ||| (census(c, :bp_lo) >>> 8) ||| (census(c, :bp_hi) <<< 24)) &&& 0xFFFFFFFF
-        t47_hi = ((census(c, :wp_hi) <<< 8) ||| (census(c, :wp_lo) >>> 24) ||| (census(c, :bp_hi) >>> 8)) &&& 0xFFFFFFFF
-        held_lo = census(c, :wp_lo) ||| census(c, :bp_lo) ||| ((t47_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t47_lo >>> 1) &&& 0x7F7F7F7F)
-        held_hi = census(c, :wp_hi) ||| census(c, :bp_hi) ||| ((t47_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t47_hi >>> 1) &&& 0x7F7F7F7F)
+        t46_lo = ((census(c, :wp_lo) <<< 8) ||| (census(c, :bp_lo) >>> 8) ||| (census(c, :bp_hi) <<< 24)) &&& 0xFFFFFFFF
+        t46_hi = ((census(c, :wp_hi) <<< 8) ||| (census(c, :wp_lo) >>> 24) ||| (census(c, :bp_hi) >>> 8)) &&& 0xFFFFFFFF
+        held_lo = census(c, :wp_lo) ||| census(c, :bp_lo) ||| ((t46_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t46_lo >>> 1) &&& 0x7F7F7F7F)
+        held_hi = census(c, :wp_hi) ||| census(c, :bp_hi) ||| ((t46_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t46_hi >>> 1) &&& 0x7F7F7F7F)
         open = ask
         open = boxed_test_loop1(0, wk_lo, wk_hi, bk_lo, bk_hi, x, c, held_lo, held_hi, open)
         ask &&& bnot(open)
@@ -2212,17 +2301,17 @@ defmodule Mateless do
       if open == 0 do
         open
       else
-        {t692, t693} = if(i == 0, do: {0, 0}, else: (t691 = i == 1; {if(t691, do: wk_lo, else: bk_lo), if(t691, do: wk_hi, else: bk_hi)}))
-        frozen_lo = t692
-        frozen_hi = t693
-        {t694, t695} = if(i == 1, do: {boxes(x, :wx_lo) ||| census(c, :wb_lo), boxes(x, :wx_hi) ||| census(c, :wb_hi)}, else: {boxes(x, :bx_lo) ||| census(c, :bb_lo), boxes(x, :bx_hi) ||| census(c, :bb_hi)})
-        own_lo = t694
-        own_hi = t695
-        if (frozen_lo ||| frozen_hi) != 0 and ({t696, t697} = king_from(lsb(frozen_lo, frozen_hi)); ((t696 &&& bnot(held_lo ||| own_lo)) ||| (t697 &&& bnot(held_hi ||| own_hi))) != 0) do
+        {t701, t702} = if(i == 0, do: {0, 0}, else: (t700 = i == 1; {if(t700, do: wk_lo, else: bk_lo), if(t700, do: wk_hi, else: bk_hi)}))
+        frozen_lo = t701
+        frozen_hi = t702
+        {t703, t704} = if(i == 1, do: {boxes(x, :wx_lo) ||| census(c, :wb_lo), boxes(x, :wx_hi) ||| census(c, :wb_hi)}, else: {boxes(x, :bx_lo) ||| census(c, :bb_lo), boxes(x, :bx_hi) ||| census(c, :bb_hi)})
+        own_lo = t703
+        own_hi = t704
+        if (frozen_lo ||| frozen_hi) != 0 and ({t705, t706} = king_from(lsb(frozen_lo, frozen_hi)); ((t705 &&& bnot(held_lo ||| own_lo)) ||| (t706 &&& bnot(held_hi ||| own_hi))) != 0) do
           boxed_test_loop1(i + 1, wk_lo, wk_hi, bk_lo, bk_hi, x, c, held_lo, held_hi, open)
         else
-          {t1277, s} = boxed_level(c, x, frozen_lo, frozen_hi)
-          if t1277 do
+          {t1288, s} = boxed_level(c, x, frozen_lo, frozen_hi)
+          if t1288 do
             open = net_leaks_to(c, s, open)
             boxed_test_loop1(i + 1, wk_lo, wk_hi, bk_lo, bk_hi, x, c, held_lo, held_hi, open)
           else
@@ -2246,35 +2335,35 @@ defmodule Mateless do
     {enemy_king_lo, enemy_king_hi} = elem(b, mater ||| @king)
     occ_lo = pawns_lo ||| king_lo ||| enemy_pawns_lo ||| enemy_king_lo
     occ_hi = pawns_hi ||| king_hi ||| enemy_pawns_hi ||| enemy_king_hi
-    {t706, t707} = if(white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
-    up_lo = t706
-    up_hi = t707
-    {t708, t709} = if(not white, do: {(enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF, ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF, enemy_pawns_hi >>> 8})
-    enemy_up_lo = t708
-    enemy_up_hi = t709
+    {t715, t716} = if(white, do: {(pawns_lo <<< 8) &&& 0xFFFFFFFF, ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF, pawns_hi >>> 8})
+    up_lo = t715
+    up_hi = t716
+    {t717, t718} = if(not white, do: {(enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF, ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF, enemy_pawns_hi >>> 8})
+    enemy_up_lo = t717
+    enemy_up_hi = t718
     if ((enemy_up_lo &&& bnot(occ_lo)) ||| (enemy_up_hi &&& bnot(occ_hi))) != 0 and ((up_lo &&& bnot(occ_lo)) ||| (up_hi &&& bnot(occ_hi))) != 0 do
       false
     else
-      {t710, t711} = if(white, do: (t48_lo = (pawns_lo <<< 8) &&& 0xFFFFFFFF; t48_hi = ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t48_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t48_lo >>> 1) &&& 0x7F7F7F7F), ((t48_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t48_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t49_lo = ((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF; t49_hi = pawns_hi >>> 8; {((t49_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t49_lo >>> 1) &&& 0x7F7F7F7F), ((t49_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t49_hi >>> 1) &&& 0x7F7F7F7F)}))
-      hits_lo = t710
-      hits_hi = t711
-      {t712, t713} = if(not white, do: (t50_lo = (enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF; t50_hi = ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t50_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t50_lo >>> 1) &&& 0x7F7F7F7F), ((t50_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t50_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t51_lo = ((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF; t51_hi = enemy_pawns_hi >>> 8; {((t51_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t51_lo >>> 1) &&& 0x7F7F7F7F), ((t51_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t51_hi >>> 1) &&& 0x7F7F7F7F)}))
-      enemy_hits_lo = t712
-      enemy_hits_hi = t713
+      {t719, t720} = if(white, do: (t47_lo = (pawns_lo <<< 8) &&& 0xFFFFFFFF; t47_hi = ((pawns_hi <<< 8) ||| (pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t47_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t47_lo >>> 1) &&& 0x7F7F7F7F), ((t47_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t47_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t48_lo = ((pawns_lo >>> 8) ||| (pawns_hi <<< 24)) &&& 0xFFFFFFFF; t48_hi = pawns_hi >>> 8; {((t48_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t48_lo >>> 1) &&& 0x7F7F7F7F), ((t48_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t48_hi >>> 1) &&& 0x7F7F7F7F)}))
+      hits_lo = t719
+      hits_hi = t720
+      {t721, t722} = if(not white, do: (t49_lo = (enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF; t49_hi = ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t49_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t49_lo >>> 1) &&& 0x7F7F7F7F), ((t49_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t49_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t50_lo = ((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF; t50_hi = enemy_pawns_hi >>> 8; {((t50_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t50_lo >>> 1) &&& 0x7F7F7F7F), ((t50_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t50_hi >>> 1) &&& 0x7F7F7F7F)}))
+      enemy_hits_lo = t721
+      enemy_hits_hi = t722
       if ((hits_lo &&& (enemy_pawns_lo ||| enemy_king_lo)) ||| (hits_hi &&& (enemy_pawns_hi ||| enemy_king_hi))) != 0 do
         false   # a capture is left
       else
         one_lo = up_lo &&& bnot(occ_lo)
         one_hi = up_hi &&& bnot(occ_hi)
-        {t716, t717} = if(white, do: (t714 = one_lo &&& 0x00FF0000; {(t714 <<< 8) &&& 0xFFFFFFFF, t714 >>> 24}), else: (t715 = one_hi &&& 0x0000FF00; {(t715 <<< 24) &&& 0xFFFFFFFF, t715 >>> 8}))
-        two_lo = t716 &&& bnot(occ_lo)
-        two_hi = t717 &&& bnot(occ_hi)
+        {t725, t726} = if(white, do: (t723 = one_lo &&& 0x00FF0000; {(t723 <<< 8) &&& 0xFFFFFFFF, t723 >>> 24}), else: (t724 = one_hi &&& 0x0000FF00; {(t724 <<< 24) &&& 0xFFFFFFFF, t724 >>> 8}))
+        two_lo = t725 &&& bnot(occ_lo)
+        two_hi = t726 &&& bnot(occ_hi)
         pushes_lo = one_lo ||| two_lo
         pushes_hi = one_hi ||| two_hi
         {near_lo, near_hi} = king_from(lsb(enemy_king_lo, enemy_king_hi))
-        {t720, t721} = king_from(lsb(king_lo, king_hi))
-        steps_lo = t720 &&& bnot(pawns_lo) &&& bnot(enemy_hits_lo) &&& bnot(near_lo)
-        steps_hi = t721 &&& bnot(pawns_hi) &&& bnot(enemy_hits_hi) &&& bnot(near_hi)
+        {t729, t730} = king_from(lsb(king_lo, king_hi))
+        steps_lo = t729 &&& bnot(pawns_lo) &&& bnot(enemy_hits_lo) &&& bnot(near_lo)
+        steps_hi = t730 &&& bnot(pawns_hi) &&& bnot(enemy_hits_hi) &&& bnot(near_hi)
         check = ((king_lo &&& enemy_hits_lo) ||| (king_hi &&& enemy_hits_hi)) != 0
         if check and (steps_lo ||| steps_hi) == 0 do
           false   # mated now
@@ -2284,25 +2373,25 @@ defmodule Mateless do
             true   # stalemate now
           else
             # next to the king wherever it goes
-            {t724, t725} = if(stays, do: king_from(lsb(king_lo, king_hi)), else: {0xFFFFFFFF, 0xFFFFFFFF})
-            covered_lo = t724
-            covered_hi = t725
+            {t733, t734} = if(stays, do: king_from(lsb(king_lo, king_hi)), else: {0xFFFFFFFF, 0xFFFFFFFF})
+            covered_lo = t733
+            covered_hi = t734
             m_lo = steps_lo
             m_hi = steps_hi
             {covered_lo, covered_hi} = mater_stuck_loop1(covered_lo, covered_hi, m_lo, m_hi)
-            t728 = (steps_lo ||| steps_hi) == 0   # a pawn may be freed
-            if ((enemy_up_lo &&& bnot(pawns_lo ||| enemy_pawns_lo ||| enemy_king_lo ||| if(t728, do: king_lo, else: 0))) ||| (enemy_up_hi &&& bnot(pawns_hi ||| enemy_pawns_hi ||| enemy_king_hi ||| if(t728, do: king_hi, else: 0)))) != 0 do
+            t737 = (steps_lo ||| steps_hi) == 0   # a pawn may be freed
+            if ((enemy_up_lo &&& bnot(pawns_lo ||| enemy_pawns_lo ||| enemy_king_lo ||| if(t737, do: king_lo, else: 0))) ||| (enemy_up_hi &&& bnot(pawns_hi ||| enemy_pawns_hi ||| enemy_king_hi ||| if(t737, do: king_hi, else: 0)))) != 0 do
               false
             else
               if ((enemy_hits_lo &&& pawns_lo) ||| (enemy_hits_hi &&& pawns_hi)) != 0 do
                 false   # or take one
               else
                 # these pawns keep their attacks
-                {t731, t732} = if(not white, do: (t729 = up_lo &&& occ_lo; {(t729 <<< 8) &&& 0xFFFFFFFF, (((up_hi &&& occ_hi) <<< 8) ||| (t729 >>> 24)) &&& 0xFFFFFFFF}), else: (t730 = up_hi &&& occ_hi; {(((up_lo &&& occ_lo) >>> 8) ||| (t730 <<< 24)) &&& 0xFFFFFFFF, t730 >>> 8}))
-                blocked_lo = pawns_lo &&& t731
-                blocked_hi = pawns_hi &&& t732
-                {t733, t734} = if(white, do: (t52_lo = (blocked_lo <<< 8) &&& 0xFFFFFFFF; t52_hi = ((blocked_hi <<< 8) ||| (blocked_lo >>> 24)) &&& 0xFFFFFFFF; {((t52_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t52_lo >>> 1) &&& 0x7F7F7F7F), ((t52_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t52_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t53_lo = ((blocked_lo >>> 8) ||| (blocked_hi <<< 24)) &&& 0xFFFFFFFF; t53_hi = blocked_hi >>> 8; {((t53_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t53_lo >>> 1) &&& 0x7F7F7F7F), ((t53_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t53_hi >>> 1) &&& 0x7F7F7F7F)}))
-                if ((near_lo &&& bnot(enemy_pawns_lo ||| t733 ||| covered_lo)) ||| (near_hi &&& bnot(enemy_pawns_hi ||| t734 ||| covered_hi))) != 0 do
+                {t740, t741} = if(not white, do: (t738 = up_lo &&& occ_lo; {(t738 <<< 8) &&& 0xFFFFFFFF, (((up_hi &&& occ_hi) <<< 8) ||| (t738 >>> 24)) &&& 0xFFFFFFFF}), else: (t739 = up_hi &&& occ_hi; {(((up_lo &&& occ_lo) >>> 8) ||| (t739 <<< 24)) &&& 0xFFFFFFFF, t739 >>> 8}))
+                blocked_lo = pawns_lo &&& t740
+                blocked_hi = pawns_hi &&& t741
+                {t742, t743} = if(white, do: (t51_lo = (blocked_lo <<< 8) &&& 0xFFFFFFFF; t51_hi = ((blocked_hi <<< 8) ||| (blocked_lo >>> 24)) &&& 0xFFFFFFFF; {((t51_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t51_lo >>> 1) &&& 0x7F7F7F7F), ((t51_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t51_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t52_lo = ((blocked_lo >>> 8) ||| (blocked_hi <<< 24)) &&& 0xFFFFFFFF; t52_hi = blocked_hi >>> 8; {((t52_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t52_lo >>> 1) &&& 0x7F7F7F7F), ((t52_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t52_hi >>> 1) &&& 0x7F7F7F7F)}))
+                if ((near_lo &&& bnot(enemy_pawns_lo ||| t742 ||| covered_lo)) ||| (near_hi &&& bnot(enemy_pawns_hi ||| t743 ||| covered_hi))) != 0 do
                   false
                 else
                   if ((pushes_lo &&& (enemy_hits_lo ||| near_lo)) ||| (pushes_hi &&& (enemy_hits_hi ||| near_hi))) != 0 do
@@ -2322,9 +2411,9 @@ defmodule Mateless do
 
   defp mater_stuck_loop1(covered_lo, covered_hi, m_lo, m_hi) do
     if (m_lo ||| m_hi) != 0 do
-      {t726, t727} = king_from(lsb(m_lo, m_hi))
-      covered_lo = covered_lo &&& t726
-      covered_hi = covered_hi &&& t727
+      {t735, t736} = king_from(lsb(m_lo, m_hi))
+      covered_lo = covered_lo &&& t735
+      covered_hi = covered_hi &&& t736
       if m_lo != 0 do
         m_lo = m_lo &&& (m_lo - 1)
         mater_stuck_loop1(covered_lo, covered_hi, m_lo, m_hi)
@@ -2345,78 +2434,48 @@ defmodule Mateless do
     {king_lo, king_hi} = elem(b, side ||| @king)
     {own_lo, own_hi} = elem(b, side ||| @pawn)
     {enemies_lo, enemies_hi} = elem(b, them ||| @pawn)
-    {t741, t742} = if(white, do: (t54_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t54_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t54_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t54_lo >>> 1) &&& 0x7F7F7F7F), ((t54_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t54_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t55_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t55_hi = king_hi >>> 8; {((t55_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t55_lo >>> 1) &&& 0x7F7F7F7F), ((t55_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t55_hi >>> 1) &&& 0x7F7F7F7F)}))
-    checking_lo = t741 &&& enemies_lo
-    checking_hi = t742 &&& enemies_hi
+    {t750, t751} = if(white, do: (t53_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t53_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t53_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t53_lo >>> 1) &&& 0x7F7F7F7F), ((t53_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t53_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t54_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t54_hi = king_hi >>> 8; {((t54_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t54_lo >>> 1) &&& 0x7F7F7F7F), ((t54_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t54_hi >>> 1) &&& 0x7F7F7F7F)}))
+    checking_lo = t750 &&& enemies_lo
+    checking_hi = t751 &&& enemies_hi
     if (checking_lo ||| checking_hi) == 0 do
       {false, after_}
     else
-      {t743, t744} = king_from(lsb(king_lo, king_hi))
-      {t745, t746} = if(not white, do: (t56_lo = (enemies_lo <<< 8) &&& 0xFFFFFFFF; t56_hi = ((enemies_hi <<< 8) ||| (enemies_lo >>> 24)) &&& 0xFFFFFFFF; {((t56_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t56_lo >>> 1) &&& 0x7F7F7F7F), ((t56_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t56_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t57_lo = ((enemies_lo >>> 8) ||| (enemies_hi <<< 24)) &&& 0xFFFFFFFF; t57_hi = enemies_hi >>> 8; {((t57_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t57_lo >>> 1) &&& 0x7F7F7F7F), ((t57_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t57_hi >>> 1) &&& 0x7F7F7F7F)}))
-      {t747, t748} = elem(b, them ||| @king)
-      {t749, t750} = king_from(lsb(t747, t748))
-      step_lo = t743 &&& bnot(own_lo) &&& bnot(t745) &&& bnot(t749)
-      step_hi = t744 &&& bnot(own_hi) &&& bnot(t746) &&& bnot(t750)
-      if (step_lo ||| step_hi) == 0 or ((step_lo &&& (step_lo - 1)) ||| if(step_lo != 0, do: step_hi, else: step_hi &&& (step_hi - 1))) != 0 or ({t751, t752} = if(not white, do: (t58_lo = (checking_lo <<< 8) &&& 0xFFFFFFFF; t58_hi = ((checking_hi <<< 8) ||| (checking_lo >>> 24)) &&& 0xFFFFFFFF; {((t58_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t58_lo >>> 1) &&& 0x7F7F7F7F), ((t58_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t58_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t59_lo = ((checking_lo >>> 8) ||| (checking_hi <<< 24)) &&& 0xFFFFFFFF; t59_hi = checking_hi >>> 8; {((t59_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t59_lo >>> 1) &&& 0x7F7F7F7F), ((t59_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t59_hi >>> 1) &&& 0x7F7F7F7F)})); ((t751 &&& own_lo) ||| (t752 &&& own_hi)) != 0) do
+      {t752, t753} = king_from(lsb(king_lo, king_hi))
+      {t754, t755} = if(not white, do: (t55_lo = (enemies_lo <<< 8) &&& 0xFFFFFFFF; t55_hi = ((enemies_hi <<< 8) ||| (enemies_lo >>> 24)) &&& 0xFFFFFFFF; {((t55_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t55_lo >>> 1) &&& 0x7F7F7F7F), ((t55_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t55_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t56_lo = ((enemies_lo >>> 8) ||| (enemies_hi <<< 24)) &&& 0xFFFFFFFF; t56_hi = enemies_hi >>> 8; {((t56_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t56_lo >>> 1) &&& 0x7F7F7F7F), ((t56_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t56_hi >>> 1) &&& 0x7F7F7F7F)}))
+      {t756, t757} = elem(b, them ||| @king)
+      {t758, t759} = king_from(lsb(t756, t757))
+      step_lo = t752 &&& bnot(own_lo) &&& bnot(t754) &&& bnot(t758)
+      step_hi = t753 &&& bnot(own_hi) &&& bnot(t755) &&& bnot(t759)
+      if (step_lo ||| step_hi) == 0 or ((step_lo &&& (step_lo - 1)) ||| if(step_lo != 0, do: step_hi, else: step_hi &&& (step_hi - 1))) != 0 or ({t760, t761} = if(not white, do: (t57_lo = (checking_lo <<< 8) &&& 0xFFFFFFFF; t57_hi = ((checking_hi <<< 8) ||| (checking_lo >>> 24)) &&& 0xFFFFFFFF; {((t57_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t57_lo >>> 1) &&& 0x7F7F7F7F), ((t57_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t57_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t58_lo = ((checking_lo >>> 8) ||| (checking_hi <<< 24)) &&& 0xFFFFFFFF; t58_hi = checking_hi >>> 8; {((t58_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t58_lo >>> 1) &&& 0x7F7F7F7F), ((t58_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t58_hi >>> 1) &&& 0x7F7F7F7F)})); ((t760 &&& own_lo) ||| (t761 &&& own_hi)) != 0) do
         {false, after_}
       else
         after_ = b
         after_ = put_elem(after_, side ||| @king, {step_lo, step_hi})
-        {t753, t754} = elem(b, side)
-        after_ = put_elem(after_, side, {(t753 &&& bnot(king_lo)) ||| step_lo, (t754 &&& bnot(king_hi)) ||| step_hi})
+        {t762, t763} = elem(b, side)
+        after_ = put_elem(after_, side, {(t762 &&& bnot(king_lo)) ||| step_lo, (t763 &&& bnot(king_hi)) ||| step_hi})
         after_ = put_elem(after_, them ||| @pawn, {enemies_lo &&& bnot(step_lo), enemies_hi &&& bnot(step_hi)})
-        {t755, t756} = elem(b, them)
-        after_ = put_elem(after_, them, {t755 &&& bnot(step_lo), t756 &&& bnot(step_hi)})
+        {t764, t765} = elem(b, them)
+        after_ = put_elem(after_, them, {t764 &&& bnot(step_lo), t765 &&& bnot(step_hi)})
         {true, after_}
       end
     end
   end
 
-  # The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
-  defp lock_board(b, side, castling, ask) do
-    {t757, t758} = elem(b, @white ||| @bishop)
-    {t759, t760} = elem(b, @black ||| @bishop)
-    bishops_lo = t757 ||| t759
-    bishops_hi = t758 ||| t760
-    {t761, t762} = elem(b, @white ||| @pawn)
-    {t763, t764} = elem(b, @black ||| @pawn)
-    {t765, t766} = elem(b, @white ||| @king)
-    {t767, t768} = elem(b, @black ||| @king)
-    simple_lo = t761 ||| t763 ||| t765 ||| t767 ||| bishops_lo
-    simple_hi = t762 ||| t764 ||| t766 ||| t768 ||| bishops_hi
-    {t769, t770} = elem(b, @white)
-    {t771, t772} = elem(b, @black)
-    if (t769 ||| t771) != simple_lo or (t770 ||| t772) != simple_hi do
-      if(rook_or_queen_free(b), do: 0, else: boxed_test(b, side, castling, ask))
-    else
-      if (bishops_lo ||| bishops_hi) == 0 do
-        after_ = Tuple.duplicate({0, 0}, 16)
-        {t1279, after_} = forced_step(b, side, after_)
-        if t1279 do
-          lock_board(after_, bxor(side, @white), 0, ask)
-        else
-          lock_board_next1(b, side, ask, bishops_lo, bishops_hi)
-        end
-      else
-        lock_board_next1(b, side, ask, bishops_lo, bishops_hi)
-      end
-    end
-  end
-
-  defp lock_board_next1(b, side, ask, bishops_lo, bishops_hi) do
+  # The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+  defp simple_test(b, side, ask) do
     c = census()
     c = take_census(b, side, c)
-    t60_lo = ((census(c, :wp_lo) <<< 8) ||| (census(c, :bp_lo) >>> 8) ||| (census(c, :bp_hi) <<< 24)) &&& 0xFFFFFFFF
-    t60_hi = ((census(c, :wp_hi) <<< 8) ||| (census(c, :wp_lo) >>> 24) ||| (census(c, :bp_hi) >>> 8)) &&& 0xFFFFFFFF
-    held_lo = census(c, :wp_lo) ||| census(c, :bp_lo) ||| ((t60_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t60_lo >>> 1) &&& 0x7F7F7F7F)
-    held_hi = census(c, :wp_hi) ||| census(c, :bp_hi) ||| ((t60_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t60_hi >>> 1) &&& 0x7F7F7F7F)
+    t59_lo = ((census(c, :wp_lo) <<< 8) ||| (census(c, :bp_lo) >>> 8) ||| (census(c, :bp_hi) <<< 24)) &&& 0xFFFFFFFF
+    t59_hi = ((census(c, :wp_hi) <<< 8) ||| (census(c, :wp_lo) >>> 24) ||| (census(c, :bp_hi) >>> 8)) &&& 0xFFFFFFFF
+    held_lo = census(c, :wp_lo) ||| census(c, :bp_lo) ||| ((t59_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t59_lo >>> 1) &&& 0x7F7F7F7F)
+    held_hi = census(c, :wp_hi) ||| census(c, :bp_hi) ||| ((t59_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t59_hi >>> 1) &&& 0x7F7F7F7F)
     gaps_lo = (census(c, :wp_lo) <<< 8) &&& ((census(c, :bp_lo) >>> 8) ||| (census(c, :bp_hi) <<< 24)) &&& bnot(census(c, :wp_lo) ||| census(c, :bp_lo)) &&& 0xFFFFFFFF
     gaps_hi = ((census(c, :wp_hi) <<< 8) ||| (census(c, :wp_lo) >>> 24)) &&& (census(c, :bp_hi) >>> 8) &&& bnot(census(c, :wp_hi) ||| census(c, :bp_hi))
     pairs = if((gaps_lo ||| gaps_hi) == 0, do: 0, else: count(gaps_lo, gaps_hi))
     open = ask
-    open = lock_board_loop1(0, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
+    open = simple_test_loop1(0, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
     open =
-      if (open &&& if(side == @white, do: @ask_white, else: @ask_black)) != 0 and (bishops_lo ||| bishops_hi) == 0 and mater_stuck(b, side) do
+      if (open &&& if(side == @white, do: @ask_white, else: @ask_black)) != 0 and (census(c, :wb_lo) ||| census(c, :bb_lo) ||| census(c, :wb_hi) ||| census(c, :bb_hi)) == 0 and mater_stuck(b, side) do
         open &&& bnot(if(side == @white, do: @ask_white, else: @ask_black))
       else
         open
@@ -2424,27 +2483,27 @@ defmodule Mateless do
     ask &&& bnot(open)
   end
 
-  defp lock_board_loop1(i, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open) do
+  defp simple_test_loop1(i, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open) do
     if i < 3 do
       if open == 0 do
         open
       else
-        {t774, t775} = if(i == 0, do: {0, 0}, else: (t773 = i == 1; {if(t773, do: census(c, :wk_lo), else: census(c, :bk_lo)), if(t773, do: census(c, :wk_hi), else: census(c, :bk_hi))}))
-        frozen_lo = t774
-        frozen_hi = t775
-        if (frozen_lo ||| frozen_hi) != 0 and ({t776, t777} = king_from(lsb(frozen_lo, frozen_hi)); ((t776 &&& bnot(held_lo)) ||| (t777 &&& bnot(held_hi))) != 0) do
-          lock_board_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
+        {t767, t768} = if(i == 0, do: {0, 0}, else: (t766 = i == 1; {if(t766, do: census(c, :wk_lo), else: census(c, :bk_lo)), if(t766, do: census(c, :wk_hi), else: census(c, :bk_hi))}))
+        frozen_lo = t767
+        frozen_hi = t768
+        if (frozen_lo ||| frozen_hi) != 0 and ({t769, t770} = king_from(lsb(frozen_lo, frozen_hi)); ((t769 &&& bnot(held_lo)) ||| (t770 &&& bnot(held_hi))) != 0) do
+          simple_test_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
         else
           if pairs > 0 do
             open = open &&& bnot(pairs_level(c, gaps_lo, gaps_hi, pairs, frozen_lo, frozen_hi, open))
-            lock_board_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
+            simple_test_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
           else
-            {t1278, s} = lock_level(c, frozen_lo, frozen_hi)
-            if t1278 do
+            {t1289, s} = lock_level(c, frozen_lo, frozen_hi)
+            if t1289 do
               open = net_leaks_to(c, s, open)
-              lock_board_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
+              simple_test_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
             else
-              lock_board_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
+              simple_test_loop1(i + 1, c, held_lo, held_hi, gaps_lo, gaps_hi, pairs, open)
             end
           end
         end
@@ -2454,12 +2513,39 @@ defmodule Mateless do
     end
   end
 
-  defp lock_test(p, ask) do
-    if position(p, :en_passant) != @no_square do
-      0
+  # The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
+  defp lock_board(b, side, castling, ask) do
+    {t771, t772} = elem(b, @white ||| @bishop)
+    {t773, t774} = elem(b, @black ||| @bishop)
+    bishops_lo = t771 ||| t773
+    bishops_hi = t772 ||| t774
+    {t775, t776} = elem(b, @white ||| @pawn)
+    {t777, t778} = elem(b, @black ||| @pawn)
+    {t779, t780} = elem(b, @white ||| @king)
+    {t781, t782} = elem(b, @black ||| @king)
+    simple_lo = t775 ||| t777 ||| t779 ||| t781 ||| bishops_lo
+    simple_hi = t776 ||| t778 ||| t780 ||| t782 ||| bishops_hi
+    {t783, t784} = elem(b, @white)
+    {t785, t786} = elem(b, @black)
+    if (t783 ||| t785) != simple_lo or (t784 ||| t786) != simple_hi do
+      if(rook_or_queen_free(b), do: 0, else: boxed_test(b, side, castling, ask))
     else
-      lock_board(position(p, :bb), position(p, :side), position(p, :castling), ask)
+      if (bishops_lo ||| bishops_hi) == 0 do
+        after_ = Tuple.duplicate({0, 0}, 16)
+        {t1290, after_} = forced_step(b, side, after_)
+        if t1290, do: simple_test(after_, bxor(side, @white), ask), else: lock_board_next1(b, side, ask)
+      else
+        lock_board_next1(b, side, ask)
+      end
     end
+  end
+
+  defp lock_board_next1(b, side, ask) do
+    simple_test(b, side, ask)
+  end
+
+  defp lock_test(p, ask) do
+    if(position(p, :en_passant) != @no_square, do: 0, else: lock_board(position(p, :bb), position(p, :side), position(p, :castling), ask))
   end
 
   # Which static tests can answer anew after a move: the material test after a capture or a promotion, the lock
@@ -2497,53 +2583,53 @@ defmodule Mateless do
     white = mover == @white
     {pawns_lo, pawns_hi} = elem(b, mover ||| @pawn)
     {king_lo, king_hi} = elem(b, mover ||| @king)
-    {t790, t791} = elem(b, @white)
-    {t792, t793} = elem(b, @black)
-    occ_lo = t790 ||| t792
-    occ_hi = t791 ||| t793
+    {t799, t800} = elem(b, @white)
+    {t801, t802} = elem(b, @black)
+    occ_lo = t799 ||| t801
+    occ_hi = t800 ||| t802
     k = lsb(king_lo, king_hi)
-    {t794, t795} = king_from(k)
-    {t796, t797} = elem(b, mover)
-    steps_lo = t794 &&& bnot(t796)
-    steps_hi = t795 &&& bnot(t797)
-    if (steps_lo ||| steps_hi) != 0 and ({t798, t799} = attacks_of(b, other, occ_lo &&& bnot(king_lo), occ_hi &&& bnot(king_hi)); ((steps_lo &&& bnot(t798)) ||| (steps_hi &&& bnot(t799))) != 0) do
+    {t803, t804} = king_from(k)
+    {t805, t806} = elem(b, mover)
+    steps_lo = t803 &&& bnot(t805)
+    steps_hi = t804 &&& bnot(t806)
+    if (steps_lo ||| steps_hi) != 0 and ({t807, t808} = attacks_of(b, other, occ_lo &&& bnot(king_lo), occ_hi &&& bnot(king_hi)); ((steps_lo &&& bnot(t807)) ||| (steps_hi &&& bnot(t808))) != 0) do
       true
     else
       if (pawns_lo ||| pawns_hi) == 0 do
         false
       else
-        {t800, t801} = elem(b, other ||| @bishop)
-        {t802, t803} = elem(b, other ||| @queen)
-        bishops_lo = t800 ||| t802
-        bishops_hi = t801 ||| t803
-        {t804, t805} = elem(b, other ||| @rook)
-        {t806, t807} = elem(b, other ||| @queen)
-        rooks_lo = t804 ||| t806
-        rooks_hi = t805 ||| t807
-        {t808, t809} = if(white, do: (t63_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t63_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t63_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t63_lo >>> 1) &&& 0x7F7F7F7F), ((t63_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t63_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t64_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t64_hi = king_hi >>> 8; {((t64_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t64_lo >>> 1) &&& 0x7F7F7F7F), ((t64_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t64_hi >>> 1) &&& 0x7F7F7F7F)}))
-        {t810, t811} = elem(b, other ||| @pawn)
-        {t812, t813} = knight_from(k)
-        {t814, t815} = elem(b, other ||| @knight)
-        {t816, t817} = bishop_from(k, occ_lo, occ_hi)
-        {t818, t819} = rook_from(k, occ_lo, occ_hi)
-        checking_lo = (t808 &&& t810) ||| (t812 &&& t814) ||| (t816 &&& bishops_lo) ||| (t818 &&& rooks_lo)
-        checking_hi = (t809 &&& t811) ||| (t813 &&& t815) ||| (t817 &&& bishops_hi) ||| (t819 &&& rooks_hi)
+        {t809, t810} = elem(b, other ||| @bishop)
+        {t811, t812} = elem(b, other ||| @queen)
+        bishops_lo = t809 ||| t811
+        bishops_hi = t810 ||| t812
+        {t813, t814} = elem(b, other ||| @rook)
+        {t815, t816} = elem(b, other ||| @queen)
+        rooks_lo = t813 ||| t815
+        rooks_hi = t814 ||| t816
+        {t817, t818} = if(white, do: (t62_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t62_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t62_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t62_lo >>> 1) &&& 0x7F7F7F7F), ((t62_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t62_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t63_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t63_hi = king_hi >>> 8; {((t63_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t63_lo >>> 1) &&& 0x7F7F7F7F), ((t63_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t63_hi >>> 1) &&& 0x7F7F7F7F)}))
+        {t819, t820} = elem(b, other ||| @pawn)
+        {t821, t822} = knight_from(k)
+        {t823, t824} = elem(b, other ||| @knight)
+        {t825, t826} = bishop_from(k, occ_lo, occ_hi)
+        {t827, t828} = rook_from(k, occ_lo, occ_hi)
+        checking_lo = (t817 &&& t819) ||| (t821 &&& t823) ||| (t825 &&& bishops_lo) ||| (t827 &&& rooks_lo)
+        checking_hi = (t818 &&& t820) ||| (t822 &&& t824) ||| (t826 &&& bishops_hi) ||| (t828 &&& rooks_hi)
         if ((checking_lo &&& (checking_lo - 1)) ||| if(checking_lo != 0, do: checking_hi, else: checking_hi &&& (checking_hi - 1))) != 0 do
           false
         else
-          {t822, t823} = if((checking_lo ||| checking_hi) == 0, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: ({t820, t821} = between((k <<< 6) ||| lsb(checking_lo, checking_hi)); {t820 ||| checking_lo, t821 ||| checking_hi}))
-          evade_lo = t822
-          evade_hi = t823
+          {t831, t832} = if((checking_lo ||| checking_hi) == 0, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: ({t829, t830} = between((k <<< 6) ||| lsb(checking_lo, checking_hi)); {t829 ||| checking_lo, t830 ||| checking_hi}))
+          evade_lo = t831
+          evade_hi = t832
           pinned_lo = 0
           pinned_hi = 0
-          {t824, t825} = bishop_open(k)
-          {t826, t827} = rook_open(k)
-          snipers_lo = (t824 &&& bishops_lo) ||| (t826 &&& rooks_lo)
-          snipers_hi = (t825 &&& bishops_hi) ||| (t827 &&& rooks_hi)
+          {t833, t834} = bishop_open(k)
+          {t835, t836} = rook_open(k)
+          snipers_lo = (t833 &&& bishops_lo) ||| (t835 &&& rooks_lo)
+          snipers_hi = (t834 &&& bishops_hi) ||| (t836 &&& rooks_hi)
           {pinned_lo, pinned_hi} = can_move_loop1(pawns_lo, pawns_hi, occ_lo, occ_hi, k, pinned_lo, pinned_hi, snipers_lo, snipers_hi)
-          {t830, t831} = if(en_passant < 64, do: {bit_lo(en_passant), bit_hi(en_passant)}, else: {0, 0})
-          passant_lo = t830
-          passant_hi = t831
+          {t839, t840} = if(en_passant < 64, do: {bit_lo(en_passant), bit_hi(en_passant)}, else: {0, 0})
+          passant_lo = t839
+          passant_hi = t840
           can_move_loop2(b, other, white, pawns_lo, pawns_hi, occ_lo, occ_hi, k, checking_lo, checking_hi, evade_lo, evade_hi, pinned_lo, pinned_hi, passant_lo, passant_hi)
         end
       end
@@ -2555,27 +2641,27 @@ defmodule Mateless do
       from = lsb(pawns_lo, pawns_hi)
       pawn_lo = bit_lo(from)
       pawn_hi = bit_hi(from)
-      {t832, t833} = if(white, do: {(pawn_lo <<< 8) &&& 0xFFFFFFFF, ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF, pawn_hi >>> 8})
-      one_lo = t832 &&& bnot(occ_lo)
-      one_hi = t833 &&& bnot(occ_hi)
-      {t836, t837} = if(white, do: (t834 = one_lo &&& 0x00FF0000; {(t834 <<< 8) &&& 0xFFFFFFFF, t834 >>> 24}), else: (t835 = one_hi &&& 0x0000FF00; {(t835 <<< 24) &&& 0xFFFFFFFF, t835 >>> 8}))
-      two_lo = t836 &&& bnot(occ_lo)
-      two_hi = t837 &&& bnot(occ_hi)
-      {t838, t839} = if(white, do: (t65_lo = (pawn_lo <<< 8) &&& 0xFFFFFFFF; t65_hi = ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF; {((t65_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t65_lo >>> 1) &&& 0x7F7F7F7F), ((t65_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t65_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t66_lo = ((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF; t66_hi = pawn_hi >>> 8; {((t66_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t66_lo >>> 1) &&& 0x7F7F7F7F), ((t66_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t66_hi >>> 1) &&& 0x7F7F7F7F)}))
-      hits_lo = t838
-      hits_hi = t839
-      {t842, t843} = if(((pinned_lo &&& pawn_lo) ||| (pinned_hi &&& pawn_hi)) != 0, do: line_of((k <<< 6) ||| from), else: {0xFFFFFFFF, 0xFFFFFFFF})
-      line_lo = t842
-      line_hi = t843
+      {t841, t842} = if(white, do: {(pawn_lo <<< 8) &&& 0xFFFFFFFF, ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF, pawn_hi >>> 8})
+      one_lo = t841 &&& bnot(occ_lo)
+      one_hi = t842 &&& bnot(occ_hi)
+      {t845, t846} = if(white, do: (t843 = one_lo &&& 0x00FF0000; {(t843 <<< 8) &&& 0xFFFFFFFF, t843 >>> 24}), else: (t844 = one_hi &&& 0x0000FF00; {(t844 <<< 24) &&& 0xFFFFFFFF, t844 >>> 8}))
+      two_lo = t845 &&& bnot(occ_lo)
+      two_hi = t846 &&& bnot(occ_hi)
+      {t847, t848} = if(white, do: (t64_lo = (pawn_lo <<< 8) &&& 0xFFFFFFFF; t64_hi = ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF; {((t64_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t64_lo >>> 1) &&& 0x7F7F7F7F), ((t64_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t64_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t65_lo = ((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF; t65_hi = pawn_hi >>> 8; {((t65_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t65_lo >>> 1) &&& 0x7F7F7F7F), ((t65_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t65_hi >>> 1) &&& 0x7F7F7F7F)}))
+      hits_lo = t847
+      hits_hi = t848
+      {t851, t852} = if(((pinned_lo &&& pawn_lo) ||| (pinned_hi &&& pawn_hi)) != 0, do: line_of((k <<< 6) ||| from), else: {0xFFFFFFFF, 0xFFFFFFFF})
+      line_lo = t851
+      line_hi = t852
       capture_lo = hits_lo &&& passant_lo &&& line_lo
       capture_hi = hits_hi &&& passant_hi &&& line_hi
       {pawns_lo, pawns_hi} = pop(pawns_lo, pawns_hi)
-      {t844, t845} = elem(b, other)
-      if (((one_lo ||| two_lo ||| (hits_lo &&& t844)) &&& line_lo &&& evade_lo) ||| ((one_hi ||| two_hi ||| (hits_hi &&& t845)) &&& line_hi &&& evade_hi)) != 0 do
+      {t853, t854} = elem(b, other)
+      if (((one_lo ||| two_lo ||| (hits_lo &&& t853)) &&& line_lo &&& evade_lo) ||| ((one_hi ||| two_hi ||| (hits_hi &&& t854)) &&& line_hi &&& evade_hi)) != 0 do
         true
       else
         # an en passant capture answers the check of the pawn it takes too
-        if (capture_lo ||| capture_hi) != 0 and ((checking_lo ||| checking_hi) == 0 or ({t846, t847} = if(not white, do: {(capture_lo <<< 8) &&& 0xFFFFFFFF, ((capture_hi <<< 8) ||| (capture_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((capture_lo >>> 8) ||| (capture_hi <<< 24)) &&& 0xFFFFFFFF, capture_hi >>> 8}); ((t846 &&& checking_lo) ||| (evade_lo &&& capture_lo) ||| (t847 &&& checking_hi) ||| (evade_hi &&& capture_hi)) != 0)) do
+        if (capture_lo ||| capture_hi) != 0 and ((checking_lo ||| checking_hi) == 0 or ({t855, t856} = if(not white, do: {(capture_lo <<< 8) &&& 0xFFFFFFFF, ((capture_hi <<< 8) ||| (capture_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((capture_lo >>> 8) ||| (capture_hi <<< 24)) &&& 0xFFFFFFFF, capture_hi >>> 8}); ((t855 &&& checking_lo) ||| (evade_lo &&& capture_lo) ||| (t856 &&& checking_hi) ||| (evade_hi &&& capture_hi)) != 0)) do
           true
         else
           can_move_loop2(b, other, white, pawns_lo, pawns_hi, occ_lo, occ_hi, k, checking_lo, checking_hi, evade_lo, evade_hi, pinned_lo, pinned_hi, passant_lo, passant_hi)
@@ -2588,9 +2674,9 @@ defmodule Mateless do
 
   defp can_move_loop1(pawns_lo, pawns_hi, occ_lo, occ_hi, k, pinned_lo, pinned_hi, snipers_lo, snipers_hi) do
     if (snipers_lo ||| snipers_hi) != 0 do
-      {t828, t829} = between((k <<< 6) ||| lsb(snipers_lo, snipers_hi))
-      on_line_lo = t828 &&& occ_lo
-      on_line_hi = t829 &&& occ_hi
+      {t837, t838} = between((k <<< 6) ||| lsb(snipers_lo, snipers_hi))
+      on_line_lo = t837 &&& occ_lo
+      on_line_hi = t838 &&& occ_hi
       {snipers_lo, snipers_hi} = pop(snipers_lo, snipers_hi)
       if (on_line_lo ||| on_line_hi) != 0 and not (((on_line_lo &&& (on_line_lo - 1)) ||| if(on_line_lo != 0, do: on_line_hi, else: on_line_hi &&& (on_line_hi - 1))) != 0) do
         pinned_lo = pinned_lo ||| (on_line_lo &&& pawns_lo)
@@ -2604,30 +2690,30 @@ defmodule Mateless do
     end
   end
 
-  # After the move from . to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
+  # After the move from -> to of a man of `side`, of kind `kind` and `now` on its new square: has the other side
   # a legal move? With quiet, a move that gives check counts as one that leaves it a move.
   defp leaves_a_move(b, side, from, to, kind, now, two, en_passant, quiet) do
     mater = bxor(side, @white)
     t_lo = bit_lo(to)
     t_hi = bit_hi(to)
-    {t852, t853} = if(en_passant, do: if(mater == @white, do: {(t_lo <<< 8) &&& 0xFFFFFFFF, ((t_hi <<< 8) ||| (t_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((t_lo >>> 8) ||| (t_hi <<< 24)) &&& 0xFFFFFFFF, t_hi >>> 8}), else: ({t850, t851} = elem(b, mater); {t_lo &&& t850, t_hi &&& t851}))
-    taken_lo = t852
-    taken_hi = t853
+    {t861, t862} = if(en_passant, do: if(mater == @white, do: {(t_lo <<< 8) &&& 0xFFFFFFFF, ((t_hi <<< 8) ||| (t_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((t_lo >>> 8) ||| (t_hi <<< 24)) &&& 0xFFFFFFFF, t_hi >>> 8}), else: ({t859, t860} = elem(b, mater); {t_lo &&& t859, t_hi &&& t860}))
+    taken_lo = t861
+    taken_hi = t862
     after_ = b
-    {t854, t855} = elem(after_, side ||| kind)
-    after_ = put_elem(after_, side ||| kind, {bxor(t854, bit_lo(from)), bxor(t855, bit_hi(from))})
-    {t856, t857} = elem(after_, side)
-    after_ = put_elem(after_, side, {bxor(t856, bit_lo(from) ||| t_lo), bxor(t857, bit_hi(from) ||| t_hi)})
-    {t858, t859} = elem(after_, mater ||| @pawn)
-    after_ = put_elem(after_, mater ||| @pawn, {t858 &&& bnot(taken_lo), t859 &&& bnot(taken_hi)})
-    {t860, t861} = elem(after_, mater)
-    after_ = put_elem(after_, mater, {t860 &&& bnot(taken_lo), t861 &&& bnot(taken_hi)})
-    {t862, t863} = elem(after_, side ||| now)
-    after_ = put_elem(after_, side ||| now, {t862 ||| t_lo, t863 ||| t_hi})
+    {t863, t864} = elem(after_, side ||| kind)
+    after_ = put_elem(after_, side ||| kind, {bxor(t863, bit_lo(from)), bxor(t864, bit_hi(from))})
+    {t865, t866} = elem(after_, side)
+    after_ = put_elem(after_, side, {bxor(t865, bit_lo(from) ||| t_lo), bxor(t866, bit_hi(from) ||| t_hi)})
+    {t867, t868} = elem(after_, mater ||| @pawn)
+    after_ = put_elem(after_, mater ||| @pawn, {t867 &&& bnot(taken_lo), t868 &&& bnot(taken_hi)})
+    {t869, t870} = elem(after_, mater)
+    after_ = put_elem(after_, mater, {t869 &&& bnot(taken_lo), t870 &&& bnot(taken_hi)})
+    {t871, t872} = elem(after_, side ||| now)
+    after_ = put_elem(after_, side ||| now, {t871 ||| t_lo, t872 ||| t_hi})
     if can_move(after_, mater, if(two, do: (from + to) >>> 1, else: 64)) do
       true
     else
-      quiet and ({t864, t865} = elem(after_, @white); {t866, t867} = elem(after_, @black); {t868, t869} = attacks_of(after_, side, t864 ||| t866, t865 ||| t867); {t870, t871} = elem(after_, mater ||| @king); ((t868 &&& t870) ||| (t869 &&& t871)) != 0)
+      quiet and ({t873, t874} = elem(after_, @white); {t875, t876} = elem(after_, @black); {t877, t878} = attacks_of(after_, side, t873 ||| t875, t874 ||| t876); {t879, t880} = elem(after_, mater ||| @king); ((t877 &&& t879) ||| (t878 &&& t880)) != 0)
     end
   end
 
@@ -2642,26 +2728,26 @@ defmodule Mateless do
     {enemy_king_lo, enemy_king_hi} = elem(b, mater ||| @king)
     {own_lo, own_hi} = elem(b, side)
     {king_lo, king_hi} = elem(b, side ||| @king)
-    {t880, t881} = elem(b, @white)
-    {t882, t883} = elem(b, @black)
-    occ_lo = t880 ||| t882
-    occ_hi = t881 ||| t883
-    {t884, t885} = elem(b, mater)
-    if t884 != (enemy_pawns_lo ||| enemy_king_lo) or t885 != (enemy_pawns_hi ||| enemy_king_hi) do
+    {t889, t890} = elem(b, @white)
+    {t891, t892} = elem(b, @black)
+    occ_lo = t889 ||| t891
+    occ_hi = t890 ||| t892
+    {t893, t894} = elem(b, mater)
+    if t893 != (enemy_pawns_lo ||| enemy_king_lo) or t894 != (enemy_pawns_hi ||| enemy_king_hi) do
       false
     else
       if (castling &&& if(white, do: 3, else: 12)) != 0 do
         false
       else
-        {t886, t887} = if(not white, do: (t67_lo = (enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF; t67_hi = ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t67_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t67_lo >>> 1) &&& 0x7F7F7F7F), ((t67_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t67_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t68_lo = ((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF; t68_hi = enemy_pawns_hi >>> 8; {((t68_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t68_lo >>> 1) &&& 0x7F7F7F7F), ((t68_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t68_hi >>> 1) &&& 0x7F7F7F7F)}))
-        enemy_hits_lo = t886
-        enemy_hits_hi = t887
-        if not quiet and ({t888, t889} = if(not white, do: {(enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF, ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF, enemy_pawns_hi >>> 8}); t69_lo = t888 &&& bnot(occ_lo); t69_hi = t889 &&& bnot(occ_hi); ((t69_lo &&& (t69_lo - 1)) ||| if(t69_lo != 0, do: t69_hi, else: t69_hi &&& (t69_hi - 1))) != 0 or (t70_lo = enemy_hits_lo &&& own_lo; t70_hi = enemy_hits_hi &&& own_hi; ((t70_lo &&& (t70_lo - 1)) ||| if(t70_lo != 0, do: t70_hi, else: t70_hi &&& (t70_hi - 1))) != 0)) do
+        {t895, t896} = if(not white, do: (t66_lo = (enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF; t66_hi = ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF; {((t66_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t66_lo >>> 1) &&& 0x7F7F7F7F), ((t66_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t66_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t67_lo = ((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF; t67_hi = enemy_pawns_hi >>> 8; {((t67_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t67_lo >>> 1) &&& 0x7F7F7F7F), ((t67_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t67_hi >>> 1) &&& 0x7F7F7F7F)}))
+        enemy_hits_lo = t895
+        enemy_hits_hi = t896
+        if not quiet and ({t897, t898} = if(not white, do: {(enemy_pawns_lo <<< 8) &&& 0xFFFFFFFF, ((enemy_pawns_hi <<< 8) ||| (enemy_pawns_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((enemy_pawns_lo >>> 8) ||| (enemy_pawns_hi <<< 24)) &&& 0xFFFFFFFF, enemy_pawns_hi >>> 8}); t68_lo = t897 &&& bnot(occ_lo); t68_hi = t898 &&& bnot(occ_hi); ((t68_lo &&& (t68_lo - 1)) ||| if(t68_lo != 0, do: t68_hi, else: t68_hi &&& (t68_hi - 1))) != 0 or (t69_lo = enemy_hits_lo &&& own_lo; t69_hi = enemy_hits_hi &&& own_hi; ((t69_lo &&& (t69_lo - 1)) ||| if(t69_lo != 0, do: t69_hi, else: t69_hi &&& (t69_hi - 1))) != 0)) do
           false
         else
-          {t890, t891} = if(white, do: (t71_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t71_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t71_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t71_lo >>> 1) &&& 0x7F7F7F7F), ((t71_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t71_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t72_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t72_hi = king_hi >>> 8; {((t72_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t72_lo >>> 1) &&& 0x7F7F7F7F), ((t72_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t72_hi >>> 1) &&& 0x7F7F7F7F)}))
-          checking_lo = t890 &&& enemy_pawns_lo
-          checking_hi = t891 &&& enemy_pawns_hi
+          {t899, t900} = if(white, do: (t70_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t70_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t70_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t70_lo >>> 1) &&& 0x7F7F7F7F), ((t70_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t70_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t71_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t71_hi = king_hi >>> 8; {((t71_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t71_lo >>> 1) &&& 0x7F7F7F7F), ((t71_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t71_hi >>> 1) &&& 0x7F7F7F7F)}))
+          checking_lo = t899 &&& enemy_pawns_lo
+          checking_hi = t900 &&& enemy_pawns_hi
           check = (checking_lo ||| checking_hi) != 0
           twice = ((checking_lo &&& (checking_lo - 1)) ||| if(checking_lo != 0, do: checking_hi, else: checking_hi &&& (checking_hi - 1))) != 0
           any = false
@@ -2669,14 +2755,14 @@ defmodule Mateless do
             false
           else
             # in check: the king's steps, and taking the checking pawn
-            {t892, t893} = if(not check, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: {if(twice, do: 0, else: checking_lo), if(twice, do: 0, else: checking_hi)})
-            allowed_lo = t892
-            allowed_hi = t893
+            {t901, t902} = if(not check, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: {if(twice, do: 0, else: checking_lo), if(twice, do: 0, else: checking_hi)})
+            allowed_lo = t901
+            allowed_hi = t902
             k = lsb(king_lo, king_hi)
-            {t894, t895} = king_from(k)
-            {t896, t897} = king_from(lsb(enemy_king_lo, enemy_king_hi))
-            targets_lo = t894 &&& bnot(own_lo) &&& bnot(enemy_hits_lo) &&& bnot(t896)
-            targets_hi = t895 &&& bnot(own_hi) &&& bnot(enemy_hits_hi) &&& bnot(t897)
+            {t903, t904} = king_from(k)
+            {t905, t906} = king_from(lsb(enemy_king_lo, enemy_king_hi))
+            targets_lo = t903 &&& bnot(own_lo) &&& bnot(enemy_hits_lo) &&& bnot(t905)
+            targets_hi = t904 &&& bnot(own_hi) &&& bnot(enemy_hits_hi) &&& bnot(t906)
             every_move_sticks_loop7(b, side, en_passant, quiet, none_is_right, mater, white, own_lo, own_hi, occ_lo, occ_hi, checking_lo, checking_hi, check, twice, any, allowed_lo, allowed_hi, k, targets_lo, targets_hi)
           end
         end
@@ -2725,27 +2811,27 @@ defmodule Mateless do
       targets_hi = 0
       {targets_lo, targets_hi} =
         if kind == @knight do
-          {t900, t901} = knight_from(from)
-          targets_lo = t900
-          targets_hi = t901
+          {t909, t910} = knight_from(from)
+          targets_lo = t909
+          targets_hi = t910
           {targets_lo, targets_hi}
         else
           {targets_lo, targets_hi}
         end
       {targets_lo, targets_hi} =
         if kind == @bishop or kind == @queen do
-          {t902, t903} = bishop_from(from, occ_lo, occ_hi)
-          targets_lo = targets_lo ||| t902
-          targets_hi = targets_hi ||| t903
+          {t911, t912} = bishop_from(from, occ_lo, occ_hi)
+          targets_lo = targets_lo ||| t911
+          targets_hi = targets_hi ||| t912
           {targets_lo, targets_hi}
         else
           {targets_lo, targets_hi}
         end
       {targets_lo, targets_hi} =
         if kind == @rook or kind == @queen do
-          {t904, t905} = rook_from(from, occ_lo, occ_hi)
-          targets_lo = targets_lo ||| t904
-          targets_hi = targets_hi ||| t905
+          {t913, t914} = rook_from(from, occ_lo, occ_hi)
+          targets_lo = targets_lo ||| t913
+          targets_hi = targets_hi ||| t914
           {targets_lo, targets_hi}
         else
           {targets_lo, targets_hi}
@@ -2778,12 +2864,12 @@ defmodule Mateless do
   end
 
   defp every_move_sticks_next2(b, side, en_passant, quiet, none_is_right, mater, white, occ_lo, occ_hi, checking_lo, checking_hi, check, twice, any, allowed_lo, allowed_hi) do
-    {t906, t907} = if(en_passant == @no_square, do: {0, 0}, else: {bit_lo(en_passant), bit_hi(en_passant)})
-    passant_lo = t906
-    passant_hi = t907
+    {t915, t916} = if(en_passant == @no_square, do: {0, 0}, else: {bit_lo(en_passant), bit_hi(en_passant)})
+    passant_lo = t915
+    passant_hi = t916
     {pawns_lo, pawns_hi} = elem(b, side ||| @pawn)
     {passant_lo, passant_hi} =
-      if check and (twice or ({t910, t911} = if(not white, do: {(passant_lo <<< 8) &&& 0xFFFFFFFF, ((passant_hi <<< 8) ||| (passant_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((passant_lo >>> 8) ||| (passant_hi <<< 24)) &&& 0xFFFFFFFF, passant_hi >>> 8}); ((t910 &&& checking_lo) ||| (t911 &&& checking_hi)) == 0)) do
+      if check and (twice or ({t919, t920} = if(not white, do: {(passant_lo <<< 8) &&& 0xFFFFFFFF, ((passant_hi <<< 8) ||| (passant_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((passant_lo >>> 8) ||| (passant_hi <<< 24)) &&& 0xFFFFFFFF, passant_hi >>> 8}); ((t919 &&& checking_lo) ||| (t920 &&& checking_hi)) == 0)) do
         passant_lo = 0
         passant_hi = 0
         {passant_lo, passant_hi}
@@ -2796,19 +2882,19 @@ defmodule Mateless do
   defp every_move_sticks_loop1(b, side, quiet, none_is_right, mater, white, occ_lo, occ_hi, check, any, allowed_lo, allowed_hi, passant_lo, passant_hi, pawns_lo, pawns_hi) do
     if (pawns_lo ||| pawns_hi) != 0 do
       from = lsb(pawns_lo, pawns_hi)
-      {t914, t915} = if(white, do: (t912 = bit_lo(from); t73_lo = (t912 <<< 8) &&& 0xFFFFFFFF; t73_hi = ((bit_hi(from) <<< 8) ||| (t912 >>> 24)) &&& 0xFFFFFFFF; {((t73_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t73_lo >>> 1) &&& 0x7F7F7F7F), ((t73_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t73_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t913 = bit_hi(from); t74_lo = ((bit_lo(from) >>> 8) ||| (t913 <<< 24)) &&& 0xFFFFFFFF; t74_hi = t913 >>> 8; {((t74_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t74_lo >>> 1) &&& 0x7F7F7F7F), ((t74_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t74_hi >>> 1) &&& 0x7F7F7F7F)}))
-      hits_lo = t914
-      hits_hi = t915
-      {t920, t921} = if(check, do: {0, 0}, else: ({t918, t919} = if(white, do: (t916 = bit_lo(from); {(t916 <<< 8) &&& 0xFFFFFFFF, ((bit_hi(from) <<< 8) ||| (t916 >>> 24)) &&& 0xFFFFFFFF}), else: (t917 = bit_hi(from); {((bit_lo(from) >>> 8) ||| (t917 <<< 24)) &&& 0xFFFFFFFF, t917 >>> 8})); {t918 &&& bnot(occ_lo), t919 &&& bnot(occ_hi)}))
-      one_lo = t920
-      one_hi = t921
-      {t924, t925} = if(white, do: (t922 = one_lo &&& 0x00FF0000; {(t922 <<< 8) &&& 0xFFFFFFFF, t922 >>> 24}), else: (t923 = one_hi &&& 0x0000FF00; {(t923 <<< 24) &&& 0xFFFFFFFF, t923 >>> 8}))
-      two_lo = t924 &&& bnot(occ_lo)
-      two_hi = t925 &&& bnot(occ_hi)
+      {t923, t924} = if(white, do: (t921 = bit_lo(from); t72_lo = (t921 <<< 8) &&& 0xFFFFFFFF; t72_hi = ((bit_hi(from) <<< 8) ||| (t921 >>> 24)) &&& 0xFFFFFFFF; {((t72_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t72_lo >>> 1) &&& 0x7F7F7F7F), ((t72_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t72_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t922 = bit_hi(from); t73_lo = ((bit_lo(from) >>> 8) ||| (t922 <<< 24)) &&& 0xFFFFFFFF; t73_hi = t922 >>> 8; {((t73_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t73_lo >>> 1) &&& 0x7F7F7F7F), ((t73_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t73_hi >>> 1) &&& 0x7F7F7F7F)}))
+      hits_lo = t923
+      hits_hi = t924
+      {t929, t930} = if(check, do: {0, 0}, else: ({t927, t928} = if(white, do: (t925 = bit_lo(from); {(t925 <<< 8) &&& 0xFFFFFFFF, ((bit_hi(from) <<< 8) ||| (t925 >>> 24)) &&& 0xFFFFFFFF}), else: (t926 = bit_hi(from); {((bit_lo(from) >>> 8) ||| (t926 <<< 24)) &&& 0xFFFFFFFF, t926 >>> 8})); {t927 &&& bnot(occ_lo), t928 &&& bnot(occ_hi)}))
+      one_lo = t929
+      one_hi = t930
+      {t933, t934} = if(white, do: (t931 = one_lo &&& 0x00FF0000; {(t931 <<< 8) &&& 0xFFFFFFFF, t931 >>> 24}), else: (t932 = one_hi &&& 0x0000FF00; {(t932 <<< 24) &&& 0xFFFFFFFF, t932 >>> 8}))
+      two_lo = t933 &&& bnot(occ_lo)
+      two_hi = t934 &&& bnot(occ_hi)
       {pawns_lo, pawns_hi} = pop(pawns_lo, pawns_hi)
-      {t926, t927} = elem(b, mater)
-      targets_lo = one_lo ||| two_lo ||| (hits_lo &&& t926 &&& allowed_lo) ||| (hits_lo &&& passant_lo)
-      targets_hi = one_hi ||| two_hi ||| (hits_hi &&& t927 &&& allowed_hi) ||| (hits_hi &&& passant_hi)
+      {t935, t936} = elem(b, mater)
+      targets_lo = one_lo ||| two_lo ||| (hits_lo &&& t935 &&& allowed_lo) ||| (hits_lo &&& passant_lo)
+      targets_hi = one_hi ||| two_hi ||| (hits_hi &&& t936 &&& allowed_hi) ||| (hits_hi &&& passant_hi)
       every_move_sticks_loop2(b, side, quiet, none_is_right, mater, white, occ_lo, occ_hi, check, any, allowed_lo, allowed_hi, targets_lo, targets_hi, passant_lo, passant_hi, pawns_lo, pawns_hi, from, hits_lo, hits_hi, two_lo, two_hi)
     else
       every_move_sticks_next3(quiet, none_is_right, check, any)
@@ -2863,20 +2949,20 @@ defmodule Mateless do
     white = side == @white
     {pawns_lo, pawns_hi} = elem(b, side ||| @pawn)
     {king_lo, king_hi} = elem(b, side ||| @king)
-    {t932, t933} = elem(b, @white)
-    {t934, t935} = elem(b, @black)
-    occ_lo = t932 ||| t934
-    occ_hi = t933 ||| t935
+    {t941, t942} = elem(b, @white)
+    {t943, t944} = elem(b, @black)
+    occ_lo = t941 ||| t943
+    occ_hi = t942 ||| t944
     k = lsb(king_lo, king_hi)
-    {t936, t937} = king_from(k)
-    {t938, t939} = elem(b, side)
-    steps_lo = t936 &&& bnot(t938)
-    steps_hi = t937 &&& bnot(t939)
+    {t945, t946} = king_from(k)
+    {t947, t948} = elem(b, side)
+    steps_lo = t945 &&& bnot(t947)
+    steps_hi = t946 &&& bnot(t948)
     {steps_lo, steps_hi} =
       if (steps_lo ||| steps_hi) != 0 do
-        {t940, t941} = attacks_of(b, other, occ_lo &&& bnot(king_lo), occ_hi &&& bnot(king_hi))
-        steps_lo = steps_lo &&& bnot(t940)
-        steps_hi = steps_hi &&& bnot(t941)
+        {t949, t950} = attacks_of(b, other, occ_lo &&& bnot(king_lo), occ_hi &&& bnot(king_hi))
+        steps_lo = steps_lo &&& bnot(t949)
+        steps_hi = steps_hi &&& bnot(t950)
         {steps_lo, steps_hi}
       else
         {steps_lo, steps_hi}
@@ -2885,34 +2971,34 @@ defmodule Mateless do
       -1
     else
       move = if (steps_lo ||| steps_hi) != 0, do: k ||| (lsb(steps_lo, steps_hi) <<< 6), else: move
-      {t942, t943} = elem(b, other ||| @bishop)
-      {t944, t945} = elem(b, other ||| @queen)
-      bishops_lo = t942 ||| t944
-      bishops_hi = t943 ||| t945
-      {t946, t947} = elem(b, other ||| @rook)
-      {t948, t949} = elem(b, other ||| @queen)
-      rooks_lo = t946 ||| t948
-      rooks_hi = t947 ||| t949
-      {t950, t951} = if(white, do: (t75_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t75_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t75_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t75_lo >>> 1) &&& 0x7F7F7F7F), ((t75_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t75_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t76_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t76_hi = king_hi >>> 8; {((t76_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t76_lo >>> 1) &&& 0x7F7F7F7F), ((t76_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t76_hi >>> 1) &&& 0x7F7F7F7F)}))
-      {t952, t953} = elem(b, other ||| @pawn)
-      {t954, t955} = knight_from(k)
-      {t956, t957} = elem(b, other ||| @knight)
-      {t958, t959} = bishop_from(k, occ_lo, occ_hi)
-      {t960, t961} = rook_from(k, occ_lo, occ_hi)
-      checking_lo = (t950 &&& t952) ||| (t954 &&& t956) ||| (t958 &&& bishops_lo) ||| (t960 &&& rooks_lo)
-      checking_hi = (t951 &&& t953) ||| (t955 &&& t957) ||| (t959 &&& bishops_hi) ||| (t961 &&& rooks_hi)
+      {t951, t952} = elem(b, other ||| @bishop)
+      {t953, t954} = elem(b, other ||| @queen)
+      bishops_lo = t951 ||| t953
+      bishops_hi = t952 ||| t954
+      {t955, t956} = elem(b, other ||| @rook)
+      {t957, t958} = elem(b, other ||| @queen)
+      rooks_lo = t955 ||| t957
+      rooks_hi = t956 ||| t958
+      {t959, t960} = if(white, do: (t74_lo = (king_lo <<< 8) &&& 0xFFFFFFFF; t74_hi = ((king_hi <<< 8) ||| (king_lo >>> 24)) &&& 0xFFFFFFFF; {((t74_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t74_lo >>> 1) &&& 0x7F7F7F7F), ((t74_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t74_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t75_lo = ((king_lo >>> 8) ||| (king_hi <<< 24)) &&& 0xFFFFFFFF; t75_hi = king_hi >>> 8; {((t75_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t75_lo >>> 1) &&& 0x7F7F7F7F), ((t75_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t75_hi >>> 1) &&& 0x7F7F7F7F)}))
+      {t961, t962} = elem(b, other ||| @pawn)
+      {t963, t964} = knight_from(k)
+      {t965, t966} = elem(b, other ||| @knight)
+      {t967, t968} = bishop_from(k, occ_lo, occ_hi)
+      {t969, t970} = rook_from(k, occ_lo, occ_hi)
+      checking_lo = (t959 &&& t961) ||| (t963 &&& t965) ||| (t967 &&& bishops_lo) ||| (t969 &&& rooks_lo)
+      checking_hi = (t960 &&& t962) ||| (t964 &&& t966) ||| (t968 &&& bishops_hi) ||| (t970 &&& rooks_hi)
       if ((checking_lo &&& (checking_lo - 1)) ||| if(checking_lo != 0, do: checking_hi, else: checking_hi &&& (checking_hi - 1))) != 0 do
         move
       else
-        {t964, t965} = if((checking_lo ||| checking_hi) == 0, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: ({t962, t963} = between((k <<< 6) ||| lsb(checking_lo, checking_hi)); {t962 ||| checking_lo, t963 ||| checking_hi}))
-        evade_lo = t964
-        evade_hi = t965
+        {t973, t974} = if((checking_lo ||| checking_hi) == 0, do: {0xFFFFFFFF, 0xFFFFFFFF}, else: ({t971, t972} = between((k <<< 6) ||| lsb(checking_lo, checking_hi)); {t971 ||| checking_lo, t972 ||| checking_hi}))
+        evade_lo = t973
+        evade_hi = t974
         pinned_lo = 0
         pinned_hi = 0
-        {t966, t967} = bishop_open(k)
-        {t968, t969} = rook_open(k)
-        snipers_lo = (t966 &&& bishops_lo) ||| (t968 &&& rooks_lo)
-        snipers_hi = (t967 &&& bishops_hi) ||| (t969 &&& rooks_hi)
+        {t975, t976} = bishop_open(k)
+        {t977, t978} = rook_open(k)
+        snipers_lo = (t975 &&& bishops_lo) ||| (t977 &&& rooks_lo)
+        snipers_hi = (t976 &&& bishops_hi) ||| (t978 &&& rooks_hi)
         {pinned_lo, pinned_hi} = only_move_loop1(pawns_lo, pawns_hi, occ_lo, occ_hi, k, pinned_lo, pinned_hi, snipers_lo, snipers_hi)
         only_move_loop2(b, other, move, white, pawns_lo, pawns_hi, occ_lo, occ_hi, k, evade_lo, evade_hi, pinned_lo, pinned_hi)
       end
@@ -2924,22 +3010,22 @@ defmodule Mateless do
       from = lsb(pawns_lo, pawns_hi)
       pawn_lo = bit_lo(from)
       pawn_hi = bit_hi(from)
-      {t972, t973} = if(white, do: {(pawn_lo <<< 8) &&& 0xFFFFFFFF, ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF, pawn_hi >>> 8})
-      one_lo = t972 &&& bnot(occ_lo)
-      one_hi = t973 &&& bnot(occ_hi)
-      {t976, t977} = if(white, do: (t974 = one_lo &&& 0x00FF0000; {(t974 <<< 8) &&& 0xFFFFFFFF, t974 >>> 24}), else: (t975 = one_hi &&& 0x0000FF00; {(t975 <<< 24) &&& 0xFFFFFFFF, t975 >>> 8}))
-      two_lo = t976 &&& bnot(occ_lo)
-      two_hi = t977 &&& bnot(occ_hi)
-      {t978, t979} = if(white, do: (t77_lo = (pawn_lo <<< 8) &&& 0xFFFFFFFF; t77_hi = ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF; {((t77_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t77_lo >>> 1) &&& 0x7F7F7F7F), ((t77_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t77_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t78_lo = ((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF; t78_hi = pawn_hi >>> 8; {((t78_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t78_lo >>> 1) &&& 0x7F7F7F7F), ((t78_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t78_hi >>> 1) &&& 0x7F7F7F7F)}))
-      {t980, t981} = elem(b, other)
-      targets_lo = (one_lo ||| two_lo ||| (t978 &&& t980)) &&& evade_lo
-      targets_hi = (one_hi ||| two_hi ||| (t979 &&& t981)) &&& evade_hi
+      {t981, t982} = if(white, do: {(pawn_lo <<< 8) &&& 0xFFFFFFFF, ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF, pawn_hi >>> 8})
+      one_lo = t981 &&& bnot(occ_lo)
+      one_hi = t982 &&& bnot(occ_hi)
+      {t985, t986} = if(white, do: (t983 = one_lo &&& 0x00FF0000; {(t983 <<< 8) &&& 0xFFFFFFFF, t983 >>> 24}), else: (t984 = one_hi &&& 0x0000FF00; {(t984 <<< 24) &&& 0xFFFFFFFF, t984 >>> 8}))
+      two_lo = t985 &&& bnot(occ_lo)
+      two_hi = t986 &&& bnot(occ_hi)
+      {t987, t988} = if(white, do: (t76_lo = (pawn_lo <<< 8) &&& 0xFFFFFFFF; t76_hi = ((pawn_hi <<< 8) ||| (pawn_lo >>> 24)) &&& 0xFFFFFFFF; {((t76_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t76_lo >>> 1) &&& 0x7F7F7F7F), ((t76_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t76_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t77_lo = ((pawn_lo >>> 8) ||| (pawn_hi <<< 24)) &&& 0xFFFFFFFF; t77_hi = pawn_hi >>> 8; {((t77_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t77_lo >>> 1) &&& 0x7F7F7F7F), ((t77_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t77_hi >>> 1) &&& 0x7F7F7F7F)}))
+      {t989, t990} = elem(b, other)
+      targets_lo = (one_lo ||| two_lo ||| (t987 &&& t989)) &&& evade_lo
+      targets_hi = (one_hi ||| two_hi ||| (t988 &&& t990)) &&& evade_hi
       {pawns_lo, pawns_hi} = pop(pawns_lo, pawns_hi)
       {targets_lo, targets_hi} =
         if ((pinned_lo &&& pawn_lo) ||| (pinned_hi &&& pawn_hi)) != 0 do
-          {t982, t983} = line_of((k <<< 6) ||| from)
-          targets_lo = targets_lo &&& t982
-          targets_hi = targets_hi &&& t983
+          {t991, t992} = line_of((k <<< 6) ||| from)
+          targets_lo = targets_lo &&& t991
+          targets_hi = targets_hi &&& t992
           {targets_lo, targets_hi}
         else
           {targets_lo, targets_hi}
@@ -2961,9 +3047,9 @@ defmodule Mateless do
 
   defp only_move_loop1(pawns_lo, pawns_hi, occ_lo, occ_hi, k, pinned_lo, pinned_hi, snipers_lo, snipers_hi) do
     if (snipers_lo ||| snipers_hi) != 0 do
-      {t970, t971} = between((k <<< 6) ||| lsb(snipers_lo, snipers_hi))
-      on_line_lo = t970 &&& occ_lo
-      on_line_hi = t971 &&& occ_hi
+      {t979, t980} = between((k <<< 6) ||| lsb(snipers_lo, snipers_hi))
+      on_line_lo = t979 &&& occ_lo
+      on_line_hi = t980 &&& occ_hi
       {snipers_lo, snipers_hi} = pop(snipers_lo, snipers_hi)
       if (on_line_lo ||| on_line_hi) != 0 and not (((on_line_lo &&& (on_line_lo - 1)) ||| if(on_line_lo != 0, do: on_line_hi, else: on_line_hi &&& (on_line_hi - 1))) != 0) do
         pinned_lo = pinned_lo ||| (on_line_lo &&& pawns_lo)
@@ -2978,59 +3064,59 @@ defmodule Mateless do
   end
 
   # The stalemated side: with the mater (kings, pawns and its bishops only on the board) to move, does each of its
-  # moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds?
-  defp stalemated_side(p, flagged) do
-    b = position(p, :bb)
+  # moves stalemate `flagged`? With flagged to move: has it one legal move, after which the same holds? Not with an
+  # en passant right.
+  defp stalemated_on(b, side, castling, flagged) do
     mater = bxor(flagged, @white)
-    {t984, t985} = elem(b, flagged)
-    {t986, t987} = elem(b, flagged ||| @pawn)
-    {t988, t989} = elem(b, flagged ||| @king)
-    if t984 != (t986 ||| t988) or t985 != (t987 ||| t989) do
+    {t993, t994} = elem(b, flagged)
+    {t995, t996} = elem(b, flagged ||| @pawn)
+    {t997, t998} = elem(b, flagged ||| @king)
+    if t993 != (t995 ||| t997) or t994 != (t996 ||| t998) do
       false
     else
-      {t990, t991} = elem(b, mater ||| @knight)
-      {t992, t993} = elem(b, mater ||| @rook)
-      {t994, t995} = elem(b, mater ||| @queen)
-      if (t990 ||| t992 ||| t994 ||| t991 ||| t993 ||| t995) != 0 do
+      {t999, t1000} = elem(b, mater ||| @knight)
+      {t1001, t1002} = elem(b, mater ||| @rook)
+      {t1003, t1004} = elem(b, mater ||| @queen)
+      if (t999 ||| t1001 ||| t1003 ||| t1000 ||| t1002 ||| t1004) != 0 do
         false
       else
-        if position(p, :en_passant) != @no_square do
-          false
+        if side == mater do
+          every_move_sticks(b, mater, castling, @no_square, true, false)
         else
-          if position(p, :side) == mater do
-            every_move_sticks(b, mater, position(p, :castling), @no_square, true, false)
+          move = only_move(b, flagged)
+          if move < 0 do
+            false
           else
-            move = only_move(b, flagged)
-            if move < 0 do
-              false
-            else
-              from = move &&& 63
-              to = move >>> 6
-              f_lo = bit_lo(from)
-              f_hi = bit_hi(from)
-              t_lo = bit_lo(to)
-              t_hi = bit_hi(to)
-              after_ = b
-              {t996, t997} = elem(after_, mater ||| @pawn)
-              after_ = put_elem(after_, mater ||| @pawn, {t996 &&& bnot(t_lo), t997 &&& bnot(t_hi)})
-              {t998, t999} = elem(after_, mater ||| @bishop)
-              after_ = put_elem(after_, mater ||| @bishop, {t998 &&& bnot(t_lo), t999 &&& bnot(t_hi)})
-              {t1000, t1001} = elem(after_, mater)
-              after_ = put_elem(after_, mater, {t1000 &&& bnot(t_lo), t1001 &&& bnot(t_hi)})
-              {t1002, t1003} = elem(b, flagged ||| @king)
-              {t1004, t1005} = elem(b, flagged ||| @king)
-              {t1006, t1007} = elem(after_, flagged ||| if(((t1004 &&& f_lo) ||| (t1005 &&& f_hi)) != 0, do: @king, else: @pawn))
-              after_ = put_elem(after_, flagged ||| if(((t1002 &&& f_lo) ||| (t1003 &&& f_hi)) != 0, do: @king, else: @pawn), {bxor(t1006, f_lo ||| t_lo), bxor(t1007, f_hi ||| t_hi)})
-              {t1008, t1009} = elem(after_, flagged)
-              after_ = put_elem(after_, flagged, {bxor(t1008, f_lo ||| t_lo), bxor(t1009, f_hi ||| t_hi)})
-              {t1010, t1011} = elem(b, flagged ||| @pawn)
-              two = ((t1010 &&& f_lo) ||| (t1011 &&& f_hi)) != 0 and (to == from + 16 or from == to + 16)
-              every_move_sticks(after_, mater, position(p, :castling), if(two, do: (from + to) >>> 1, else: @no_square), true, true)
-            end
+            from = move &&& 63
+            to = move >>> 6
+            f_lo = bit_lo(from)
+            f_hi = bit_hi(from)
+            t_lo = bit_lo(to)
+            t_hi = bit_hi(to)
+            after_ = b
+            {t1005, t1006} = elem(after_, mater ||| @pawn)
+            after_ = put_elem(after_, mater ||| @pawn, {t1005 &&& bnot(t_lo), t1006 &&& bnot(t_hi)})
+            {t1007, t1008} = elem(after_, mater ||| @bishop)
+            after_ = put_elem(after_, mater ||| @bishop, {t1007 &&& bnot(t_lo), t1008 &&& bnot(t_hi)})
+            {t1009, t1010} = elem(after_, mater)
+            after_ = put_elem(after_, mater, {t1009 &&& bnot(t_lo), t1010 &&& bnot(t_hi)})
+            {t1011, t1012} = elem(b, flagged ||| @king)
+            {t1013, t1014} = elem(b, flagged ||| @king)
+            {t1015, t1016} = elem(after_, flagged ||| if(((t1013 &&& f_lo) ||| (t1014 &&& f_hi)) != 0, do: @king, else: @pawn))
+            after_ = put_elem(after_, flagged ||| if(((t1011 &&& f_lo) ||| (t1012 &&& f_hi)) != 0, do: @king, else: @pawn), {bxor(t1015, f_lo ||| t_lo), bxor(t1016, f_hi ||| t_hi)})
+            {t1017, t1018} = elem(after_, flagged)
+            after_ = put_elem(after_, flagged, {bxor(t1017, f_lo ||| t_lo), bxor(t1018, f_hi ||| t_hi)})
+            {t1019, t1020} = elem(b, flagged ||| @pawn)
+            two = ((t1019 &&& f_lo) ||| (t1020 &&& f_hi)) != 0 and (to == from + 16 or from == to + 16)
+            every_move_sticks(after_, mater, castling, if(two, do: (from + to) >>> 1, else: @no_square), true, true)
           end
         end
       end
     end
+  end
+
+  defp stalemated_side(p, flagged) do
+    position(p, :en_passant) == @no_square and stalemated_on(position(p, :bb), position(p, :side), position(p, :castling), flagged)
   end
 
   # Of the sides in ask not yet in proven, those it proves, with proven.
@@ -3342,13 +3428,13 @@ defmodule Mateless do
     if position(p, :en_passant) != @no_square do
       true
     else
-      if left >= 2 and ({t1012, t1013} = elem(clock(c, :pushes), 0); {t1014, t1015} = elem(clock(c, :pushes), 1); (t1012 ||| t1014 ||| t1013 ||| t1015) != 0 or elem(clock(c, :pawn_takes), 0) or elem(clock(c, :pawn_takes), 1)) do
+      if left >= 2 and ({t1021, t1022} = elem(clock(c, :pushes), 0); {t1023, t1024} = elem(clock(c, :pushes), 1); (t1021 ||| t1023 ||| t1022 ||| t1024) != 0 or elem(clock(c, :pawn_takes), 0) or elem(clock(c, :pawn_takes), 1)) do
         true
       else
-        {t1016, t1017} = elem(clock(c, :pushes), us)
-        {t1018, t1019} = elem(position(p, :bb), @white)
-        {t1020, t1021} = elem(position(p, :bb), @black)
-        if ((t1016 &&& bnot(t1018 ||| t1020)) ||| (t1017 &&& bnot(t1019 ||| t1021))) != 0 or elem(clock(c, :pawn_takes), us) do
+        {t1025, t1026} = elem(clock(c, :pushes), us)
+        {t1027, t1028} = elem(position(p, :bb), @white)
+        {t1029, t1030} = elem(position(p, :bb), @black)
+        if ((t1025 &&& bnot(t1027 ||| t1029)) ||| (t1026 &&& bnot(t1028 ||| t1030))) != 0 or elem(clock(c, :pawn_takes), us) do
           true
         else
           exit_in_time_loop1(0, c, left, r, us)
@@ -3371,8 +3457,8 @@ defmodule Mateless do
         men_taken = if(mater, do: clock(c, :helpers), else: clock(c, :mater_men))
         men_taking = if(mater, do: clock(c, :mater_men), else: clock(c, :helpers))
         {met_lo, met_hi} = exit_in_time_loop2(0, c, r, by, other, mater, met_lo, met_hi, men_taken)
-        {t1024, t1025} = elem(clock(c, :pawns_hit), by)
-        if ((met_lo &&& t1024) ||| (met_hi &&& t1025)) != 0 do
+        {t1033, t1034} = elem(clock(c, :pawns_hit), by)
+        if ((met_lo &&& t1033) ||| (met_hi &&& t1034)) != 0 do
           true
         else
           exit_in_time_loop3(0, c, left, r, us, by, most, mater, met_lo, met_hi, men_taking)
@@ -3388,8 +3474,8 @@ defmodule Mateless do
       index = if(mater, do: elem(clock(c, :mater_index), j), else: elem(clock(c, :helper_index), j))
       sq = if(mater, do: elem(clock(c, :mater_square), j), else: elem(clock(c, :helper_square), j))
       row = index * 64 + sq
-      {t1026, t1027} = elem(Map.fetch!(region(r, :reach), row), most)
-      if ((t1026 &&& met_lo &&& bnot(bit_lo(sq))) ||| (t1027 &&& met_hi &&& bnot(bit_hi(sq)))) != 0 or ({t1028, t1029} = elem(Map.fetch!(region(r, :hits), row), most - 1); {t1030, t1031} = elem(clock(c, :prey), by); ((t1028 &&& t1030) ||| (t1029 &&& t1031)) != 0) do
+      {t1035, t1036} = elem(Map.fetch!(region(r, :reach), row), most)
+      if ((t1035 &&& met_lo &&& bnot(bit_lo(sq))) ||| (t1036 &&& met_hi &&& bnot(bit_hi(sq)))) != 0 or ({t1037, t1038} = elem(Map.fetch!(region(r, :hits), row), most - 1); {t1039, t1040} = elem(clock(c, :prey), by); ((t1037 &&& t1039) ||| (t1038 &&& t1040)) != 0) do
         true
       else
         exit_in_time_loop3(j + 1, c, left, r, us, by, most, mater, met_lo, met_hi, men_taking)
@@ -3401,8 +3487,8 @@ defmodule Mateless do
 
   defp exit_in_time_next1(c, left, r, us, by, most, mater, met_lo, met_hi) do
     if not mater do
-      {t1032, t1033} = elem(Map.fetch!(region(r, :reach), clock(c, :king)), most)
-      if ((t1032 &&& met_lo &&& bnot(bit_lo(clock(c, :king)))) ||| (t1033 &&& met_hi &&& bnot(bit_hi(clock(c, :king))))) != 0 or ({t1034, t1035} = elem(Map.fetch!(region(r, :hits), clock(c, :king)), most - 1); {t1036, t1037} = elem(clock(c, :prey), by); ((t1034 &&& t1036) ||| (t1035 &&& t1037)) != 0) do
+      {t1041, t1042} = elem(Map.fetch!(region(r, :reach), clock(c, :king)), most)
+      if ((t1041 &&& met_lo &&& bnot(bit_lo(clock(c, :king)))) ||| (t1042 &&& met_hi &&& bnot(bit_hi(clock(c, :king))))) != 0 or ({t1043, t1044} = elem(Map.fetch!(region(r, :hits), clock(c, :king)), most - 1); {t1045, t1046} = elem(clock(c, :prey), by); ((t1043 &&& t1045) ||| (t1044 &&& t1046)) != 0) do
         true
       else
         exit_in_time_loop1(by + 1, c, left, r, us)
@@ -3417,9 +3503,9 @@ defmodule Mateless do
       index = if(mater, do: elem(clock(c, :helper_index), j), else: elem(clock(c, :mater_index), j))
       sq = if(mater, do: elem(clock(c, :helper_square), j), else: elem(clock(c, :mater_square), j))
       if index != @mater_king and elem(clock(c, :victim), if(by == 0, do: @white, else: @black) ||| index) do
-        {t1022, t1023} = elem(Map.fetch!(region(r, :reach), index * 64 + sq), other)
-        met_lo = met_lo ||| t1022
-        met_hi = met_hi ||| t1023
+        {t1031, t1032} = elem(Map.fetch!(region(r, :reach), index * 64 + sq), other)
+        met_lo = met_lo ||| t1031
+        met_hi = met_hi ||| t1032
         exit_in_time_loop2(j + 1, c, r, by, other, mater, met_lo, met_hi, men_taken)
       else
         exit_in_time_loop2(j + 1, c, r, by, other, mater, met_lo, met_hi, men_taken)
@@ -3431,28 +3517,28 @@ defmodule Mateless do
 
   # Can a mate or an exit still come in the `left` plies before the rule ends the game?
   defp in_time(c, p, left) do
-    {t1038, t1039} = elem(position(p, :bb), region(elem(clock(c, :regions), clock(c, :region)), :mater))
-    {t1040, t1041} = elem(position(p, :bb), region(elem(clock(c, :regions), clock(c, :region)), :mater) ||| @pawn)
-    mater_lo = t1038 &&& bnot(t1040)
-    mater_hi = t1039 &&& bnot(t1041)
-    {t1042, t1043} = elem(position(p, :bb), bxor(region(elem(clock(c, :regions), clock(c, :region)), :mater), @white))
-    {t1044, t1045} = elem(position(p, :bb), bxor(region(elem(clock(c, :regions), clock(c, :region)), :mater), @white) ||| @pawn)
-    others_lo = t1042 &&& bnot(t1044)
-    others_hi = t1043 &&& bnot(t1045)
+    {t1047, t1048} = elem(position(p, :bb), region(elem(clock(c, :regions), clock(c, :region)), :mater))
+    {t1049, t1050} = elem(position(p, :bb), region(elem(clock(c, :regions), clock(c, :region)), :mater) ||| @pawn)
+    mater_lo = t1047 &&& bnot(t1049)
+    mater_hi = t1048 &&& bnot(t1050)
+    {t1051, t1052} = elem(position(p, :bb), bxor(region(elem(clock(c, :regions), clock(c, :region)), :mater), @white))
+    {t1053, t1054} = elem(position(p, :bb), bxor(region(elem(clock(c, :regions), clock(c, :region)), :mater), @white) ||| @pawn)
+    others_lo = t1051 &&& bnot(t1053)
+    others_hi = t1052 &&& bnot(t1054)
     c = clock(c, mater_men: 0)
     c = in_time_loop1(c, p, mater_lo, mater_hi)
     c = clock(c, helpers: 0)
     c = in_time_loop2(c, p, others_lo, others_hi)
-    t1256 = true
-    {c, t1256} =
+    t1267 = true
+    {c, t1267} =
       if not exit_in_time(c, p, left) do
-        {t1282, c} = mate_in_time(c, p, left)
-        t1256 = t1282
-        {c, t1256}
+        {t1293, c} = mate_in_time(c, p, left)
+        t1267 = t1293
+        {c, t1267}
       else
-        {c, t1256}
+        {c, t1267}
       end
-    {t1256, c}
+    {t1267, c}
   end
 
   defp in_time_loop2(c, p, others_lo, others_hi) do
@@ -3463,8 +3549,8 @@ defmodule Mateless do
       kind = if kind == @king, do: @other_king, else: kind
       c =
         if not rows_made(elem(clock(c, :regions), clock(c, :region)), kind * 64 + sq) do
-          t1281 = make_rows(elem(clock(c, :regions), clock(c, :region)), kind, sq)
-          clock(c, regions: put_elem(clock(c, :regions), clock(c, :region), t1281))
+          t1292 = make_rows(elem(clock(c, :regions), clock(c, :region)), kind, sq)
+          clock(c, regions: put_elem(clock(c, :regions), clock(c, :region), t1292))
         else
           c
         end
@@ -3490,8 +3576,8 @@ defmodule Mateless do
       kind = if kind == @king, do: @mater_king, else: kind
       c =
         if not rows_made(elem(clock(c, :regions), clock(c, :region)), kind * 64 + sq) do
-          t1280 = make_rows(elem(clock(c, :regions), clock(c, :region)), kind, sq)
-          clock(c, regions: put_elem(clock(c, :regions), clock(c, :region), t1280))
+          t1291 = make_rows(elem(clock(c, :regions), clock(c, :region)), kind, sq)
+          clock(c, regions: put_elem(clock(c, :regions), clock(c, :region), t1291))
         else
           c
         end
@@ -3506,18 +3592,18 @@ defmodule Mateless do
 
   # Does taking this man leave the mater without the material to mate?
   defp dead_without(p, mater, man) do
-    {t1046, t1047} = elem(position(p, :bb), mater ||| @queen)
-    q = count(t1046, t1047)
-    {t1048, t1049} = elem(position(p, :bb), mater ||| @rook)
-    r = count(t1048, t1049)
-    {t1050, t1051} = elem(position(p, :bb), mater ||| @bishop)
-    b = count(t1050, t1051)
-    {t1052, t1053} = elem(position(p, :bb), mater ||| @knight)
-    n = count(t1052, t1053)
-    {t1054, t1055} = elem(position(p, :bb), mater ||| @pawn)
-    pawns = count(t1054, t1055)
-    {t1056, t1057} = elem(position(p, :bb), bxor(mater, @white))
-    others = count(t1056, t1057) - 1
+    {t1055, t1056} = elem(position(p, :bb), mater ||| @queen)
+    q = count(t1055, t1056)
+    {t1057, t1058} = elem(position(p, :bb), mater ||| @rook)
+    r = count(t1057, t1058)
+    {t1059, t1060} = elem(position(p, :bb), mater ||| @bishop)
+    b = count(t1059, t1060)
+    {t1061, t1062} = elem(position(p, :bb), mater ||| @knight)
+    n = count(t1061, t1062)
+    {t1063, t1064} = elem(position(p, :bb), mater ||| @pawn)
+    pawns = count(t1063, t1064)
+    {t1065, t1066} = elem(position(p, :bb), bxor(mater, @white))
+    others = count(t1065, t1066) - 1
     {q, r, b, n, pawns, others} =
       if (man &&& @white) != mater do
         others = others - 1
@@ -3556,27 +3642,27 @@ defmodule Mateless do
     pawns_lo = wp_lo ||| bp_lo
     pawns_hi = wp_hi ||| bp_hi
     other = bxor(mater, @white)
-    {t1062, t1063} = elem(position(p, :bb), other)
-    {t1064, t1065} = elem(position(p, :bb), other ||| @pawn)
-    helpers = count(t1062 &&& bnot(t1064), t1063 &&& bnot(t1065)) - 1
+    {t1071, t1072} = elem(position(p, :bb), other)
+    {t1073, t1074} = elem(position(p, :bb), other ||| @pawn)
+    helpers = count(t1071 &&& bnot(t1073), t1072 &&& bnot(t1074)) - 1
     depth = (left + 1) >>> 1
     c =
       if not region(elem(clock(c, :regions), mater >>> 3), :started) do
-        t1283 = region_start(elem(clock(c, :regions), mater >>> 3))
-        clock(c, regions: put_elem(clock(c, :regions), mater >>> 3, t1283))
+        t1294 = region_start(elem(clock(c, :regions), mater >>> 3))
+        clock(c, regions: put_elem(clock(c, :regions), mater >>> 3, t1294))
       else
         c
       end
     c = clock(c, region: mater >>> 3)
     c =
       if region(elem(clock(c, :regions), mater >>> 3), :mater) != mater or region(elem(clock(c, :regions), mater >>> 3), :wp_lo) != wp_lo or region(elem(clock(c, :regions), mater >>> 3), :wp_hi) != wp_hi or region(elem(clock(c, :regions), mater >>> 3), :bp_lo) != bp_lo or region(elem(clock(c, :regions), mater >>> 3), :bp_hi) != bp_hi or region(elem(clock(c, :regions), mater >>> 3), :depth) < depth do
-        t1284 = region_open(elem(clock(c, :regions), mater >>> 3), wp_lo, wp_hi, bp_lo, bp_hi, mater, helpers, depth)
-        clock(c, regions: put_elem(clock(c, :regions), mater >>> 3, t1284))
+        t1295 = region_open(elem(clock(c, :regions), mater >>> 3), wp_lo, wp_hi, bp_lo, bp_hi, mater, helpers, depth)
+        clock(c, regions: put_elem(clock(c, :regions), mater >>> 3, t1295))
       else
         if region(elem(clock(c, :regions), mater >>> 3), :helpers) != helpers do
           c = clock(c, regions: put_elem(clock(c, :regions), mater >>> 3, region(elem(clock(c, :regions), mater >>> 3), helpers: helpers)))
-          t1285 = forget_places(elem(clock(c, :regions), mater >>> 3))
-          clock(c, regions: put_elem(clock(c, :regions), mater >>> 3, t1285))
+          t1296 = forget_places(elem(clock(c, :regions), mater >>> 3))
+          clock(c, regions: put_elem(clock(c, :regions), mater >>> 3, t1296))
         else
           c
         end
@@ -3593,14 +3679,14 @@ defmodule Mateless do
       enemies_hi = if(white, do: bp_hi, else: wp_hi)
       enemy_pawn = if(white, do: @black ||| @pawn, else: @white ||| @pawn)
       worth = (enemies_lo ||| enemies_hi) != 0 and not dead_without(p, mater, enemy_pawn)
-      {t1066, t1067} = if(white, do: {(own_lo <<< 8) &&& 0xFFFFFFFF, ((own_hi <<< 8) ||| (own_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((own_lo >>> 8) ||| (own_hi <<< 24)) &&& 0xFFFFFFFF, own_hi >>> 8})
-      c = clock(c, pushes: put_elem(clock(c, :pushes), i, {t1066 &&& bnot(pawns_lo), t1067 &&& bnot(pawns_hi)}))
-      {t1068, t1069} = if(white, do: (t87_lo = (own_lo <<< 8) &&& 0xFFFFFFFF; t87_hi = ((own_hi <<< 8) ||| (own_lo >>> 24)) &&& 0xFFFFFFFF; {((t87_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t87_lo >>> 1) &&& 0x7F7F7F7F), ((t87_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t87_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t88_lo = ((own_lo >>> 8) ||| (own_hi <<< 24)) &&& 0xFFFFFFFF; t88_hi = own_hi >>> 8; {((t88_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t88_lo >>> 1) &&& 0x7F7F7F7F), ((t88_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t88_hi >>> 1) &&& 0x7F7F7F7F)}))
-      c = clock(c, pawns_hit: put_elem(clock(c, :pawns_hit), i, {t1068, t1069}))
+      {t1075, t1076} = if(white, do: {(own_lo <<< 8) &&& 0xFFFFFFFF, ((own_hi <<< 8) ||| (own_lo >>> 24)) &&& 0xFFFFFFFF}, else: {((own_lo >>> 8) ||| (own_hi <<< 24)) &&& 0xFFFFFFFF, own_hi >>> 8})
+      c = clock(c, pushes: put_elem(clock(c, :pushes), i, {t1075 &&& bnot(pawns_lo), t1076 &&& bnot(pawns_hi)}))
+      {t1077, t1078} = if(white, do: (t86_lo = (own_lo <<< 8) &&& 0xFFFFFFFF; t86_hi = ((own_hi <<< 8) ||| (own_lo >>> 24)) &&& 0xFFFFFFFF; {((t86_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t86_lo >>> 1) &&& 0x7F7F7F7F), ((t86_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t86_hi >>> 1) &&& 0x7F7F7F7F)}), else: (t87_lo = ((own_lo >>> 8) ||| (own_hi <<< 24)) &&& 0xFFFFFFFF; t87_hi = own_hi >>> 8; {((t87_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t87_lo >>> 1) &&& 0x7F7F7F7F), ((t87_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t87_hi >>> 1) &&& 0x7F7F7F7F)}))
+      c = clock(c, pawns_hit: put_elem(clock(c, :pawns_hit), i, {t1077, t1078}))
       c = clock(c, prey: put_elem(clock(c, :prey), i, {if(worth, do: enemies_lo, else: 0), if(worth, do: enemies_hi, else: 0)}))
-      {t1070, t1071} = elem(clock(c, :pawns_hit), i)
-      {t1072, t1073} = elem(clock(c, :prey), i)
-      c = clock(c, pawn_takes: put_elem(clock(c, :pawn_takes), i, ((t1070 &&& t1072) ||| (t1071 &&& t1073)) != 0))
+      {t1079, t1080} = elem(clock(c, :pawns_hit), i)
+      {t1081, t1082} = elem(clock(c, :prey), i)
+      c = clock(c, pawn_takes: put_elem(clock(c, :pawn_takes), i, ((t1079 &&& t1081) ||| (t1080 &&& t1082)) != 0))
       c = clock_open_loop2(@queen, c, p, mater, i)
       clock_open_loop1(i + 1, c, p, mater, wp_lo, wp_hi, bp_lo, bp_hi, pawns_lo, pawns_hi)
     else
@@ -3611,8 +3697,8 @@ defmodule Mateless do
   defp clock_open_loop2(kind, c, p, mater, i) do
     if kind <= @bishop do
       man = (i <<< 3) ||| kind
-      {t1074, t1075} = elem(position(p, :bb), man)
-      c = clock(c, victim: put_elem(clock(c, :victim), man, (t1074 ||| t1075) != 0 and not dead_without(p, mater, man)))
+      {t1083, t1084} = elem(position(p, :bb), man)
+      c = clock(c, victim: put_elem(clock(c, :victim), man, (t1083 ||| t1084) != 0 and not dead_without(p, mater, man)))
       clock_open_loop2(kind + 1, c, p, mater, i)
     else
       c
@@ -3669,9 +3755,9 @@ defmodule Mateless do
     if search(s, :heed_drawn) and set_has(search(s, :drawn), elem(search(s, :code), 0)) do
       {true, s}   # the repetition rule ends the game
     else
-      {t1286, t1287} = set_put(search(s, :seen), elem(search(s, :code), 0), 0)
-      s = search(s, seen: t1287)
-      if t1286 >= 0 do
+      {t1297, t1298} = set_put(search(s, :seen), elem(search(s, :code), 0), 0)
+      s = search(s, seen: t1298)
+      if t1297 >= 0 do
         {true, s}   # met before: looked at there
       else
         if tests != 0 and static_tests(search(s, :position), if(search(s, :flagged) == @white, do: @ask_white, else: @ask_black), tests) != 0 do
@@ -3682,25 +3768,25 @@ defmodule Mateless do
             if stands == @playing do
               fails(s, @horizon)
             else
-              {s, t1257} =
+              {s, t1268} =
                 if stands == @mated and position(search(s, :position), :side) == search(s, :flagged) do
-                  {t1289, s} = fails(s, @mate)
-                  t1257 = t1289
-                  {s, t1257}
+                  {t1300, s} = fails(s, @mate)
+                  t1268 = t1300
+                  {s, t1268}
                 else
-                  t1257 = true
-                  {s, t1257}
+                  t1268 = true
+                  {s, t1268}
                 end
-              {t1257, s}
+              {t1268, s}
             end
           else
             c = look(search(s, :position))
-            checked = context(c, :checks) > 0 and (t89 = search(s, :position); {t1080, t1081} = if(position(t89, :side) == @white, do: ({t1076, t1077} = elem(position(t89, :bb), position(t89, :side) ||| @king); t90_lo = (t1076 <<< 8) &&& 0xFFFFFFFF; t90_hi = ((t1077 <<< 8) ||| (t1076 >>> 24)) &&& 0xFFFFFFFF; {((t90_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t90_lo >>> 1) &&& 0x7F7F7F7F), ((t90_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t90_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t1078, t1079} = elem(position(t89, :bb), position(t89, :side) ||| @king); t91_lo = ((t1078 >>> 8) ||| (t1079 <<< 24)) &&& 0xFFFFFFFF; t91_hi = t1079 >>> 8; {((t91_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t91_lo >>> 1) &&& 0x7F7F7F7F), ((t91_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t91_hi >>> 1) &&& 0x7F7F7F7F)})); {t1082, t1083} = elem(position(t89, :bb), bxor(position(t89, :side), @white) ||| @pawn); ((t1080 &&& t1082) ||| (t1081 &&& t1083)) != 0)
+            checked = context(c, :checks) > 0 and (t88 = search(s, :position); {t1089, t1090} = if(position(t88, :side) == @white, do: ({t1085, t1086} = elem(position(t88, :bb), position(t88, :side) ||| @king); t89_lo = (t1085 <<< 8) &&& 0xFFFFFFFF; t89_hi = ((t1086 <<< 8) ||| (t1085 >>> 24)) &&& 0xFFFFFFFF; {((t89_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t89_lo >>> 1) &&& 0x7F7F7F7F), ((t89_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t89_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t1087, t1088} = elem(position(t88, :bb), position(t88, :side) ||| @king); t90_lo = ((t1087 >>> 8) ||| (t1088 <<< 24)) &&& 0xFFFFFFFF; t90_hi = t1088 >>> 8; {((t90_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t90_lo >>> 1) &&& 0x7F7F7F7F), ((t90_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t90_hi >>> 1) &&& 0x7F7F7F7F)})); {t1091, t1092} = elem(position(t88, :bb), bxor(position(t88, :side), @white) ||| @pawn); ((t1089 &&& t1091) ||| (t1090 &&& t1092)) != 0)
             any = false
-            {t1084, t1085} = elem(position(search(s, :position), :bb), position(search(s, :position), :side))
-            {t1086, t1087} = stuck_pawns(search(s, :position))
-            own_lo = t1084 &&& bnot(t1086)
-            own_hi = t1085 &&& bnot(t1087)
+            {t1093, t1094} = elem(position(search(s, :position), :bb), position(search(s, :position), :side))
+            {t1095, t1096} = stuck_pawns(search(s, :position))
+            own_lo = t1093 &&& bnot(t1095)
+            own_hi = t1094 &&& bnot(t1096)
             domino_loop1(s, depth, c, checked, any, own_lo, own_hi)
           end
         end
@@ -3741,10 +3827,10 @@ defmodule Mateless do
       else
         s = search(s, budget: search(s, :budget) - 1)
         undo = search(s, :position)
-        t1292 = make(search(s, :position), from ||| (to <<< 6) ||| (flags <<< 12), elem(@promotions, i))
-        s = search(s, position: t1292)
-        {t1293, s} = domino(s, depth - 1, if(position(search(s, :position), :en_passant) == @no_square, do: next, else: 0))
-        ok = t1293
+        t1303 = make(search(s, :position), from ||| (to <<< 6) ||| (flags <<< 12), elem(@promotions, i))
+        s = search(s, position: t1303)
+        {t1304, s} = domino(s, depth - 1, if(position(search(s, :position), :en_passant) == @no_square, do: next, else: 0))
+        ok = t1304
         s = search(s, position: undo)
         if not ok do
           {false, s}
@@ -3758,23 +3844,23 @@ defmodule Mateless do
   end
 
   defp domino_next1(s, c, any) do
-    {s, t1258} =
+    {s, t1269} =
       if not any and position(search(s, :position), :side) == search(s, :flagged) and context(c, :checks) > 0 do
-        {t1290, s} = fails(s, @mate)
-        t1258 = t1290
-        {s, t1258}
+        {t1301, s} = fails(s, @mate)
+        t1269 = t1301
+        {s, t1269}
       else
-        t1258 = true
-        {s, t1258}
+        t1269 = true
+        {s, t1269}
       end
-    {t1258, s}
+    {t1269, s}
   end
 
   # The search from s.position for one side; the static tests have been asked there. True when it is proven. The position
   # stands as before when it is done.
   defp run(s, flagged, plies, budget) do
-    t1294 = set_clear(search(s, :seen))
-    s = search(s, seen: t1294)
+    t1305 = set_clear(search(s, :seen))
+    s = search(s, seen: t1305)
     s = search(s, flagged: flagged, budget: budget, failure: @nothing)
     domino(s, plies, 0)
   end
@@ -3816,16 +3902,16 @@ defmodule Mateless do
 
   defp domino_both(s, depth, live, tests) do
     s = search(s, code: put_elem(search(s, :code), 0, code_of(search(s, :position))))
-    {t1296, t1297} = set_put(search(s, :seen), elem(search(s, :code), 0), live)
-    s = search(s, seen: t1297)
-    met = t1296
+    {t1307, t1308} = set_put(search(s, :seen), elem(search(s, :code), 0), live)
+    s = search(s, seen: t1308)
+    met = t1307
     if met >= 0 do
       live = live &&& bnot(met)
       if live == 0 do
         s
       else
-        t1300 = set_tag(search(s, :seen), elem(search(s, :code), 0), met ||| live)
-        s = search(s, seen: t1300)
+        t1311 = set_tag(search(s, :seen), elem(search(s, :code), 0), met ||| live)
+        s = search(s, seen: t1311)
         domino_both_next1(s, depth, live, tests)
       end
     else
@@ -3850,12 +3936,12 @@ defmodule Mateless do
         s
       else
         c = look(search(s, :position))
-        checked = context(c, :checks) > 0 and (t92 = search(s, :position); {t1094, t1095} = if(position(t92, :side) == @white, do: ({t1090, t1091} = elem(position(t92, :bb), position(t92, :side) ||| @king); t93_lo = (t1090 <<< 8) &&& 0xFFFFFFFF; t93_hi = ((t1091 <<< 8) ||| (t1090 >>> 24)) &&& 0xFFFFFFFF; {((t93_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t93_lo >>> 1) &&& 0x7F7F7F7F), ((t93_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t93_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t1092, t1093} = elem(position(t92, :bb), position(t92, :side) ||| @king); t94_lo = ((t1092 >>> 8) ||| (t1093 <<< 24)) &&& 0xFFFFFFFF; t94_hi = t1093 >>> 8; {((t94_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t94_lo >>> 1) &&& 0x7F7F7F7F), ((t94_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t94_hi >>> 1) &&& 0x7F7F7F7F)})); {t1096, t1097} = elem(position(t92, :bb), bxor(position(t92, :side), @white) ||| @pawn); ((t1094 &&& t1096) ||| (t1095 &&& t1097)) != 0)
+        checked = context(c, :checks) > 0 and (t91 = search(s, :position); {t1103, t1104} = if(position(t91, :side) == @white, do: ({t1099, t1100} = elem(position(t91, :bb), position(t91, :side) ||| @king); t92_lo = (t1099 <<< 8) &&& 0xFFFFFFFF; t92_hi = ((t1100 <<< 8) ||| (t1099 >>> 24)) &&& 0xFFFFFFFF; {((t92_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t92_lo >>> 1) &&& 0x7F7F7F7F), ((t92_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t92_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t1101, t1102} = elem(position(t91, :bb), position(t91, :side) ||| @king); t93_lo = ((t1101 >>> 8) ||| (t1102 <<< 24)) &&& 0xFFFFFFFF; t93_hi = t1102 >>> 8; {((t93_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t93_lo >>> 1) &&& 0x7F7F7F7F), ((t93_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t93_hi >>> 1) &&& 0x7F7F7F7F)})); {t1105, t1106} = elem(position(t91, :bb), bxor(position(t91, :side), @white) ||| @pawn); ((t1103 &&& t1105) ||| (t1104 &&& t1106)) != 0)
         any = false
-        {t1098, t1099} = elem(position(search(s, :position), :bb), position(search(s, :position), :side))
-        {t1100, t1101} = stuck_pawns(search(s, :position))
-        own_lo = t1098 &&& bnot(t1100)
-        own_hi = t1099 &&& bnot(t1101)
+        {t1107, t1108} = elem(position(search(s, :position), :bb), position(search(s, :position), :side))
+        {t1109, t1110} = stuck_pawns(search(s, :position))
+        own_lo = t1107 &&& bnot(t1109)
+        own_hi = t1108 &&& bnot(t1110)
         domino_both_loop1(s, depth, live, mated, c, checked, any, own_lo, own_hi)
       end
     end
@@ -3889,14 +3975,14 @@ defmodule Mateless do
 
   defp domino_both_loop3(i, s, depth, live, mated, c, checked, any, own_lo, own_hi, from, kind, targets_lo, targets_hi, to, flags, choices, next) do
     if i < choices do
-      {t1298, s} = pay(s, live)
-      live = t1298
+      {t1309, s} = pay(s, live)
+      live = t1309
       if live == 0 do
         s
       else
         undo = search(s, :position)
-        t1299 = make(search(s, :position), from ||| (to <<< 6) ||| (flags <<< 12), elem(@promotions, i))
-        s = search(s, position: t1299)
+        t1310 = make(search(s, :position), from ||| (to <<< 6) ||| (flags <<< 12), elem(@promotions, i))
+        s = search(s, position: t1310)
         s = domino_both(s, depth - 1, live, if(position(search(s, :position), :en_passant) == @no_square, do: next, else: 0))
         s = search(s, position: undo)
         live = live &&& bnot(search(s, :dead))
@@ -3919,13 +4005,13 @@ defmodule Mateless do
   defp run_both(s, p, ask, plies, budget) do
     s = search(s, position: p)
     if ask == @ask_white or ask == @ask_black do
-      {t1301, s} = run(s, if(ask == @ask_white, do: @white, else: @black), plies, budget)
-      proven = t1301
+      {t1312, s} = run(s, if(ask == @ask_white, do: @white, else: @black), plies, budget)
+      proven = t1312
       s = search(s, failures: put_elem(search(s, :failures), ask >>> 1, search(s, :failure)))
       {if(proven, do: ask, else: 0), s}
     else
-      t1302 = set_clear(search(s, :seen))
-      s = search(s, seen: t1302)
+      t1313 = set_clear(search(s, :seen))
+      s = search(s, seen: t1313)
       s = search(s, budgets: put_elem(search(s, :budgets), 0, budget))
       s = search(s, budgets: put_elem(search(s, :budgets), 1, budget))
       s = search(s, failures: put_elem(search(s, :failures), 0, @nothing))
@@ -3948,14 +4034,14 @@ defmodule Mateless do
       {s, proven} =
         if not proven do
           s = search(s, position: p)
-          {t1303, s} = run(s, flagged, @domino_plies, @domino_moves)
-          proven = t1303
+          {t1314, s} = run(s, flagged, @domino_plies, @domino_moves)
+          proven = t1314
           s = search(s, rule_budget: search(s, :rule_budget) - (@domino_moves - search(s, :budget)))
           if not proven and search(s, :failure) != @mate do
             proven = stuck_mater(p, flagged)
             if not proven do
-              {t1304, s} = run(s, flagged, @deep_plies, @deep_moves)
-              proven = t1304
+              {t1315, s} = run(s, flagged, @deep_plies, @deep_moves)
+              proven = t1315
               s = search(s, rule_budget: search(s, :rule_budget) - (@deep_moves - search(s, :budget)))
               {s, proven}
             else
@@ -3971,8 +4057,8 @@ defmodule Mateless do
         {false, s}
       else
         s = search(s, code: put_elem(search(s, :code), 0, code_of(p)))
-        {_, t1306} = set_put(search(s, :rule_dead), elem(search(s, :code), 0), 0)
-        s = search(s, rule_dead: t1306)
+        {_, t1317} = set_put(search(s, :rule_dead), elem(search(s, :code), 0), 0)
+        s = search(s, rule_dead: t1317)
         {true, s}
       end
     end
@@ -3992,8 +4078,8 @@ defmodule Mateless do
       else
         s = search(s, rule_budget: search(s, :rule_budget) - 1)
         undo = search(s, :rule_position)
-        t1307 = make(search(s, :rule_position), move, elem(@promotions, i))
-        s = search(s, rule_position: t1307)
+        t1318 = make(search(s, :rule_position), move, elem(@promotions, i))
+        s = search(s, rule_position: t1318)
         hit = false
         {s, hit} =
           if position(search(s, :rule_position), :side) == search(s, :rule_flagged) and in_check(search(s, :rule_position)) and standing(search(s, :rule_position)) == @mated do
@@ -4002,12 +4088,12 @@ defmodule Mateless do
             {s, hit}
           else
             if not is_exit do
-              {t1308, s} = rule_hits(s, ply + 1)
-              hit = t1308
+              {t1319, s} = rule_hits(s, ply + 1)
+              hit = t1319
               {s, hit}
             else
-              {t1309, s} = exit_is_dead(s)
-              if not t1309 do
+              {t1320, s} = exit_is_dead(s)
+              if not t1320 do
                 s = search(s, rule_failure: @horizon)
                 hit = true
                 {s, hit}
@@ -4031,15 +4117,15 @@ defmodule Mateless do
     if search(s, :use_drawn) and set_has(search(s, :drawn), elem(search(s, :code), 0)) do
       {false, s}
     else
-      {t1310, t1311} = set_put(search(s, :rule_seen), elem(search(s, :code), 0), position(search(s, :rule_position), :halfmove))
-      s = search(s, rule_seen: t1311)
-      met = t1310
+      {t1321, t1322} = set_put(search(s, :rule_seen), elem(search(s, :code), 0), position(search(s, :rule_position), :halfmove))
+      s = search(s, rule_seen: t1322)
+      met = t1321
       if met >= 0 do
         if met <= position(search(s, :rule_position), :halfmove) do
           {false, s}
         else
-          t1316 = set_tag(search(s, :rule_seen), elem(search(s, :code), 0), position(search(s, :rule_position), :halfmove))
-          s = search(s, rule_seen: t1316)
+          t1327 = set_tag(search(s, :rule_seen), elem(search(s, :code), 0), position(search(s, :rule_position), :halfmove))
+          s = search(s, rule_seen: t1327)
           rule_hits_next1(s, ply)
         end
       else
@@ -4053,25 +4139,25 @@ defmodule Mateless do
     if left <= 0 do
       {false, s}
     else
-      t1259 = false
-      {s, t1259} =
+      t1270 = false
+      {s, t1270} =
         if search(s, :bounded) do
-          {t1312, t1313} = in_time(search(s, :clock), search(s, :rule_position), left)
-          s = search(s, clock: t1313)
-          t1259 = not t1312
-          {s, t1259}
+          {t1323, t1324} = in_time(search(s, :clock), search(s, :rule_position), left)
+          s = search(s, clock: t1324)
+          t1270 = not t1323
+          {s, t1270}
         else
-          {s, t1259}
+          {s, t1270}
         end
-      if t1259 do
+      if t1270 do
         {false, s}
       else
         c = look(search(s, :rule_position))
         n = 16 * ply
-        {t1104, t1105} = elem(position(search(s, :rule_position), :bb), position(search(s, :rule_position), :side))
-        {t1106, t1107} = stuck_pawns(search(s, :rule_position))
-        own_lo = t1104 &&& bnot(t1106)
-        own_hi = t1105 &&& bnot(t1107)
+        {t1113, t1114} = elem(position(search(s, :rule_position), :bb), position(search(s, :rule_position), :side))
+        {t1115, t1116} = stuck_pawns(search(s, :rule_position))
+        own_lo = t1113 &&& bnot(t1115)
+        own_hi = t1114 &&& bnot(t1116)
         {enemies_lo, enemies_hi} = elem(position(search(s, :rule_position), :bb), bxor(position(search(s, :rule_position), :side), @white))
         {s, n} = rule_hits_loop1(s, c, n, own_lo, own_hi)
         rule_hits_loop4(16 * ply, s, ply, n, enemies_lo, enemies_hi)
@@ -4083,9 +4169,9 @@ defmodule Mateless do
     if i < n do
       from = Map.fetch!(search(s, :rule_from), i)
       kind = elem(position(search(s, :rule_position), :board), from) &&& 7
-      {t1116, t1117} = if(kind == @pawn, do: Map.fetch!(search(s, :rule_targets), i), else: ({t1114, t1115} = Map.fetch!(search(s, :rule_targets), i); {t1114 &&& enemies_lo, t1115 &&& enemies_hi}))
-      targets_lo = t1116
-      targets_hi = t1117
+      {t1125, t1126} = if(kind == @pawn, do: Map.fetch!(search(s, :rule_targets), i), else: ({t1123, t1124} = Map.fetch!(search(s, :rule_targets), i); {t1123 &&& enemies_lo, t1124 &&& enemies_hi}))
+      targets_lo = t1125
+      targets_hi = t1126
       rule_hits_loop5(s, ply, n, enemies_lo, enemies_hi, i, from, kind, targets_lo, targets_hi)
     else
       rule_hits_next2(s, ply, n, enemies_lo, enemies_hi)
@@ -4096,8 +4182,8 @@ defmodule Mateless do
     if (targets_lo ||| targets_hi) != 0 do
       to = lsb(targets_lo, targets_hi)
       {targets_lo, targets_hi} = pop(targets_lo, targets_hi)
-      {t1315, s} = rule_move(s, ply, from ||| (to <<< 6) ||| (flags_of(search(s, :rule_position), kind, from, to) <<< 12), true)
-      if t1315 do
+      {t1326, s} = rule_move(s, ply, from ||| (to <<< 6) ||| (flags_of(search(s, :rule_position), kind, from, to) <<< 12), true)
+      if t1326 do
         {true, s}
       else
         rule_hits_loop5(s, ply, n, enemies_lo, enemies_hi, i, from, kind, targets_lo, targets_hi)
@@ -4115,9 +4201,9 @@ defmodule Mateless do
     if i < n do
       from = Map.fetch!(search(s, :rule_from), i)
       kind = elem(position(search(s, :rule_position), :board), from) &&& 7
-      {t1120, t1121} = if(kind == @pawn, do: {0, 0}, else: ({t1118, t1119} = Map.fetch!(search(s, :rule_targets), i); {t1118 &&& bnot(enemies_lo), t1119 &&& bnot(enemies_hi)}))
-      targets_lo = t1120
-      targets_hi = t1121
+      {t1129, t1130} = if(kind == @pawn, do: {0, 0}, else: ({t1127, t1128} = Map.fetch!(search(s, :rule_targets), i); {t1127 &&& bnot(enemies_lo), t1128 &&& bnot(enemies_hi)}))
+      targets_lo = t1129
+      targets_hi = t1130
       rule_hits_loop3(s, ply, n, enemies_lo, enemies_hi, i, from, kind, targets_lo, targets_hi)
     else
       {false, s}
@@ -4128,8 +4214,8 @@ defmodule Mateless do
     if (targets_lo ||| targets_hi) != 0 do
       to = lsb(targets_lo, targets_hi)
       {targets_lo, targets_hi} = pop(targets_lo, targets_hi)
-      {t1314, s} = rule_move(s, ply, from ||| (to <<< 6) ||| (flags_of(search(s, :rule_position), kind, from, to) <<< 12), false)
-      if t1314 do
+      {t1325, s} = rule_move(s, ply, from ||| (to <<< 6) ||| (flags_of(search(s, :rule_position), kind, from, to) <<< 12), false)
+      if t1325 do
         {true, s}
       else
         rule_hits_loop3(s, ply, n, enemies_lo, enemies_hi, i, from, kind, targets_lo, targets_hi)
@@ -4144,8 +4230,8 @@ defmodule Mateless do
       from = lsb(own_lo, own_hi)
       {own_lo, own_hi} = pop(own_lo, own_hi)
       s = search(s, rule_from: Map.put(search(s, :rule_from), n, from))
-      {t1110, t1111} = targets_of(search(s, :rule_position), from, c)
-      s = search(s, rule_targets: Map.put(search(s, :rule_targets), n, {t1110, t1111}))
+      {t1119, t1120} = targets_of(search(s, :rule_position), from, c)
+      s = search(s, rule_targets: Map.put(search(s, :rule_targets), n, {t1119, t1120}))
       n = n + 1
       rule_hits_loop1(s, c, n, own_lo, own_hi)
     else
@@ -4161,10 +4247,10 @@ defmodule Mateless do
       if move_rule > 0 and position(p, :halfmove) + @max_left >= move_rule do
         stands = standing(p)
         s = search(s, rule_position: p)
-        t1317 = set_clear(search(s, :rule_seen))
-        s = search(s, rule_seen: t1317)
-        t1318 = set_clear(search(s, :rule_dead))
-        s = search(s, rule_dead: t1318)
+        t1328 = set_clear(search(s, :rule_seen))
+        s = search(s, rule_seen: t1328)
+        t1329 = set_clear(search(s, :rule_dead))
+        s = search(s, rule_dead: t1329)
         s = search(s, rule_flagged: flagged, rule_budget: @rule_moves, rule_failure: @nothing, move_rule: move_rule, bounded: position(p, :castling) == 0)
         {s, proven} =
           if stands != @playing do
@@ -4176,10 +4262,10 @@ defmodule Mateless do
               {s, proven}
             end
           else
-            t1319 = clock_open(search(s, :clock), p, bxor(flagged, @white), move_rule - position(p, :halfmove))
-            s = search(s, clock: t1319)
-            {t1320, s} = rule_hits(s, 0)
-            proven = not t1320
+            t1330 = clock_open(search(s, :clock), p, bxor(flagged, @white), move_rule - position(p, :halfmove))
+            s = search(s, clock: t1330)
+            {t1331, s} = rule_hits(s, 0)
+            proven = not t1331
             {s, proven}
           end
         s = search(s, moves: search(s, :moves) + (@rule_moves - if(search(s, :rule_budget) > 0, do: search(s, :rule_budget), else: 0)), failure: search(s, :rule_failure))
@@ -4188,8 +4274,8 @@ defmodule Mateless do
         if search(s, :use_drawn) do
           budget = if(first == @mate, do: @domino_moves, else: @deep_moves)
           s = search(s, position: p, heed_drawn: true)
-          {t1321, s} = run(s, flagged, @deep_plies, budget)
-          proven = t1321
+          {t1332, s} = run(s, flagged, @deep_plies, budget)
+          proven = t1332
           s = search(s, heed_drawn: false)
           s = search(s, moves: search(s, :moves) + (budget - search(s, :budget)))
           {s, proven}
@@ -4224,8 +4310,8 @@ defmodule Mateless do
           {answer(s, true, @lock), s}
         else
           s = search(s, position: p)
-          {t1322, s} = run(s, flagged, @domino_plies, @domino_moves)
-          proven = t1322
+          {t1333, s} = run(s, flagged, @domino_plies, @domino_moves)
+          proven = t1333
           s = search(s, moves: @domino_moves - search(s, :budget))
           if proven do
             {answer(s, true, @domino), s}
@@ -4235,8 +4321,8 @@ defmodule Mateless do
               if stuck_mater(p, flagged) do
                 {answer(s, true, @stuck), s}
               else
-                {t1324, s} = run(s, flagged, @deep_plies, @deep_moves)
-                proven = t1324
+                {t1335, s} = run(s, flagged, @deep_plies, @deep_moves)
+                proven = t1335
                 s = search(s, moves: search(s, :moves) + (@deep_moves - search(s, :budget)))
                 if proven, do: {answer(s, true, @deep), s}, else: prove_next1(s, p, move_rule, flagged, first)
               end
@@ -4251,8 +4337,8 @@ defmodule Mateless do
 
   defp prove_next1(s, p, move_rule, flagged, first) do
     s = search(s, use_drawn: false)
-    {t1323, s} = run_rules(s, p, flagged, move_rule, first)
-    proven = t1323
+    {t1334, s} = run_rules(s, p, flagged, move_rule, first)
+    proven = t1334
     if proven, do: {answer(s, true, @rules), s}, else: {answer(s, false, search(s, :failure)), s}
   end
 
@@ -4276,19 +4362,19 @@ defmodule Mateless do
     before = elem(position(p, :board), sq)
     p =
       if before != 0 do
-        {t1122, t1123} = elem(position(p, :bb), before)
-        p = position(p, bb: put_elem(position(p, :bb), before, {bxor(t1122, bit_lo(sq)), bxor(t1123, bit_hi(sq))}))
-        {t1124, t1125} = elem(position(p, :bb), before &&& @white)
-        position(p, bb: put_elem(position(p, :bb), before &&& @white, {bxor(t1124, bit_lo(sq)), bxor(t1125, bit_hi(sq))}))
+        {t1131, t1132} = elem(position(p, :bb), before)
+        p = position(p, bb: put_elem(position(p, :bb), before, {bxor(t1131, bit_lo(sq)), bxor(t1132, bit_hi(sq))}))
+        {t1133, t1134} = elem(position(p, :bb), before &&& @white)
+        position(p, bb: put_elem(position(p, :bb), before &&& @white, {bxor(t1133, bit_lo(sq)), bxor(t1134, bit_hi(sq))}))
       else
         p
       end
     p =
       if man != 0 do
-        {t1126, t1127} = elem(position(p, :bb), man)
-        p = position(p, bb: put_elem(position(p, :bb), man, {t1126 ||| bit_lo(sq), t1127 ||| bit_hi(sq)}))
-        {t1128, t1129} = elem(position(p, :bb), man &&& @white)
-        position(p, bb: put_elem(position(p, :bb), man &&& @white, {t1128 ||| bit_lo(sq), t1129 ||| bit_hi(sq)}))
+        {t1135, t1136} = elem(position(p, :bb), man)
+        p = position(p, bb: put_elem(position(p, :bb), man, {t1135 ||| bit_lo(sq), t1136 ||| bit_hi(sq)}))
+        {t1137, t1138} = elem(position(p, :bb), man &&& @white)
+        position(p, bb: put_elem(position(p, :bb), man &&& @white, {t1137 ||| bit_lo(sq), t1138 ||| bit_hi(sq)}))
       else
         p
       end
@@ -4296,9 +4382,6 @@ defmodule Mateless do
     {before, p}
   end
 
-  # Material no game can reach: more than 8 pawns or 16 men a side; more men beyond the starting set than missing
-  # pawns can have become (a bishop never changes colour); pawns off their files by more captures than the other
-  # side has lost men.
   defp material_problem(p) do
     material_problem_loop6(0, p)
   end
@@ -4306,23 +4389,23 @@ defmodule Mateless do
   defp material_problem_loop6(i, p) do
     if i < 2 do
       us = if(i == 0, do: @white, else: @black)
-      {t1130, t1131} = elem(position(p, :bb), us ||| @pawn)
-      pawns = count(t1130, t1131)
+      {t1139, t1140} = elem(position(p, :bb), us ||| @pawn)
+      pawns = count(t1139, t1140)
       {bishops_lo, bishops_hi} = elem(position(p, :bb), us ||| @bishop)
-      {t1134, t1135} = elem(position(p, :bb), us ||| @queen)
-      t95 = count(t1134, t1135)
-      {t1136, t1137} = elem(position(p, :bb), us ||| @rook)
-      t96 = count(t1136, t1137)
-      {t1138, t1139} = elem(position(p, :bb), us ||| @knight)
-      t97 = count(t1138, t1139)
-      t98 = count(bishops_lo &&& 0xAA55AA55, bishops_hi &&& 0xAA55AA55)
-      t99 = count(bishops_lo &&& 0x55AA55AA, bishops_hi &&& 0x55AA55AA)
-      extra = if(t95 > 1, do: t95 - 1, else: 0) + if(t96 > 2, do: t96 - 2, else: 0) + if(t97 > 2, do: t97 - 2, else: 0) + if(t98 > 1, do: t98 - 1, else: 0) + if(t99 > 1, do: t99 - 1, else: 0)
+      {t1143, t1144} = elem(position(p, :bb), us ||| @queen)
+      t94 = count(t1143, t1144)
+      {t1145, t1146} = elem(position(p, :bb), us ||| @rook)
+      t95 = count(t1145, t1146)
+      {t1147, t1148} = elem(position(p, :bb), us ||| @knight)
+      t96 = count(t1147, t1148)
+      t97 = count(bishops_lo &&& 0xAA55AA55, bishops_hi &&& 0xAA55AA55)
+      t98 = count(bishops_lo &&& 0x55AA55AA, bishops_hi &&& 0x55AA55AA)
+      extra = if(t94 > 1, do: t94 - 1, else: 0) + if(t95 > 2, do: t95 - 2, else: 0) + if(t96 > 2, do: t96 - 2, else: 0) + if(t97 > 1, do: t97 - 1, else: 0) + if(t98 > 1, do: t98 - 1, else: 0)
       if pawns > 8 do
         @pawns
       else
-        {t1140, t1141} = elem(position(p, :bb), us)
-        if count(t1140, t1141) > 16 do
+        {t1149, t1150} = elem(position(p, :bb), us)
+        if count(t1149, t1150) > 16 do
           @pieces
         else
           if extra > 8 - pawns, do: @promoted, else: material_problem_loop6(i + 1, p)
@@ -4341,25 +4424,31 @@ defmodule Mateless do
   defp material_problem_loop1(i, p, fewest) do
     if i < 2 do
       us = if(i == 0, do: @white, else: @black)
+      {pawns_lo, pawns_hi} = elem(position(p, :bb), us ||| @pawn)
       pawn_file_lo = 0x01010101
       pawn_file_hi = 0x01010101
-      fewest = material_problem_loop2(0, fewest)
-      fewest = material_problem_loop3(0, p, fewest, us, pawn_file_lo, pawn_file_hi)
-      {t1144, t1145} = elem(position(p, :bb), bxor(us, @white))
-      if elem(fewest, 8) > 16 - count(t1144, t1145), do: @captures, else: material_problem_loop1(i + 1, p, fewest)
+      # no two on one file: each may have stayed on its own
+      {t1153, t1154} = fill_north(pawns_lo, pawns_hi, 0xFFFFFFFF, 0xFFFFFFFF)
+      if (((t1153 <<< 8) &&& pawns_lo) ||| (((t1154 <<< 8) ||| (t1153 >>> 24)) &&& pawns_hi)) == 0 do
+        material_problem_loop1(i + 1, p, fewest)
+      else
+        fewest = material_problem_loop2(0, fewest)
+        fewest = material_problem_loop3(0, fewest, pawns_lo, pawns_hi, pawn_file_lo, pawn_file_hi)
+        {t1155, t1156} = elem(position(p, :bb), bxor(us, @white))
+        if elem(fewest, 8) > 16 - count(t1155, t1156), do: @captures, else: material_problem_loop1(i + 1, p, fewest)
+      end
     else
       @read
     end
   end
 
-  defp material_problem_loop3(file, p, fewest, us, pawn_file_lo, pawn_file_hi) do
+  defp material_problem_loop3(file, fewest, pawns_lo, pawns_hi, pawn_file_lo, pawn_file_hi) do
     if file < 8 do
-      {t1142, t1143} = elem(position(p, :bb), us ||| @pawn)
-      n = count(t1142 &&& pawn_file_lo, t1143 &&& pawn_file_hi)
+      n = count(pawns_lo &&& pawn_file_lo, pawns_hi &&& pawn_file_hi)
       pawn_file_hi = ((pawn_file_hi <<< 1) ||| (pawn_file_lo >>> 31)) &&& 0xFFFFFFFF
       pawn_file_lo = (pawn_file_lo <<< 1) &&& 0xFFFFFFFF
       fewest = material_problem_loop4(0, fewest, file, n)
-      material_problem_loop3(file + 1, p, fewest, us, pawn_file_lo, pawn_file_hi)
+      material_problem_loop3(file + 1, fewest, pawns_lo, pawns_hi, pawn_file_lo, pawn_file_hi)
     else
       fewest
     end
@@ -4399,38 +4488,38 @@ defmodule Mateless do
 
   # The men that check the king on `king`, of colour by.
   defp checkers(p, king, by) do
-    {t1146, t1147} = elem(position(p, :bb), @white)
-    {t1148, t1149} = elem(position(p, :bb), @black)
-    occ_lo = t1146 ||| t1148
-    occ_hi = t1147 ||| t1149
+    {t1157, t1158} = elem(position(p, :bb), @white)
+    {t1159, t1160} = elem(position(p, :bb), @black)
+    occ_lo = t1157 ||| t1159
+    occ_hi = t1158 ||| t1160
     {queens_lo, queens_hi} = elem(position(p, :bb), by ||| @queen)
-    {t1156, t1157} = if(by == @white, do: black_pawn_from(king), else: white_pawn_from(king))
-    {t1158, t1159} = elem(position(p, :bb), by ||| @pawn)
-    {t1160, t1161} = knight_from(king)
-    {t1162, t1163} = elem(position(p, :bb), by ||| @knight)
-    {t1164, t1165} = rook_from(king, occ_lo, occ_hi)
-    {t1166, t1167} = elem(position(p, :bb), by ||| @rook)
-    {t1168, t1169} = bishop_from(king, occ_lo, occ_hi)
-    {t1170, t1171} = elem(position(p, :bb), by ||| @bishop)
-    {(t1156 &&& t1158) ||| (t1160 &&& t1162) ||| (t1164 &&& (t1166 ||| queens_lo)) ||| (t1168 &&& (t1170 ||| queens_lo)), (t1157 &&& t1159) ||| (t1161 &&& t1163) ||| (t1165 &&& (t1167 ||| queens_hi)) ||| (t1169 &&& (t1171 ||| queens_hi))}
+    {t1167, t1168} = if(by == @white, do: black_pawn_from(king), else: white_pawn_from(king))
+    {t1169, t1170} = elem(position(p, :bb), by ||| @pawn)
+    {t1171, t1172} = knight_from(king)
+    {t1173, t1174} = elem(position(p, :bb), by ||| @knight)
+    {t1175, t1176} = rook_from(king, occ_lo, occ_hi)
+    {t1177, t1178} = elem(position(p, :bb), by ||| @rook)
+    {t1179, t1180} = bishop_from(king, occ_lo, occ_hi)
+    {t1181, t1182} = elem(position(p, :bb), by ||| @bishop)
+    {(t1167 &&& t1169) ||| (t1171 &&& t1173) ||| (t1175 &&& (t1177 ||| queens_lo)) ||| (t1179 &&& (t1181 ||| queens_lo)), (t1168 &&& t1170) ||| (t1172 &&& t1174) ||| (t1176 &&& (t1178 ||| queens_hi)) ||| (t1180 &&& (t1182 ||| queens_hi))}
   end
 
   # Would the king of the side to move be out of check with man_a on a, man_b on b and (c >= 0) man_c on c?
   defp safe_with(p, a, man_a, b, man_b, c, man_c) do
-    {t1325, p} = put(p, a, man_a)
-    old_a = t1325
-    {t1326, p} = put(p, b, man_b)
-    old_b = t1326
-    {p, t1260} =
+    {t1336, p} = put(p, a, man_a)
+    old_a = t1336
+    {t1337, p} = put(p, b, man_b)
+    old_b = t1337
+    {p, t1271} =
       if c >= 0 do
-        {t1327, p} = put(p, c, man_c)
-        t1260 = t1327
-        {p, t1260}
+        {t1338, p} = put(p, c, man_c)
+        t1271 = t1338
+        {p, t1271}
       else
-        t1260 = 0
-        {p, t1260}
+        t1271 = 0
+        {p, t1271}
       end
-    old_c = t1260
+    old_c = t1271
     safe = not in_check(p)
     p =
       if c >= 0 do
@@ -4453,8 +4542,8 @@ defmodule Mateless do
 
   defp answers_all_loop1(king, filled_lo, filled_hi, rest_lo, rest_hi) do
     if (rest_lo ||| rest_hi) != 0 do
-      {t1172, t1173} = between((king <<< 6) ||| lsb(rest_lo, rest_hi))
-      if ((t1172 &&& filled_lo) ||| (t1173 &&& filled_hi)) == 0 do
+      {t1183, t1184} = between((king <<< 6) ||| lsb(rest_lo, rest_hi))
+      if ((t1183 &&& filled_lo) ||| (t1184 &&& filled_hi)) == 0 do
         false
       else
         if rest_lo != 0 do
@@ -4476,8 +4565,8 @@ defmodule Mateless do
   defp check_explained(p, en_passant, quiet) do
     side = position(p, :side)
     mover = bxor(side, @white)
-    {t1174, t1175} = elem(position(p, :bb), side ||| @king)
-    king = lsb(t1174, t1175)
+    {t1185, t1186} = elem(position(p, :bb), side ||| @king)
+    king = lsb(t1185, t1186)
     white = mover == @white
     up = if(white, do: 8, else: -8)
     first = if(white, do: 0, else: 7)
@@ -4486,17 +4575,17 @@ defmodule Mateless do
     else
       {checking_lo, checking_hi} = checkers(p, king, mover)
       {all_lo, all_hi} = elem(position(p, :bb), mover)
-      {t1180, t1181} = elem(position(p, :bb), @white)
-      {t1182, t1183} = elem(position(p, :bb), @black)
-      empty_lo = bnot(t1180 ||| t1182) &&& 0xFFFFFFFF
-      empty_hi = bnot(t1181 ||| t1183) &&& 0xFFFFFFFF
+      {t1191, t1192} = elem(position(p, :bb), @white)
+      {t1193, t1194} = elem(position(p, :bb), @black)
+      empty_lo = bnot(t1191 ||| t1193) &&& 0xFFFFFFFF
+      empty_hi = bnot(t1192 ||| t1194) &&& 0xFFFFFFFF
       # what the last move can have taken (any man blocks a line as a knight does), a pawn taken en passant, and a
       # pawn that promoted: each only if one is missing
-      {t1184, t1185} = elem(position(p, :bb), side)
-      missing = count(t1184, t1185) < 16
-      passant = missing and ({t1186, t1187} = elem(position(p, :bb), side ||| @pawn); count(t1186, t1187) < 8)
-      {t1188, t1189} = elem(position(p, :bb), mover ||| @pawn)
-      promoted = count(t1188, t1189) < 8
+      {t1195, t1196} = elem(position(p, :bb), side)
+      missing = count(t1195, t1196) < 16
+      passant = missing and ({t1197, t1198} = elem(position(p, :bb), side ||| @pawn); count(t1197, t1198) < 8)
+      {t1199, t1200} = elem(position(p, :bb), mover ||| @pawn)
+      promoted = count(t1199, t1200) < 8
       taken = if(missing and not quiet, do: side ||| @knight, else: 0)
       check_explained_loop1(p, quiet, side, mover, king, white, up, first, checking_lo, checking_hi, all_lo, all_hi, empty_lo, empty_hi, passant, promoted, taken)
     end
@@ -4513,28 +4602,28 @@ defmodule Mateless do
       {all_lo, all_hi} = pop(all_lo, all_hi)
       if not quiet and if(kind == @pawn, do: rank >= 2, else: promoted and kind != @king and rank == 7) do
         free = ((empty_lo &&& bit_lo(one)) ||| (empty_hi &&& bit_hi(one))) != 0
-        t1261 = false
-        {p, t1261} =
+        t1272 = false
+        {p, t1272} =
           if free and answers_all(king, checking_lo, checking_hi, s, bit_lo(one), bit_hi(one)) do
-            {t1341, p} = safe_with(p, one, mover ||| @pawn, s, 0, -1, 0)
-            t1261 = t1341
-            {p, t1261}
+            {t1352, p} = safe_with(p, one, mover ||| @pawn, s, 0, -1, 0)
+            t1272 = t1352
+            {p, t1272}
           else
-            {p, t1261}
+            {p, t1272}
           end
-        if t1261 do
+        if t1272 do
           {true, p}
         else
-          t1262 = false
-          {p, t1262} =
-            if free and kind == @pawn and rank == 3 and (t1190 = one - up; ((empty_lo &&& bit_lo(t1190)) ||| (empty_hi &&& bit_hi(t1190))) != 0) and (t1191 = one - up; answers_all(king, checking_lo, checking_hi, s, bit_lo(t1191), bit_hi(t1191))) do
-              {t1342, p} = safe_with(p, one - up, mover ||| @pawn, s, 0, -1, 0)
-              t1262 = t1342
-              {p, t1262}
+          t1273 = false
+          {p, t1273} =
+            if free and kind == @pawn and rank == 3 and (t1201 = one - up; ((empty_lo &&& bit_lo(t1201)) ||| (empty_hi &&& bit_hi(t1201))) != 0) and (t1202 = one - up; answers_all(king, checking_lo, checking_hi, s, bit_lo(t1202), bit_hi(t1202))) do
+              {t1353, p} = safe_with(p, one - up, mover ||| @pawn, s, 0, -1, 0)
+              t1273 = t1353
+              {p, t1273}
             else
-              {p, t1262}
+              {p, t1273}
             end
-          if t1262 do
+          if t1273 do
             {true, p}
           else
             check_explained_loop5(-1, p, quiet, side, mover, king, white, up, first, checking_lo, checking_hi, all_lo, all_hi, empty_lo, empty_hi, passant, promoted, taken, s, man, kind, file, rank, one, free)
@@ -4554,28 +4643,28 @@ defmodule Mateless do
       if file + side_step < 0 or file + side_step > 7 or ((empty_lo &&& bit_lo(x)) ||| (empty_hi &&& bit_hi(x))) == 0 do
         check_explained_loop5(side_step + 2, p, quiet, side, mover, king, white, up, first, checking_lo, checking_hi, all_lo, all_hi, empty_lo, empty_hi, passant, promoted, taken, s, man, kind, file, rank, one, free)
       else
-        t1263 = false
-        {p, t1263} =
+        t1274 = false
+        {p, t1274} =
           if taken != 0 and answers_all(king, checking_lo, checking_hi, s, bit_lo(x), bit_hi(x)) do
-            {t1343, p} = safe_with(p, x, mover ||| @pawn, s, taken, -1, 0)
-            t1263 = t1343
-            {p, t1263}
+            {t1354, p} = safe_with(p, x, mover ||| @pawn, s, taken, -1, 0)
+            t1274 = t1354
+            {p, t1274}
           else
-            {p, t1263}
+            {p, t1274}
           end
-        if t1263 do
+        if t1274 do
           {true, p}
         else
-          t1264 = false
-          {p, t1264} =
+          t1275 = false
+          {p, t1275} =
             if kind == @pawn and passant and rank == 5 and free and answers_all(king, checking_lo, checking_hi, s, bit_lo(x) ||| bit_lo(one), bit_hi(x) ||| bit_hi(one)) do
-              {t1344, p} = safe_with(p, x, mover ||| @pawn, s, 0, one, side ||| @pawn)
-              t1264 = t1344
-              {p, t1264}
+              {t1355, p} = safe_with(p, x, mover ||| @pawn, s, 0, one, side ||| @pawn)
+              t1275 = t1355
+              {p, t1275}
             else
-              {p, t1264}
+              {p, t1275}
             end
-          if t1264 do
+          if t1275 do
             {true, p}
           else
             check_explained_loop5(side_step + 2, p, quiet, side, mover, king, white, up, first, checking_lo, checking_hi, all_lo, all_hi, empty_lo, empty_hi, passant, promoted, taken, s, man, kind, file, rank, one, free)
@@ -4594,45 +4683,45 @@ defmodule Mateless do
       {from_lo, from_hi} = king_from(s)   # a piece's move
       {from_lo, from_hi} =
         if kind == @knight do
-          {t1194, t1195} = knight_from(s)
-          from_lo = t1194
-          from_hi = t1195
+          {t1205, t1206} = knight_from(s)
+          from_lo = t1205
+          from_hi = t1206
           {from_lo, from_hi}
         else
           {from_lo, from_hi}
         end
       {from_lo, from_hi} =
         if kind == @bishop do
-          {t1196, t1197} = elem(position(p, :bb), @white)
-          {t1198, t1199} = elem(position(p, :bb), @black)
-          {t1200, t1201} = bishop_from(s, t1196 ||| t1198, t1197 ||| t1199)
-          from_lo = t1200
-          from_hi = t1201
+          {t1207, t1208} = elem(position(p, :bb), @white)
+          {t1209, t1210} = elem(position(p, :bb), @black)
+          {t1211, t1212} = bishop_from(s, t1207 ||| t1209, t1208 ||| t1210)
+          from_lo = t1211
+          from_hi = t1212
           {from_lo, from_hi}
         else
           {from_lo, from_hi}
         end
       {from_lo, from_hi} =
         if kind == @rook do
-          {t1202, t1203} = elem(position(p, :bb), @white)
-          {t1204, t1205} = elem(position(p, :bb), @black)
-          {t1206, t1207} = rook_from(s, t1202 ||| t1204, t1203 ||| t1205)
-          from_lo = t1206
-          from_hi = t1207
+          {t1213, t1214} = elem(position(p, :bb), @white)
+          {t1215, t1216} = elem(position(p, :bb), @black)
+          {t1217, t1218} = rook_from(s, t1213 ||| t1215, t1214 ||| t1216)
+          from_lo = t1217
+          from_hi = t1218
           {from_lo, from_hi}
         else
           {from_lo, from_hi}
         end
       {from_lo, from_hi} =
         if kind == @queen do
-          {t1208, t1209} = elem(position(p, :bb), @white)
-          {t1210, t1211} = elem(position(p, :bb), @black)
-          {t1212, t1213} = rook_from(s, t1208 ||| t1210, t1209 ||| t1211)
-          {t1214, t1215} = elem(position(p, :bb), @white)
-          {t1216, t1217} = elem(position(p, :bb), @black)
-          {t1218, t1219} = bishop_from(s, t1214 ||| t1216, t1215 ||| t1217)
-          from_lo = t1212 ||| t1218
-          from_hi = t1213 ||| t1219
+          {t1219, t1220} = elem(position(p, :bb), @white)
+          {t1221, t1222} = elem(position(p, :bb), @black)
+          {t1223, t1224} = rook_from(s, t1219 ||| t1221, t1220 ||| t1222)
+          {t1225, t1226} = elem(position(p, :bb), @white)
+          {t1227, t1228} = elem(position(p, :bb), @black)
+          {t1229, t1230} = bishop_from(s, t1225 ||| t1227, t1226 ||| t1228)
+          from_lo = t1223 ||| t1229
+          from_hi = t1224 ||| t1230
           {from_lo, from_hi}
         else
           {from_lo, from_hi}
@@ -4647,16 +4736,16 @@ defmodule Mateless do
     if (from_lo ||| from_hi) != 0 do
       x = lsb(from_lo, from_hi)
       {from_lo, from_hi} = pop(from_lo, from_hi)
-      t1265 = false
-      {p, t1265} =
+      t1276 = false
+      {p, t1276} =
         if answers_all(king, checking_lo, checking_hi, s, bit_lo(x), bit_hi(x)) do
-          {t1340, p} = safe_with(p, x, man, s, taken, -1, 0)
-          t1265 = t1340
-          {p, t1265}
+          {t1351, p} = safe_with(p, x, man, s, taken, -1, 0)
+          t1276 = t1351
+          {p, t1276}
         else
-          {p, t1265}
+          {p, t1276}
         end
-      if t1265 do
+      if t1276 do
         {true, p}
       else
         check_explained_loop4(p, quiet, side, mover, king, white, up, first, checking_lo, checking_hi, all_lo, all_hi, empty_lo, empty_hi, passant, promoted, taken, s, man, kind, file, rank, from_lo, from_hi)
@@ -4795,8 +4884,8 @@ defmodule Mateless do
       white = letter != elem(text, i)
       us = if(white, do: @white, else: @black)
       first = if(white, do: 0, else: 56)
-      {t1220, t1221} = elem(position(p, :bb), us ||| @king)
-      king = lsb(t1220, t1221) - first
+      {t1231, t1232} = elem(position(p, :bb), us ||| @king)
+      king = lsb(t1231, t1232) - first
       file = -1
       if elem(text, i) == ?- or king < 0 or king > 7 do
         read_castling_loop1(i + 1, p, text, to, king_file, rook_files)
@@ -4809,7 +4898,7 @@ defmodule Mateless do
             if letter == ?q do
               read_castling_loop3(king - 1, first, file, rooks_lo, rooks_hi)
             else
-              if letter >= ?a and letter <= ?h and (t1226 = first + letter - ?a; ((rooks_lo &&& bit_lo(t1226)) ||| (rooks_hi &&& bit_hi(t1226))) != 0) do
+              if letter >= ?a and letter <= ?h and (t1237 = first + letter - ?a; ((rooks_lo &&& bit_lo(t1237)) ||| (rooks_hi &&& bit_hi(t1237))) != 0) do
                 letter - ?a
               else
                 file
@@ -4839,8 +4928,8 @@ defmodule Mateless do
 
   defp read_castling_loop3(f, first, file, rooks_lo, rooks_hi) do
     if f >= 0 do
-      t1225 = first + f
-      if ((rooks_lo &&& bit_lo(t1225)) ||| (rooks_hi &&& bit_hi(t1225))) != 0 do
+      t1236 = first + f
+      if ((rooks_lo &&& bit_lo(t1236)) ||| (rooks_hi &&& bit_hi(t1236))) != 0 do
         file = f
         read_castling_loop3(f - 1, first, file, rooks_lo, rooks_hi)
       else
@@ -4853,8 +4942,8 @@ defmodule Mateless do
 
   defp read_castling_loop2(f, first, file, rooks_lo, rooks_hi) do
     if f < 8 do
-      t1224 = first + f
-      if ((rooks_lo &&& bit_lo(t1224)) ||| (rooks_hi &&& bit_hi(t1224))) != 0 do
+      t1235 = first + f
+      if ((rooks_lo &&& bit_lo(t1235)) ||| (rooks_hi &&& bit_hi(t1235))) != 0 do
         file = f
         read_castling_loop2(f + 1, first, file, rooks_lo, rooks_hi)
       else
@@ -5003,13 +5092,13 @@ defmodule Mateless do
     if position(p, :halfmove) < 0 or read_number(text, elem(start, 5), elem(end_, 5)) < 0 do
       {@syntax, p}
     else
-      {t1227, t1228} = elem(position(p, :bb), @white ||| @king)
-      if count(t1227, t1228) != 1 or ({t1229, t1230} = elem(position(p, :bb), @black ||| @king); count(t1229, t1230) != 1) do
+      {t1238, t1239} = elem(position(p, :bb), @white ||| @king)
+      if count(t1238, t1239) != 1 or ({t1240, t1241} = elem(position(p, :bb), @black ||| @king); count(t1240, t1241) != 1) do
         {@kings, p}
       else
-        {t1231, t1232} = elem(position(p, :bb), @white ||| @pawn)
-        {t1233, t1234} = elem(position(p, :bb), @black ||| @pawn)
-        if (((t1231 ||| t1233) &&& 0x000000FF) ||| ((t1232 ||| t1234) &&& 0xFF000000)) != 0 do
+        {t1242, t1243} = elem(position(p, :bb), @white ||| @pawn)
+        {t1244, t1245} = elem(position(p, :bb), @black ||| @pawn)
+        if (((t1242 ||| t1244) &&& 0x000000FF) ||| ((t1243 ||| t1245) &&& 0xFF000000)) != 0 do
           {@pawn_rank, p}
         else
           p = read_castling(p, text, elem(start, 2), elem(end_, 2))
@@ -5026,10 +5115,10 @@ defmodule Mateless do
             else
               square
             end
-          {t1235, t1236} = elem(position(p, :bb), bxor(position(p, :side), @white) ||| @king)
-          {t1237, t1238} = elem(position(p, :bb), @white)
-          {t1239, t1240} = elem(position(p, :bb), @black)
-          if attacked_by(p, lsb(t1235, t1236), position(p, :side), t1237 ||| t1239, t1238 ||| t1240) do
+          {t1246, t1247} = elem(position(p, :bb), bxor(position(p, :side), @white) ||| @king)
+          {t1248, t1249} = elem(position(p, :bb), @white)
+          {t1250, t1251} = elem(position(p, :bb), @black)
+          if attacked_by(p, lsb(t1246, t1247), position(p, :side), t1248 ||| t1250, t1249 ||| t1251) do
             {@opponent_in_check, p}
           else
             if strict do
@@ -5037,36 +5126,36 @@ defmodule Mateless do
               if problem != @read do
                 {problem, p}
               else
-                t1266 = false
-                {p, t1266} =
+                t1277 = false
+                {p, t1277} =
                   if square != @no_square do
-                    {t1346, p} = check_explained(p, square, false)
-                    t1266 = not t1346
-                    {p, t1266}
+                    {t1357, p} = check_explained(p, square, false)
+                    t1277 = not t1357
+                    {p, t1277}
                   else
-                    {p, t1266}
+                    {p, t1277}
                   end
-                square = if t1266, do: @no_square, else: square
-                t1267 = false
-                {p, t1267} =
+                square = if t1277, do: @no_square, else: square
+                t1278 = false
+                {p, t1278} =
                   if square == @no_square and in_check(p) do
-                    t1268 = true
-                    {p, t1268} =
+                    t1279 = true
+                    {p, t1279} =
                       if not (position(p, :halfmove) == 0) do
-                        {t1347, p} = check_explained(p, @no_square, true)
-                        t1268 = not t1347
-                        {p, t1268}
+                        {t1358, p} = check_explained(p, @no_square, true)
+                        t1279 = not t1358
+                        {p, t1279}
                       else
-                        {p, t1268}
+                        {p, t1279}
                       end
-                    t1267 = t1268
-                    {p, t1267}
+                    t1278 = t1279
+                    {p, t1278}
                   else
-                    {p, t1267}
+                    {p, t1278}
                   end
-                if t1267 do
-                  {t1348, p} = check_explained(p, @no_square, false)
-                  if not t1348 do
+                if t1278 do
+                  {t1359, p} = check_explained(p, @no_square, false)
+                  if not t1359 do
                     {@checks, p}
                   else
                     p = position(p, halfmove: 0)   # only a capture or a pawn move gives this check: the clock starts again
@@ -5185,8 +5274,8 @@ defmodule Mateless do
     if n < 4 * (repetition - 2) + 1 do
       g   # a position comes back at the earliest 4 plies later
     else
-      t1351 = set_clear(search(game(g, :search), :drawn))
-      g = game(g, search: search(game(g, :search), drawn: t1351))
+      t1362 = set_clear(search(game(g, :search), :drawn))
+      g = game(g, search: search(game(g, :search), drawn: t1362))
       find_drawn_loop1(0, g, repetition, n)
     end
   end
@@ -5195,17 +5284,17 @@ defmodule Mateless do
     if i < n do
       times = 0
       times = find_drawn_loop2(i, g, n, i, times)
-      t1269 = false
-      {g, t1269} =
+      t1280 = false
+      {g, t1280} =
         if times >= repetition - 1 do
-          {t1352, t1353} = set_put(search(game(g, :search), :drawn), Map.fetch!(game(g, :history), @words * i), 0)
-          g = game(g, search: search(game(g, :search), drawn: t1353))
-          t1269 = t1352 < 0
-          {g, t1269}
+          {t1363, t1364} = set_put(search(game(g, :search), :drawn), Map.fetch!(game(g, :history), @words * i), 0)
+          g = game(g, search: search(game(g, :search), drawn: t1364))
+          t1280 = t1363 < 0
+          {g, t1280}
         else
-          {g, t1269}
+          {g, t1280}
         end
-      if t1269 do
+      if t1280 do
         g = game(g, search: search(game(g, :search), use_drawn: true))
         find_drawn_loop1(i + 1, g, repetition, n)
       else
@@ -5241,9 +5330,9 @@ defmodule Mateless do
       {g, proven} =
         if (ask &&& bnot(proven)) != 0 do
           open = ask &&& bnot(proven)
-          {t1354, t1355} = run_both(game(g, :search), p, open, @domino_plies, @domino_moves)
-          g = game(g, search: t1355)
-          proven = proven ||| t1354
+          {t1365, t1366} = run_both(game(g, :search), p, open, @domino_plies, @domino_moves)
+          g = game(g, search: t1366)
+          proven = proven ||| t1365
           first = Tuple.duplicate(0, 2)
           deep = 0
           me = if(position(p, :side) == @white, do: @ask_white, else: @ask_black)
@@ -5258,9 +5347,9 @@ defmodule Mateless do
             end
           {g, proven} =
             if deep != 0 do
-              {t1356, t1357} = run_both(game(g, :search), p, deep, @deep_plies, @deep_moves)
-              g = game(g, search: t1357)
-              proven = proven ||| t1356
+              {t1367, t1368} = run_both(game(g, :search), p, deep, @deep_plies, @deep_moves)
+              g = game(g, search: t1368)
+              proven = proven ||| t1367
               {g, proven}
             else
               {g, proven}
@@ -5281,17 +5370,17 @@ defmodule Mateless do
 
   defp lower_flags_loop2(i, g, p, ask, proven, first) do
     if i < 2 do
-      t1270 = false
-      {g, t1270} =
+      t1281 = false
+      {g, t1281} =
         if (ask &&& bnot(proven) &&& (1 <<< i)) != 0 do
-          {t1358, t1359} = run_rules(game(g, :search), p, if(i == 0, do: @white, else: @black), if(game(g, :fifty_moves), do: 100, else: 150), elem(first, i))
-          g = game(g, search: t1359)
-          t1270 = t1358
-          {g, t1270}
+          {t1369, t1370} = run_rules(game(g, :search), p, if(i == 0, do: @white, else: @black), if(game(g, :fifty_moves), do: 100, else: 150), elem(first, i))
+          g = game(g, search: t1370)
+          t1281 = t1369
+          {g, t1281}
         else
-          {g, t1270}
+          {g, t1281}
         end
-      if t1270 do
+      if t1281 do
         proven = proven ||| (1 <<< i)
         lower_flags_loop2(i + 1, g, p, ask, proven, first)
       else
@@ -5339,9 +5428,9 @@ defmodule Mateless do
           end
         end
       g = game(g, passant_before: position(p, :en_passant) != @no_square)
-      {t1245, t1246} = if(position(p, :side) == @white, do: ({t1241, t1242} = elem(position(p, :bb), position(p, :side) ||| @king); t100_lo = (t1241 <<< 8) &&& 0xFFFFFFFF; t100_hi = ((t1242 <<< 8) ||| (t1241 >>> 24)) &&& 0xFFFFFFFF; {((t100_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t100_lo >>> 1) &&& 0x7F7F7F7F), ((t100_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t100_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t1243, t1244} = elem(position(p, :bb), position(p, :side) ||| @king); t101_lo = ((t1243 >>> 8) ||| (t1244 <<< 24)) &&& 0xFFFFFFFF; t101_hi = t1244 >>> 8; {((t101_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t101_lo >>> 1) &&& 0x7F7F7F7F), ((t101_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t101_hi >>> 1) &&& 0x7F7F7F7F)}))
-      {t1247, t1248} = elem(position(p, :bb), bxor(position(p, :side), @white) ||| @pawn)
-      game(g, check_before: ((t1245 &&& t1247) ||| (t1246 &&& t1248)) != 0)
+      {t1256, t1257} = if(position(p, :side) == @white, do: ({t1252, t1253} = elem(position(p, :bb), position(p, :side) ||| @king); t99_lo = (t1252 <<< 8) &&& 0xFFFFFFFF; t99_hi = ((t1253 <<< 8) ||| (t1252 >>> 24)) &&& 0xFFFFFFFF; {((t99_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t99_lo >>> 1) &&& 0x7F7F7F7F), ((t99_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t99_hi >>> 1) &&& 0x7F7F7F7F)}), else: ({t1254, t1255} = elem(position(p, :bb), position(p, :side) ||| @king); t100_lo = ((t1254 >>> 8) ||| (t1255 <<< 24)) &&& 0xFFFFFFFF; t100_hi = t1255 >>> 8; {((t100_lo <<< 1) &&& 0xFEFEFEFE) ||| ((t100_lo >>> 1) &&& 0x7F7F7F7F), ((t100_hi <<< 1) &&& 0xFEFEFEFE) ||| ((t100_hi >>> 1) &&& 0x7F7F7F7F)}))
+      {t1258, t1259} = elem(position(p, :bb), bxor(position(p, :side), @white) ||| @pawn)
+      game(g, check_before: ((t1256 &&& t1258) ||| (t1257 &&& t1259)) != 0)
     end
   end
 
@@ -5357,13 +5446,13 @@ defmodule Mateless do
     if game(g, :result) != @ongoing or from < 0 or from > 63 or to < 0 or to > 63 do
       {false, g}
     else
-      {t1249, t1250} = elem(position(game(g, :position), :bb), position(game(g, :position), :side))
-      if ((t1249 &&& bit_lo(from)) ||| (t1250 &&& bit_hi(from))) == 0 do
+      {t1260, t1261} = elem(position(game(g, :position), :bb), position(game(g, :position), :side))
+      if ((t1260 &&& bit_lo(from)) ||| (t1261 &&& bit_hi(from))) == 0 do
         {false, g}
       else
         c = look(game(g, :position))
-        {t1251, t1252} = targets_of(game(g, :position), from, c)
-        if ((t1251 &&& bit_lo(to)) ||| (t1252 &&& bit_hi(to))) == 0 do
+        {t1262, t1263} = targets_of(game(g, :position), from, c)
+        if ((t1262 &&& bit_lo(to)) ||| (t1263 &&& bit_hi(to))) == 0 do
           {false, g}
         else
           flags = flags_of(game(g, :position), elem(position(game(g, :position), :board), from) &&& 7, from, to)
@@ -5371,8 +5460,8 @@ defmodule Mateless do
           if promotes != (promotion != 0) or (promotes and promotion != @queen and promotion != @rook and promotion != @bishop and promotion != @knight) do
             {false, g}
           else
-            t1360 = make(game(g, :position), from ||| (to <<< 6) ||| (flags <<< 12), promotion)
-            g = game(g, position: t1360)
+            t1371 = make(game(g, :position), from ||| (to <<< 6) ||| (flags <<< 12), promotion)
+            g = game(g, position: t1371)
             g = game(g, ply: game(g, :ply) + 1)
             # a position before a capture or a pawn move can never come back
             g = if position(game(g, :position), :halfmove) == 0, do: game(g, length: 0), else: g
@@ -5411,8 +5500,8 @@ defmodule Mateless do
 
   defp play_move_loop1(i, g) do
     if i < @max_history * @words do
-      {t1253, t1254} = Map.fetch!(game(g, :history), i)
-      g = game(g, history: Map.put(game(g, :history), i - @words, {t1253, t1254}))
+      {t1264, t1265} = Map.fetch!(game(g, :history), i)
+      g = game(g, history: Map.put(game(g, :history), i - @words, {t1264, t1265}))
       play_move_loop1(i + 1, g)
     else
       g

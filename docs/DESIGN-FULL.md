@@ -13,8 +13,10 @@ makes a false proof (each is checked like the fast version's rules, below); it r
 own situation is on the board, so any other position takes the fast version's path through the
 same code; and JS, Rust and WebAssembly give the same answers, node counts included (the four rules
 of November and twin bishops too, since 21 November).
-`lockCannotMate` runs the full version's detector and labels `lock-full/positions.tsv`, on which its
-simplest form in 23 languages ([`lock-full/`](../lock-full/)) gives the same answers.
+`lockCannotMate` runs the full version's detector and labels `lock-full/positions.tsv`, on which the
+detector alone in 23 languages ([`lock-full/`](../lock-full/)) gives the same answers. All of them, and
+the detector inside the engine (`lockBoard`; `lock_core.rs`), are written from one source,
+[`tools/arbiter/`](../tools/arbiter/).
 
 ## Open pawn pairs
 

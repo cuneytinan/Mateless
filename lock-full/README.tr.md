@@ -1,15 +1,14 @@
 # Tam sürümün kilit dedektörü, tek başına
 
-[Mateless](https://github.com/cuneytinan/Mateless)'in tam sürümünün kilit dedektörü, en sade hâliyle,
-23 dilde; hızlı sürümünkilerle
-([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)) aynı diller. Her biri 600 ile 1.000
-satır arası (Rust, rustfmt'nin dizdiği hâliyle 1.170) ve yalnızca kendi dilinin standart kütüphanesini
-kullanıyor. Hepsi satır satır aynı algoritma ve hepsi `positions.tsv`'deki 66.903 pozisyonda
+[Mateless](https://github.com/cuneytinan/Mateless)'in tam sürümünün kilit dedektörü, 23 dilde; hızlı
+sürümünkilerle ([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)) aynı diller, hız için
+yazıldı. Her sürüm 1.100 ile 3.000 satır arası tek bir dosya ve yalnızca kendi dilinin standart
+kütüphanesini kullanıyor. Hepsi adım adım aynı algoritma ve hepsi `positions.tsv`'deki 66.914 pozisyonda
 Mateless'in tam sürümünün cevaplarını veriyor.
 
 [English](README.md) · [Hızlı sürüm](https://github.com/cuneytinan/Mateless/blob/main/lock/README.tr.md)
 
-**Hangisi?** Hızlı sürüm iki yüz satır, tahtada at, kale ya da vezir varken hemen dönüyor ve gerçek
+**Hangisi?** Hızlı sürüm birkaç yüz satır, tahtada at, kale ya da vezir varken hemen dönüyor ve gerçek
 oyunların kilitlerini buluyor; Lichess'e önerilen o. Tam olan daha fazlasını ispatlıyor; oyunda
 nadiren gerekiyor, bedeli daha çok kod. Tam sürümün geri kalanı, tahtası, hamleleri ve oyunuyla,
 aynı dillerde
@@ -73,6 +72,8 @@ biraz daha az ispatlar, asla yanlış ispatlamaz.
 ```
 pieces = fromFen(fen)              // ya da Pieces'ı kendi bitboard'larından doldur
 cannotBeMated(pieces, white)       // true: Beyaz (false: Siyah) asla mat edilemez
+neverMated(pieces)                 // iki taraf, tek tarafın süresinde: 1 Beyaz, 2 Siyah, 3 ikisi de
+                                   // (ölü pozisyon), 0 hiçbiri
 ```
 
 İki yarısı ayrı ayrı da çağrılabilir: `locked` ve `stalematedFlagged` (son kural). Böylece bir program
@@ -104,6 +105,10 @@ hiçbir şeyi tutmuyor. Mateless ayrıca dikeyleri öbür tarafınkiyle çelişe
 taraf için tek rok iskeleti); bu sürüm böyle bir hakkı tutuyor, yani böyle bir FEN'de Mateless'ten
 az ispatlayabilir, asla fazla değil.
 
+JavaScript ve TypeScript 64 bitte değil 32 bitte hızlı sayıyor. Bu yüzden orada her küme iki sayı:
+`whitePawnsLo` (a1'den h4'e) ve `whitePawnsHi` (a5'ten h8'e). Elixir taşlarını
+`Lock.new(white_king: …, black_king: …)` ile kuruyor; yazılmayan alan boş sayılıyor.
+
 ## Diller
 
 | dil | klasör | test, klasörün içinden | denendiği sürüm |
@@ -111,23 +116,23 @@ az ispatlayabilir, asla fazla değil.
 | C | [`c/`](c/) | `cc -O2 -o test test.c lock.c && ./test` | GCC 13.3, Clang 18 |
 | C++ | [`cpp/`](cpp/) | `c++ -std=c++17 -O2 -o test test.cpp && ./test` | GCC 13.3, Clang 18 |
 | C# | [`csharp/`](csharp/) | `dotnet run -c Release -- ../positions.tsv` | .NET 8 |
-| Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr -- ../positions.tsv` | Crystal 1.14 |
+| Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr -- ../positions.tsv` | Crystal 1.11 |
 | Dart | [`dart/`](dart/) | `dart run test.dart` | Dart 3.14 (3.0 ya da sonrası gerekir) |
-| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex test.exs` | Elixir 1.14, 1.18 |
-| Go | [`go/`](go/) | `go test -v` | Go 1.24 |
+| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex test.exs` | Elixir 1.14 |
+| Go | [`go/`](go/) | `go test -v` | Go 1.27 |
 | Haskell | [`haskell/`](haskell/) | `ghc -O2 -outputdir build -o test Test.hs && ./test` | GHC 9.4 |
 | Java | [`java/`](java/) | `javac Lock.java Test.java && java Test` | Java 21 (17 ya da sonrası gerekir) |
 | JavaScript | [`javascript/`](javascript/) | `node test.mjs` | Node 22 |
-| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Lock.kt Test.kt -include-runtime -d lock.jar && java -jar lock.jar` | Kotlin 1.3, 2.1 |
-| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (5.3 ya da sonrası gerekir) |
+| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Lock.kt Test.kt -include-runtime -d lock.jar && java -jar lock.jar` | Kotlin 1.3 |
+| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (5.4 ya da sonrası gerekir) |
 | Nim | [`nim/`](nim/) | `nim c -d:release --hints:off -r test.nim` | Nim 1.6 |
-| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -o test lock.mli lock.ml test.ml && ./test` | OCaml 4.14 |
-| Pascal | [`pascal/`](pascal/) | `fpc -O2 test.pas && ./test` | Free Pascal 3.2 |
+| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -O3 -unsafe -inline 200 -o test lock.mli lock.ml test.ml && ./test` | OCaml 4.14 |
+| Pascal | [`pascal/`](pascal/) | `fpc -O3 test.pas && ./test` | Free Pascal 3.2 |
 | PHP | [`php/`](php/) | `php test.php` | PHP 8.3 |
 | Python | [`python/`](python/) | `python3 test.py` | Python 3.13 |
 | Ruby | [`ruby/`](ruby/) | `ruby test.rb` | Ruby 3.3 (3.0 ya da sonrası gerekir) |
-| Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.97 |
-| Scala | [`scala/`](scala/) | `scalac Lock.scala Test.scala && scala Test` | Scala 2.11, 3.8 (3.5'ten itibaren: `scala run -cp . -M Test`) |
+| Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.100 |
+| Scala | [`scala/`](scala/) | `scalac Lock.scala Test.scala && scala Test` | Scala 2.11; 2.13 ve 3 ile henüz derlenmedi |
 | Swift | [`swift/`](swift/) | `swiftc -O -o test Lock.swift Test.swift && ./test` | Swift 6.1 |
 | TypeScript | [`typescript/`](typescript/) | `node test.ts` | Node 22.18 ya da sonrası (türleri atarak çalıştırır); `tsc --strict` türleri denetler |
 | Zig | [`zig/`](zig/) | `zig run -O ReleaseFast test.zig` | Zig 0.17 |
@@ -135,12 +140,11 @@ az ispatlayabilir, asla fazla değil.
 Dart sürümü webde WebAssembly olarak derlenince çalışıyor. JavaScript'e derlenen Dart'ta 64 bitlik
 tamsayı yok, orada derlenmiyor; onun yerine JavaScript sürümünü çağır.
 
-`fromFen`, FEN'i denetlemiyor. Cevaplar bir oyunun varabileceği pozisyonlar için geçerli; başka bir
-tahtada (şahlardan biri yok, iki şah yan yana, son yatayda piyon) her dil yine geri dönüyor ve aynı
-cevabı veriyor, ama o cevabın bir anlamı yok.
+`fromFen`, FEN'i denetlemiyor. Cevaplar bir oyunun varabileceği pozisyonlar için geçerli. Başka bir tahtada
+da her dil bir cevap veriyor ve hepsi aynı cevabı veriyor: bir şah eksikse ya da iki şah yan yanaysa false.
 
 `sh test-all.sh`, derleyicisi kurulu olan her testi çalıştırıyor. Her test her pozisyonda iki
-tarafı da cevaplıyor ve `<dil>: 66903 positions, 0 wrong` yazıyor.
+tarafı da cevaplıyor ve `<dil>: 66914 positions, 0 wrong` yazıyor.
 
 ## Nasıl denendi
 
@@ -165,9 +169,11 @@ tarafı da cevaplıyor ve `<dil>: 66903 positions, 0 wrong` yazıyor.
   listesinden ve onlardan bir iki hamle sonrasından, ayna görüntüleriyle ve her biri için kuralın
   ispatladığı ve ispatlamadığı birer yakın pozisyonla;
 - iki ya da üç açık çiftli kilitler, tek çiftlilerin kilitlenmiş piyonları ayrılarak yapılmış, ve
-  kıl payı kaçıranlar: buradaki başka hiçbir pozisyon, birden çok çift için bu kuralı denemiyor.
+  kıl payı kaçıranlar: buradaki başka hiçbir pozisyon, birden çok çift için bu kuralı denemiyor;
+- her biri dedektörde öbürlerinin hiçbirinin fark etmediği bir değişikliği yakalayan on bir pozisyon. Böyle
+  değişiklikleri tek tek aradık: C sürümünde 2.376 tane.
 
-39.306 "asla mat edilemez" cevabının 31.113'ü hızlı sürümün. Kalanı buradaki kurallardan:
+39.313 "asla mat edilemez" cevabının 31.116'sı hızlı sürümün. Kalanı buradaki kurallardan:
 
 | kural | cevap |
 |---|---|
@@ -175,23 +181,59 @@ tarafı da cevaplıyor ve `<dil>: 66903 positions, 0 wrong` yazıyor.
 | yeni seviye: ikiz filler, pat bekçisi, piyon şahı tohumu | 5.663 |
 | zorunlu adım | 618 |
 | kutulu at, kale ve vezir (466'sının duvarlarında hareketsiz bir fil ya da şah var) | 580 |
-| süresi biten tarafın patı | 114 |
+| süresi biten tarafın patı | 117 |
 | önü açık piyon çiftleri (585'i iki, 300'ü üç çiftli) | 993 |
-| hamlesiz rakip | 78 |
+| hamlesiz rakip | 79 |
 
-İlk 20 dil ayrıca 183.461 başka pozisyonda, rok alanını denemek için yazılmış 206.149 pozisyonda (bir
-piyon zinciri üstünde ilk yatayda şah, kaleler ve filler, tahtanın izin verdiği her rok alanıyla)
-ve yalnızca şah, piyon ve fillerden oluşan 848.240 pozisyonda (chasolver'ın listelerinin ve
-Lichess'in oyun sonları, bir ve iki hamle sonrasıyla; süresi biten tarafın patı bunlarda 785
-cevap ispatlıyor) Mateless'in cevaplarını veriyor. Aralık 2026'da eklenen Dart, Elixir ve Swift, 415.902
-başka pozisyonda JavaScript sürümünün cevaplarını veriyor; bunların 120.000'i rok alanını denemek için
-yazıldı.
+C sürümü ayrıca rastgele değiştirilmiş 100 milyon pozisyonda (40 milyonu hızlı dedektörün) kendinden önceki,
+ayrı yazılmış sürümle aynı cevabı verdi. Öbür diller de 110.000 pozisyonda daha C'nin cevaplarını veriyor: bozuk
+FEN'ler, bir oyunun ulaşamayacağı tahtalar ve gerçek oyunlardan pozisyonlar.
 
 Etiketleri Mateless reposundaki `tools/lock-full-positions.js` denetliyor.
 
-Bu sürümler okunmak ve başka programlara taşınmak için. Hız için yazılmış olanlar Mateless'in kendisinde,
-[`site/second/`](https://github.com/cuneytinan/Mateless/tree/main/site/second) klasöründe: `mateless.js` ve
-`rust/src/lock.rs` (WebAssembly olarak da). Her kuralın nasıl çalıştığı ve nasıl denendiği (İngilizce):
+## Ne kadar hızlı
+
+`positions.tsv`'deki bir pozisyonu FEN'inden okuyup iki taraf için cevaplamanın ortalama süresi, 2 vCPU'lu
+bir bulut makinesinin tek çekirdeğinde. Testin kendi işi (satırları okumak, cevapları karşılaştırmak) dahil,
+programın açılışı dahil değil:
+
+| dil | µs |
+|---|---|
+| Zig | 0,40 |
+| C | 0,40 |
+| C++ | 0,43 |
+| Rust | 0,52 |
+| Go | 0,54 |
+| Crystal | 0,77 |
+| OCaml | 0,88 |
+| Nim | 0,98 |
+| Pascal | 1,00 |
+| C# | 1,17 |
+| Scala | 1,27 |
+| Java | 1,41 |
+| Dart | 1,54 |
+| Kotlin | 1,71 |
+| JavaScript | 1,83 |
+| TypeScript | 2,2 |
+| Swift | 4,1 |
+| Haskell | 4,3 |
+| PHP | 17,1 |
+| Lua | 22 |
+| Elixir | 25 |
+| Python | 64 |
+| Ruby | 95 |
+
+Onu hızlı yapan şeyler
+[hızlı sürümün README'sinde](https://github.com/cuneytinan/Mateless/blob/main/lock/README.tr.md#neden-hızlı)
+anlatılıyor. Burada her kural yalnızca kendi durumu tahtadayken soruluyor, önce en ucuz soru.
+
+23 dosyanın hepsini tek kaynaktan tek bir program yazıyor: Mateless reposundaki `tools/arbiter/`. Bu yüzden
+adımlar her dilde aynı. Bir şeyi değiştirmek için oradaki kaynağı değiştir ve
+`python3 tools/arbiter/build.py` çalıştır. Aynı kaynak
+[`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full) içindeki dedektörü ve tam
+sürümün kendi motorundakini de veriyor,
+[`site/second/`](https://github.com/cuneytinan/Mateless/tree/main/site/second): `mateless.js`,
+`rust/src/lock_core.rs` ve WebAssembly. Her kuralın nasıl çalıştığı ve nasıl denendiği (İngilizce):
 [docs/DESIGN-FULL.md](https://github.com/cuneytinan/Mateless/blob/main/docs/DESIGN-FULL.md).
 
 ## Lisans

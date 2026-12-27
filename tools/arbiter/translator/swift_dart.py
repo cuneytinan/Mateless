@@ -33,7 +33,11 @@ class Swift(Lang):
     def arg(l,x):
         if l.small(x): return '&'+l.e(x)
         return l.e(x)
-    def param(l,p): return '_ '+l.var(p)+('0' if p.mutated else '')+': '+('inout ' if is_struct(p.ty) and p.ty[1] in SMALL else '')+l.tname(p.ty)
+    def param(l,p): return '_ '+l.var(p)+('0' if p.mutated else '')+': '+('inout ' if is_struct(p.ty) and (p.ty[1] in SMALL or (p.ty[1]=='Pieces' and not p.const)) else '')+l.tname(p.ty)
+    def call(l,f,args):        # the pieces are read as a value, and written through &
+        ps=next((g.params for g in l.u.funcs if g.name==f),[])
+        if ps and ps[0].ty==Str('Pieces'): return l.fnames[f]+'('+', '.join(('&' if q.ty==Str('Pieces') and not q.const else '')+l.arg(x) for x,q in zip(args,ps))+')'
+        return super().call(f,args)
     def platform(l,f,args):
         a=[l.e(x) for x in args]
         if f=='lsb': return l.atom(args[0])+'.trailingZeroBitCount'
@@ -70,17 +74,18 @@ class Swift(Lang):
                 if isinstance(q,list) and l.uses(q,v): return True
         return False
     def d_enum(l,d):
-        for n,v,_ in d['items']: l.w(f'public let {n} = {v}')
+        for n,v,_ in d['items']: l.w(f'{"private" if l.u.lock else "public"} let {n} = {v}')
     def d_global(l,g):
         vis='public' if g.name in('REASON_NAMES','RESULT_NAMES') else 'private'
         if g.init is None: l.w(f'private var {g.out}: {l.tname(g.ty)}! = nil'); l.lazy=getattr(l,'lazy',[])+[g]
+        elif isinstance(g.init,list) and g.n and g.n>=64 and l.u.lock: l.w(f'private let {g.out}: UnsafePointer<{l.tname(g.ty[1])}> = table(['); tables(l,items(l,g)); l.w('])')
         elif isinstance(g.init,list) and g.ty[1]!=TEXT and g.n and g.n>=64:
             l.w(f'private var {g.out}: {l.tname(g.ty)}! = nil'); l.w(f'private let {g.out}_VALUES: [{l.tname(g.ty[1])}] = ['); tables(l,items(l,g)); l.w(']'); l.lazy=getattr(l,'lazy',[])+[g]
         elif isinstance(g.init,list): l.w(f'{vis} let {g.out}: [{l.tname(g.ty[1])}] = ['); q=items(l,g); tables(l,[f'UInt8({x})' if g.ty[1]==U8 and not x.isdigit() else x for x in q]); l.w(']')
         else: l.w(f'private {"let" if g.const else "var"} {g.out}{": UInt64" if g.ty==U64 else ""} = {l.lit(g.init,g.ty)}')
     def d_struct(l,s):
-        small=s['name'] in SMALL
-        l.w(f'public {"struct" if small else "final class"} {s["name"]} {{'); l.level+=1; free=[]
+        small=s['name'] in SMALL or s['name']=='Pieces'
+        l.w(f'{"private" if l.u.lock and s["name"]!="Pieces" else "public"} {"struct" if small else "final class"} {s["name"]}{": Sendable" if s["name"]=="Pieces" else ""} {{'); l.level+=1; free=[]
         for f in s['fields']:
             l.comments_before(f['line']); at=len(l.out); n=l.field(f['name']); t=l.tname(f['ty'])
             if f['n'] and is_struct(f['ty'][1]): l.w(f'let {n} = [{", ".join([f["ty"][1][1]+"()"]*f["n"])}]')
@@ -90,7 +95,7 @@ class Swift(Lang):
             elif f['ty']==U64: l.w(f'public var {n}: UInt64 = 0')
             else: l.w(f'public var {n} = {l.lit(0,f["ty"])}')
             l.tail(f['line'],at)
-        if not small:
+        if not small or s['name']=='Pieces':
             l.w(); l.w('public init() { }')
             if free: l.w('deinit {'); [l.w(l.IND+n+'.deallocate()') for n in free]; l.w('}')
         l.level-=1; l.w('}'); l.w()
@@ -265,6 +270,58 @@ Game newGame(Position p, {bool fiftyMoves = false, bool threefold = false}) {
   return g;
 }
 '''
+LOCK_SW='''
+/// n numbers in a row, all `value`.
+private func allocate<T>(_ n: Int, _ value: T) -> UnsafeMutablePointer<T> {
+    let a = UnsafeMutablePointer<T>.allocate(capacity: n)
+    a.initialize(repeating: value, count: n)
+    return a
+}
+
+/// These numbers in a row, for good.
+private func table<T>(_ values: [T]) -> UnsafePointer<T> {
+    let a = allocate(values.count, values[0])
+    for i in 0..<values.count { a[i] = values[i] }
+    return UnsafePointer(a)
+}
+'''
+def make_lock(v):
+    full=v=='lock-full'; head=''.join('// '+x+'\n' for x in about(full))
+    reads,work,answers,fen=split_lock(Swift(Unit(full,True)).run())
+    answers=re.sub(r'public func (\w+)\(_ p: Pieces, _ white: Bool\)',r'public func \1(_ p: Pieces, white: Bool)',answers).replace('public func','public static func')
+    write('swift',v,'Lock.swift',head+f'''
+public enum Lock {{
+{indent(reads,'    ')}
+{indent(answers,'    ')}
+    /// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+    public static func fromFen(_ fen: String) -> Pieces {{
+        var p = Pieces(), text = Array(fen.utf8)
+        let n = text.count
+        text.withUnsafeMutableBufferPointer {{ b in if let a = b.baseAddress {{ readPieces(&p, a, n) }} }}
+        return p
+    }}
+}}
+
+private typealias Pieces = Lock.Pieces
+{LOCK_SW}
+{work}
+{fen}''')
+    u=Unit(full,True); b=Dart(u).run(); names='|'.join([s for s in u.struct if s!='Pieces']+[n for k,d in u.order if k=='enum' for n,_,_ in d['items']])
+    b=re.sub(r'(?<!//)(?<![\w])('+names+r')\b',r'_\1',b)
+    top=DA_HEAD[DA_HEAD.index('final _lsbOf'):] if full else ''
+    write('dart',v,'lock.dart',head+f'''// A set is an int of 64 bits: this runs natively and as WebAssembly, not where Dart is compiled to JavaScript.
+// ignore_for_file: constant_identifier_names
+import 'dart:typed_data';
+
+{top}{b.rstrip()}
+
+/// The pieces of a FEN. The en passant square counts only if a pawn can capture onto it.
+Pieces fromFen(String fen) {{
+  final p = Pieces();
+  _readPieces(p, Uint8List.fromList(fen.codeUnits), fen.length);
+  return p;
+}}
+''')
 def make(v):
     full=v=='full'; k=['seen','drawn','ruleSeen','ruleDead'] if full else ['seen']; F=', full version' if full else ''
     l=Swift(Unit(full)); b=l.run()
