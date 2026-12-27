@@ -1,8 +1,9 @@
-# Tests arbiter.cr on ../positions.tsv, ../games.tsv and ../perft.tsv:
+# Tests mateless.cr on ../positions.tsv, ../games.tsv and ../perft.tsv:
 #   crystal run --release test.cr -- [the folder of the three files]
-require "./arbiter"
+require "./mateless"
 
 FOLDER = ARGV[0]? || ".."
+SEARCH = Mateless.new_search
 
 class Tally
   class_property wrong = 0
@@ -21,60 +22,64 @@ def lines(name)
 end
 
 # What was read, as the file writes it: the files of the rooks that may castle, en passant, the clock.
-def read_as(p : Arbiter::Position)
-  rooks = p.rooks.to_a.map_with_index { |sq, i| sq ? (i < 2 ? "ABCDEFGH" : "abcdefgh")[sq % 8].to_s : "" }.join
-  ep = p.en_passant.try { |sq| "#{"abcdefgh"[sq % 8]}#{sq // 8 + 1}" } || "-"
+def read_as(p : Mateless::Position)
+  rooks = (0..3).select { |i| p.castling.bit(i) == 1 }.join { |i| (i < 2 ? "ABCDEFGH" : "abcdefgh")[p.castling_rook[i] % 8] }
+  ep = p.en_passant == Mateless::NO_SQUARE ? "-" : "#{"abcdefgh"[p.en_passant % 8]}#{p.en_passant // 8 + 1}"
   "#{rooks.empty? ? "-" : rooks} #{ep} #{p.halfmove}"
 end
 
-def proof_as(proof : Arbiter::Proof)
-  return "proven and reason disagree" if proof.proven != (proof.reason <= Arbiter::Reason::Domino)
-  "#{proof.reason.to_s.downcase} #{proof.nodes}"
+def proof_as(proof : Mateless::Proof)
+  return "proven and reason disagree" if proof.proven != (proof.reason <= Mateless::RULES)
+  "#{Mateless::REASON_NAMES[proof.reason]} #{proof.moves}"
 end
 
-def read_move(m : String)
+# Plays the move the file writes as e2e4 or e7e8q.
+def play(g, m : String)
   square = ->(i : Int32) { (m[i] - 'a') + 8 * (m[i + 1] - '1') }
-  Arbiter::Move.new(square.call(0), square.call(2), m[4]?)
+  kinds = {'q' => Mateless::QUEEN, 'r' => Mateless::ROOK, 'b' => Mateless::BISHOP, 'n' => Mateless::KNIGHT}
+  Mateless.game_play(g, square.call(0), square.call(2), m[4]? ? kinds[m[4]] : 0)
 end
 
 positions = lines("positions.tsv")
 positions.each do |f|
   begin
-    p = Arbiter.read_fen(f[0], strict: f[1] == "strict")
-  rescue refused : Arbiter::Refused
+    p = Mateless.read_fen(f[0], strict: f[1].starts_with?("strict"))
+  rescue refused : Mateless::FenError
     check(f[0], "read", f[2], refused.message)
     next
   end
   check(f[0], "read", f[2], read_as(p))
-  check(f[0], "White", f[3]?, proof_as(Arbiter.cannot_be_mated(p, true)))
-  check(f[0], "Black", f[4]?, proof_as(Arbiter.cannot_be_mated(p, false)))
+  check(f[0], "White", f[3]?, proof_as(Mateless.cannot_be_mated(SEARCH, p, true)))
+  check(f[0], "Black", f[4]?, proof_as(Mateless.cannot_be_mated(SEARCH, p, false)))
 end
 
 games = lines("games.tsv")
 games.each do |f|
   fen, rules, moves = f
-  g = Arbiter::Game.new(Arbiter.read_fen(fen), fifty_moves: rules.starts_with?("50"), threefold: rules.ends_with?('3'))
-  check(fen, "a1a1", "refused", "played") if g.play(Arbiter::Move.new(0, 0))
-  reps, claims = g.repetitions.to_s, g.can_claim? ? "1" : "0"
+  g = Mateless.new_game(Mateless.read_fen(fen), fifty_moves: rules.starts_with?("50"), threefold: rules.ends_with?('3'))
+  check(fen, "a1a1", "refused", "played") if Mateless.game_play(g, 0, 0, 0)
+  reps, claims = g.repetitions.to_s, Mateless.game_can_claim(g) ? "1" : "0"
   moves.delete('-').split.each do |m|
-    check(fen, "move", m, "not legal") unless g.play(read_move(m))
+    check(fen, "move", m, "not legal") unless play(g, m)
     reps += g.repetitions.to_s
-    claims += g.can_claim? ? "1" : "0"
+    claims += Mateless.game_can_claim(g) ? "1" : "0"
   end
-  if g.result != "ongoing" && Arbiter.legal_moves(g.position).any? { |m| g.play(m) }
+  list = Pointer(Int32).malloc(Mateless::MAX_MOVES)
+  if g.result != Mateless::ONGOING && Mateless.legal_moves(g.position, list) > 0 &&
+     Mateless.game_play(g, list[0] & 63, list[0] >> 6 & 63, 0)
     check(fen, "a move after the end", "refused", "played")
   end
   check(fen, "repetitions", f[3], reps)
   check(fen, "claims", f[4], claims)
-  check(fen, "result", f[5], g.result)
-  check(fen, "White down at", f[6], g.white_down_at || -1)
-  check(fen, "Black down at", f[7], g.black_down_at || -1)
-  check(fen, "White's flag falls", f[8], g.verdict(true))
-  check(fen, "Black resigns", f[9], g.verdict(false, resigns: true))
+  check(fen, "result", f[5], Mateless::RESULT_NAMES[g.result])
+  check(fen, "White down at", f[6], g.white_down_at)
+  check(fen, "Black down at", f[7], g.black_down_at)
+  check(fen, "White's flag falls", f[8], Mateless::RESULT_NAMES[Mateless.game_verdict(g, true, false)])
+  check(fen, "Black resigns", f[9], Mateless::RESULT_NAMES[Mateless.game_verdict(g, false, true)])
 end
 
 perfts = lines("perft.tsv")
-perfts.each { |f| check(f[0], "perft", f[2], Arbiter.perft(Arbiter.read_fen(f[0], strict: false), f[1].to_i)) }
+perfts.each { |f| check(f[0], "perft", f[2], Mateless.perft(Mateless.read_fen(f[0], strict: false), f[1].to_i)) }
 
 puts "crystal: #{positions.size} positions, #{games.size} games, #{perfts.size} perfts, #{Tally.wrong} wrong"
 exit(Tally.wrong > 0 ? 1 : 0)

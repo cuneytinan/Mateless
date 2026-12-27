@@ -1,6 +1,6 @@
 'use strict';
 /* Writes arbiter/positions.tsv, arbiter/games.tsv and arbiter/perft.tsv: what every version of the
-   simple arbiter (arbiter/) is tested on. Every answer in them is mateless.js's own.
+   arbiter (arbiter/) is tested on. Every answer in them is mateless.js's own.
      node tools/arbiter-tests.js            writes the three files (the same files every time)
      node tools/arbiter-tests.js --full     writes arbiter-full/'s: the full version's
                                             (site/second/mateless.js), and positions near a move rule
@@ -143,6 +143,16 @@ function explanations(a, side) {
 }
 const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
 const KING = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+
+// ─── Lines picked one by one ───────────────────────────────────────────────────────────────
+
+/* tools/arbiter-picked.tsv: positions, games and perfts that notice a mistake the others let through.
+   Mistakes were put into the C versions on purpose, thousands of them, one at a time (a sign, a
+   number, a comparison); for each one that these files did not notice, and a large set of the same
+   kind did, a line of that set stands there. */
+const PICKED_LINES = fs.readFileSync(path.join(__dirname, 'arbiter-picked.tsv'), 'utf8').split('\n').filter(l => l && l[0] !== '#')
+  .map(l => l.split('\t')).filter(f => f[0] === (FULL ? 'full' : 'fast'));
+const picked = file => SCALE === 1 ? PICKED_LINES.filter(f => f[1] === file).map(f => f.slice(2)) : [];
 
 // ─── positions.tsv ─────────────────────────────────────────────────────────────────────────
 
@@ -395,7 +405,7 @@ function positions() {
   for (const lines of kinds.values()) out.push(...shuffle(lines).slice(0, (/^[a-z]+$/.test(lines[0].split('\t')[2]) ? (FULL ? 25 : 300) : share) * SCALE));
   if (FULL) out.push(...PICKED.map(([fen, rule]) => fen + '\tloose' + (rule ? ' ' + rule : '') + '\t' + label(fen, false, rule)));
   if (FULL) out.push(...shuffle(dear.filter(l => !/ [3-9]\d{3}| \d{5}/.test(l.split('\t').slice(3).join('\t')))).slice(0, 30 * SCALE));
-  return shuffle(out);
+  return shuffle(out).concat(picked('position').map(([fen, mode]) => fen + '\t' + mode + '\t' + label(fen, mode.startsWith('strict'), +(mode.split(' ')[1] || 0))));
 }
 
 // ─── games.tsv ─────────────────────────────────────────────────────────────────────────────
@@ -417,6 +427,19 @@ function shuttleStart() {
       if (pos.ep !== E.NO_SQUARE || (ply > 20 && pos.castling)) return E.toFen(pos, 1 + (ply >> 1));
     }
   }
+}
+/* A line of games.tsv for moves already chosen. */
+function replay(fen, rules, moves) {
+  const g = new E.Game(E.fromFen(fen).position, { moveRule: rules.startsWith('50') ? 100 : 150, repetition: +rules.split(' ')[1] });
+  const square = s => s.charCodeAt(0) - 97 + 8 * (+s[1] - 1);
+  let status = g.status(), reps = '1', claims = !status && g.claimable() ? '1' : '0';
+  for (const m of moves === '-' ? [] : moves.split(' ')) {
+    status = g.play(square(m), square(m.slice(2)), m[4] ? PROMOTIONS.find(p => p[1] === m[4])[0] : E.QUEEN);
+    reps += g.repetitions;
+    claims += !status && g.claimable() ? '1' : '0';
+  }
+  const verdict = (side, resigned) => E.RESULT_NAMES[status > 0 ? status : g.flagVerdict(side, { resigned })];
+  return [fen, rules, moves, reps, claims, E.RESULT_NAMES[status], g.whiteDownAt, g.blackDownAt, verdict(E.WHITE, false), verdict(E.BLACK, true)].join('\t');
 }
 function games() {
   const lichess = fs.readFileSync(path.join(ROOT, 'test', 'chasolver', 'lichess.txt'), 'utf8').split('\n').filter(l => /^(WB|W-|-B|--) /.test(l)).map(l => l.slice(3).trim());
@@ -464,6 +487,7 @@ function games() {
     out.push([fen, (fifty ? 50 : 75) + ' ' + (threefold ? 3 : 5), moves.join(' ') || '-', reps, claims, end, g.whiteDownAt, g.blackDownAt,
               verdict(E.WHITE, false), verdict(E.BLACK, true)].join('\t'));
   }
+  for (const [fen, rules, moves] of picked('game')) out.push(replay(fen, rules, moves));
   games.ends = ends;
   return out;
 }
@@ -473,7 +497,7 @@ function games() {
 function perfts() {
   const out = [];
   const add = (fen, depth) => out.push(fen + '\t' + depth + '\t' + E.perft(E.fromFen(fen, { strict: false }).position, depth));
-  if (FULL) { add(START, 2); add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 2); return out; }   // arbiter/ tests the moves
+  if (FULL) { add(START, 2); add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 2); for (const [fen, depth] of picked('perft')) add(fen, +depth); return out; }   // arbiter/ tests the moves
   add(START, 3);
   add('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 3);     // the Chess Programming Wiki's positions
   add('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', 4);
@@ -496,6 +520,7 @@ function perfts() {
     add(E.toFen(pos, 1 + (ply >> 1)), 2);
     i++;
   }
+  for (const [fen, depth] of picked('perft')) add(fen, +depth);
   return out;
 }
 

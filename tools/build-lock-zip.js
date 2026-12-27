@@ -1,7 +1,7 @@
 'use strict';
 /* Builds the downloads for every language: mateless-lock.zip and mateless-lock-full.zip, the lock
    detector alone, the fast version from lock/ and the full one from lock-full/, and
-   mateless-arbiter.zip and mateless-arbiter-full.zip, the simple arbiter, from arbiter/ and
+   mateless-arbiter.zip and mateless-arbiter-full.zip, the whole arbiter, from arbiter/ and
    arbiter-full/:
      node tools/build-lock-zip.js            writes them
      node tools/build-lock-zip.js --check    says whether they are up to date

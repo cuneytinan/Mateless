@@ -4,6 +4,34 @@ Measured on a shared cloud machine (2 vCPU Xeon 2.8 GHz, Node 22, rustc 1.97, on
 separate runs move by ±5–10%, so ranges are given where runs differed. How the engine works is in
 [DESIGN.md](DESIGN.md).
 
+## A faster engine, with the same answers (26 December 2026)
+
+Two parts of the engine were written again, in JavaScript and in Rust (WebAssembly is the Rust one
+compiled). In both versions, the legal moves: pins and checks come from one look along the king's
+lines, a castle is tested on the squares the enemy attacks, and perft's last ply is counted, not
+played. In the full version, the bound of the search near a move rule (`clock.js`, `region.rs`):
+while the pawns stand it keeps the squares each man can reach in each number of moves, and for each
+square of the king the cheapest ways to close a mating net there, so a node only looks them up. On
+one core of a 2-vCPU cloud machine (Xeon 2.1 GHz), before and after:
+
+| | JavaScript | | Rust | |
+|---|---|---|---|---|
+| | before | after | before | after |
+| legal moves (perft), the start, millions a second | 43 | 87 | 164 | 326 |
+| a middlegame ("Kiwipete") | 50 | 115 | 211 | 535 |
+| a rook ending | 46 | 87 | 171 | 356 |
+| 498 hard positions near the move rule, both sides | 1,650 ms | 46 ms | 508 ms | 16 ms |
+| 6,000 positions near it, five men or more on one side | ~30 s | 0.18 s | 8.1 s | 0.054 s |
+| the hardest position we know, one side out of its 200,000 nodes | 291 ms | 65–120 ms | 235 ms | 21 ms |
+
+An ordinary position costs what it did: there the time goes to the ladder. No answer changed, and no
+node count: the fast version was compared with the one before on 505,000 positions, the full one on
+361,000, 156,000 of them near a move rule, and the moves on 11,000 perfts, positions with Chess960
+castling rights among them.
+
+The arbiters in 23 languages ([arbiter/](../arbiter/), [arbiter-full/](../arbiter-full/)) are this
+engine now, all written from one source; how fast each is stands in their READMEs.
+
 ## The arbiter judges in WebAssembly (28 November 2026)
 
 The arbiter page judges its positions in WebAssembly by default: the version's `mateless.wasm`

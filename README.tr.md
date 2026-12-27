@@ -303,7 +303,7 @@ gelir). Varsayılan dil İngilizce; Türkçe seçilebilir. Yedi sekme:
   üçlü ve beşli tekrar için de aynısı). Motor hiç kırpılmıyor: seçimler bir ayar dosyasına giriyor;
   yanında README, lisans, öz test ve SHA256SUMS (`site/download/builder.js`; `test/package_check.js`
   her dil ve sürümden paketler üretip çalıştırıyor). Aramanın bütçesi bir seçim değil; README
-  nerede değiştirileceğini söylüyor. Altında bütün diller için indirmeler var: sade hakem ve
+  nerede değiştirileceğini söylüyor. Altında bütün diller için indirmeler var: hakemin tamamı ve
   yalnızca kilit dedektörü, ikisi de iki sürümüyle.
 
 Sayfa `site/`'tan kuruluyor (her sekmeye bir klasör, bkz. [site/README.md](site/README.md)) ve
@@ -430,22 +430,22 @@ dedektör süre bitince (`a-lock`) ve merdivenin tamamı (`c-ladder`, başvuru i
 
 ## Hakem, senin dilinde
 
-Başka bir dilde yazılmış bir platform için ya da bütününü okumak isteyen için.
-[`mateless-arbiter.zip`](mateless-arbiter.zip) ([`arbiter/`](arbiter/) klasörü) hakemi en sade hâliyle
-23 dilde taşıyor: C, C++, C#, Crystal, Dart, Elixir, Go, Haskell, Java, JavaScript, Kotlin, Lua, Nim,
-OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift, TypeScript, Zig. Her biri FEN okuyup denetliyor,
-yasal hamleleri oynatıyor (standart satranç ve Chess960), hızlı sürümün üç basamağını çıkıyor ve oyunu
+Başka bir dilde yazılmış bir platform için. [`mateless-arbiter.zip`](mateless-arbiter.zip)
+([`arbiter/`](arbiter/) klasörü) hakemi 23 dilde taşıyor: C, C++, C#, Crystal, Dart, Elixir, Go,
+Haskell, Java, JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift,
+TypeScript, Zig. Her biri bu motorun kendisi, hız için yazılmış: bitboard'lar, sihirli bitboard'lar, tek
+tahtada yapılıp geri alınan hamleler, kesin hash, aynı aramalar. Her biri FEN okuyup denetliyor, geçerli
+hamleleri oynatıyor (standart satranç ve Chess960), hızlı sürümün üç basamağını çıkıyor ve oyunu
 tutuyor: bayraklar, 50 ve 75 hamle kuralları, üçlü ve beşli tekrar, süre bitince ya da terkte sonuç.
-Kilit dedektörünün dosyasının yanında 500 ile 1.100 satırlık tek bir dosya, yalnızca kendi dilinin
-standart kütüphanesiyle. Hepsi aynı 9.303 pozisyonda, 700 oyunda ve 306 perft'te bu motorun
-cevaplarını veriyor, düğüm sayıları dahil ([arbiter/README.tr.md](arbiter/README.tr.md)). Hız için
-değil, okunmak için yazıldı: hız önemliyse yukarıdaki motoru kullan.
+Hepsi tek dosya, yalnızca kendi dilinin standart kütüphanesiyle. 23'ünü de tek bir kaynak yazıyor
+([`tools/arbiter/`](tools/arbiter/)); hepsi aynı 9.367 pozisyonda, 740 oyunda ve 312 perft'te bu
+motorun cevaplarını veriyor, düğüm sayıları dahil. Her birinin ne kadar hızlı olduğu
+[arbiter/README.tr.md](arbiter/README.tr.md) içinde.
 
 Tam sürümün hakemi, aynı dillerde, [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
 ([`arbiter-full/`](arbiter-full/) klasörü): tam kilit dedektörü, hamlesiz kalan rakip, aramanın ikinci
-kademesi ve ispatta sayılan hamle kuralı ile tekrar. Kilit dedektörünün dosyasının yanında 600 ile
-1.300 ve 200 ile 420 satır arası iki dosya; 4.529 pozisyon ve 250 oyunla denendi
-([arbiter-full/README.tr.md](arbiter-full/README.tr.md)).
+kademesi ve ispatta sayılan hamle kuralı ile tekrar; 4.752 pozisyon, 298 oyun ve 2 perft'le
+denendi ([arbiter-full/README.tr.md](arbiter-full/README.tr.md)).
 
 ## Yalnızca kilit dedektörünü almak
 
@@ -459,7 +459,7 @@ test pozisyonunda aynı cevapları veriyor ([lock/README.tr.md](lock/README.tr.m
 Mateless'in içindeki hızlı sürümler.
 
 Tam sürümün dedektörü, aynı dillerde, [`mateless-lock-full.zip`](mateless-lock-full.zip)
-([`lock-full/`](lock-full/) klasörü): her biri 600 ile 1.200 satır arası, 66.100 pozisyonda denendi
+([`lock-full/`](lock-full/) klasörü): her biri 600 ile 1.200 satır arası, 66.903 pozisyonda denendi
 ([lock-full/README.tr.md](lock-full/README.tr.md)). Önü açık piyon çiftlerini, kutulu at, kale ve vezirleri,
 ikiz filleri, donmuş şahları ve yalnız şahlarla piyonların kaldığı oyunların pata gittiği yolları da
 ispatlıyor. Aşağıda anlatılan, hızlı olanı.
@@ -562,7 +562,7 @@ index.html           bütün site tek sayfada: hakem, kilit dedektörü, kuralla
 lock/                kilit dedektörünün kendisi, en sade hâliyle, 23 dilde, ve hepsini deneyen
                      pozisyonlar (lock/README.tr.md)
 lock-full/           tam sürümün kilit dedektörü, aynı biçimde (lock-full/README.tr.md)
-arbiter/             hakemin tamamı, en sade hâliyle, 23 dilde, ve hepsini deneyen pozisyonlar,
+arbiter/             hakemin tamamı, 23 dilde, hız için yazılmış, ve hepsini deneyen pozisyonlar,
                      oyunlar ve perft'ler (arbiter/README.tr.md)
 arbiter-full/        tam sürümün hakemi, aynı biçimde (arbiter-full/README.tr.md)
 mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip, mateless-arbiter-full.zip
@@ -573,7 +573,8 @@ site/                index.html'in kaynakları, her sekmeye bir klasör; tools/b
 rust/                Rust çevirisi: kütüphane, komut satırı aracı, chasolver karşılaştırmaları;
                      rust/wasm: WebAssembly için ince bir C arayüzü
 tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
-                     lock-full-positions.js, arbiter-tests.js
+                     lock-full-positions.js, arbiter-tests.js; tools/arbiter/: arbiter/ ve arbiter-full/'un
+                     yazıldığı kaynak ve onları yazan program
 test/                test takımı (test/README.md)
 data/                Lichess verisinin sınıflaması (data/README.md)
 docs/                DESIGN.md (nasıl çalışıyor, neden), DESIGN-FULL.md (tam sürümün ekledikleri),
@@ -600,7 +601,7 @@ node build_check.js                              # mateless.js ve .mjs = src/'ni
                                                  # aşağıdaki dört klasörün test dosyaları ve zip'ler güncel
 (cd ../lock && sh test-all.sh)                   # kilit dedektörünün kendisi, her dilde, lock/positions.tsv üzerinde
 (cd ../lock-full && sh test-all.sh)              # tam sürümünki, her dilde, lock-full/positions.tsv üzerinde
-(cd ../arbiter && sh test-all.sh)                # sade hakem, her dilde, arbiter/'ın üç dosyası üzerinde
+(cd ../arbiter && sh test-all.sh)                # hakem, her dilde, arbiter/'ın üç dosyası üzerinde
 (cd ../arbiter-full && sh test-all.sh)           # tam sürümünki, her dilde, arbiter-full/'un üç dosyası üzerinde
 node page_check.js                               # sayfa, her sekmesiyle, başsız Chromium'da
 node wasm_check.js                               # mateless.wasm = mateless.js

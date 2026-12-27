@@ -12,10 +12,11 @@ const LOOSE = { strict: false };   // chasolver's positions include composed one
      5. lock/positions.tsv is what tools/lock-positions.js writes now (labelled by mateless.js), the
         labels of lock-full/positions.tsv are the full version's (tools/lock-full-positions.js);
      6. the test files of arbiter/ and arbiter-full/ are what tools/arbiter-tests.js writes now
-        (labelled by mateless.js and by the full version), and the lock detector's file in each of
-        their languages is lock/'s and lock-full/'s, byte for byte;
+        (labelled by mateless.js and by the full version);
      7. mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip and
-        mateless-arbiter-full.zip are what tools/build-lock-zip.js builds now.
+        mateless-arbiter-full.zip are what tools/build-lock-zip.js builds now;
+     8. arbiter/ and arbiter-full/ are what tools/arbiter/build.py writes now, in every language
+        (where Python with pycparser and the formatters it needs are installed).
    Usage: node build_check.js */
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
@@ -84,23 +85,15 @@ const problem = m => { problems++; if (problems <= 20) console.log('PROBLEM', m)
     positions++; plies += a.split('|').length - 3;
     for (const [where, B] of others.slice(0, 2)) if (answer(B, fens[i]).join('|') !== a) problem(where + ': another answer for ' + fens[i]);
   }
-  // 5-7. the lock detector alone and the simple arbiter, both versions: the test files and the zips
+  // 5-7. the lock detector alone and the arbiter, both versions: the test files and the zips
   for (const tool of ['lock-positions.js', 'lock-full-positions.js', 'arbiter-tests.js', 'build-lock-zip.js']) {
     const r = spawnSync(process.execPath, [path.join(root, 'tools', tool), '--check'], { encoding: 'utf8' });
     if (r.status !== 0) problem((r.stdout + r.stderr).trim());
   }
-  // 6. the arbiters' lock detectors: lock/'s and lock-full/'s, where the language wants them (Go a package of its own, Rust a module)
-  const place = { 'go/lock.go': 'go/lock/lock.go', 'rust/src/lib.rs': 'rust/src/lock.rs' };
-  for (const [lock, arbiter] of [['lock', 'arbiter'], ['lock-full', 'arbiter-full']]) {
-    const languages = fs.readdirSync(path.join(root, lock), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
-    for (const language of languages) {
-      const dir = language === 'rust' ? 'rust/src' : language;
-      for (const f of fs.readdirSync(path.join(root, lock, dir)).filter(f => /^lock\.|^lib\.rs$/i.test(f) && !/\.(csproj|jar|o|ppu|cm[iox])$/.test(f))) {
-        const from = dir + '/' + f, to = arbiter + '/' + (place[from] || from), file = path.join(root, to);
-        if (!fs.existsSync(file) || !fs.readFileSync(file).equals(fs.readFileSync(path.join(root, lock, from)))) problem(to + ' is not ' + lock + '/' + from);
-      }
-    }
-  }
+  // 8. the arbiters in every language
+  const c = spawnSync('python3', [path.join(root, 'tools', 'arbiter', 'build.py'), '--check'], { encoding: 'utf8' }), out = ((c.stdout || '') + (c.stderr || '')).trim();
+  if (c.error || /ModuleNotFoundError|^needs /m.test(out)) console.log('arbiter/ and arbiter-full/ not compared with tools/arbiter/: ' + (c.error ? 'no python3' : out.split('\n').pop()));
+  else if (c.status !== 0) problem(out);
 
   console.log(`build up to date: ${b.status === 0}; ${ka.length} exports compared in ${others.length} forms; ${positions} positions, ${plies} plies played in 3 forms: ${problems} problems`);
   process.exit(problems ? 1 : 0);

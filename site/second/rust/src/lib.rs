@@ -34,6 +34,7 @@ pub mod material;
 pub mod lock;
 pub mod domino;
 pub mod clock;
+mod region;
 pub mod ladder;
 pub mod stuck;
 pub mod game;

@@ -700,3 +700,43 @@ nrbbknrq/pppppppp/8/8/8/8/PPPPPPPP/NRBBKNRQ w GBgb - 100 99	50 3	-	1	0	50-move r
 nqrnkbbr/pppppppp/8/8/8/8/PPPPPPPP/NQRNKBBR w HChc - 92 99	50 3	d1c3 a8b6 e1c1 b6a8 c3d5 a8b6 d5c3 b6a8	111111122	000000000	50-move rule	-1	-1	50-move rule	50-move rule
 rn2kbnr/p3pppp/1p6/2p5/1P5P/Pq1P1P2/4N3/R1BQK2R w KQkq - 142 99	75 3	e2g1 g8h6 g1e2 h6g8 e1h1 g8h6 g1h2 h6g8	111121111	111111110	75-move rule	-1	-1	75-move rule	75-move rule
 bbB3kn/2p3p1/7p/1p1rPp2/4P3/8/1P3NPP/5K2 w - f6 0 22	75 5	f1e2 g8f7 e2f1 f7g8 f1e2 g8f7 e2f1 f7g8 f1e2 g8f7 e2f1 f7g8 f1e2 g8f7 e2f1 f7g8 f1e2	111112222333344445	000000000111111110	fivefold repetition	-1	-1	fivefold repetition	fivefold repetition
+B7/1r6/7p/pP6/p6P/4p1pp/4Pp1p/5K1k w - a6	75 3	b5b6 h6h5 a8b7	1111	0000	ongoing	3	-1	black wins on time	draw on resignation
+5k1K/4pP1P/4P1PP/P6p/Pp6/7P/1R6/b7 b - a3	75 3	b4b3 h3h4 a1b2	1111	0000	ongoing	-1	3	draw on time	white wins by resignation
+8/5R2/7k/3P1P2/2P3Q1/6Pp/6KP/8 w - - 0 54	75 5	g2h3	11	00	stalemate	-1	0	stalemate	stalemate
+8/6kp/6pP/2p3q1/3p1p2/7K/5r2/8 b - - 0 54	75 5	g7h6	11	00	stalemate	0	-1	stalemate	stalemate
+5k1K/4pP1P/4P3/6n1/8/8/8/8 b - -	75 5	g5f3	11	00	stalemate	-1	-1	stalemate	stalemate
+8/8/8/8/6N1/4p3/4Pp1p/5K1k w - -	75 5	g4f6	11	00	stalemate	-1	-1	stalemate	stalemate
+7k/5n2/8/8/8/8/4K3/8 w - -	50 5	-	1	0	dead position	0	0	dead position	dead position
+8/4k3/8/8/8/8/5N2/7K b - -	50 5	-	1	0	dead position	0	0	dead position	dead position
+8/8/6k1/1p1p2p1/1P1P2PK/8/8/8 w - - 3 59	75 5	-	1	0	dead position	0	0	dead position	dead position
+8/8/8/1p1p2pk/1P1P2P1/6K1/8/8 b - - 3 59	75 5	-	1	0	dead position	0	0	dead position	dead position
+4K3/B7/3k4/8/8/8/7p/8 b - - 0 80	75 5	h2h1b a7g1	111	000	ongoing	-1	-1	black wins on time	white wins by resignation
+8/7P/8/8/8/3K4/b7/4k3 w - - 0 80	75 5	h7h8b a2g8	111	000	ongoing	-1	-1	black wins on time	white wins by resignation
+7k/5B2/6BK/8/8/8/8/8 w - -	75 5	-	1	0	dead position	0	0	dead position	dead position
+8/8/8/8/8/6bk/5b2/7K b - -	75 5	-	1	0	dead position	0	0	dead position	dead position
+8/7p/3k2pP/2p2pP1/1pP2P2/1P6/5K2/8 w - f6 0 1	75 5	f2g1	11	00	dead position	1	1	dead position	dead position
+8/5k2/1p6/1Pp2p2/2P2Pp1/3K2Pp/7P/8 b - f3 0 1	75 5	f7g8	11	00	dead position	1	1	dead position	dead position
+5brk/4p1p1/3pP1P1/1B1P2p1/3p4/3P2p1/5KP1/8 w - -	75 5	f2e2 g5g4	111	000	dead position	2	2	dead position	dead position
+8/5kp1/3p2P1/3P4/1b1p2P1/3Pp1p1/4P1P1/5BRK b - -	75 5	f7e7 g4g5	111	000	dead position	2	2	dead position	dead position
+8/2k5/p2p1p2/Pp1P1P1p/1P5P/5P2/3K4/8 w - b6 0 1	75 5	d2e1	11	00	dead position	1	1	dead position	dead position
+8/3k4/5p2/1p5p/pP1p1p1P/P2P1P2/2K5/8 b - b3 0 1	75 5	d7e8	11	00	dead position	1	1	dead position	dead position
+5rk1/6P1/7K/5q2/8/8/8/8 w - -	75 5	g7f8q f5f8	111	000	ongoing	0	-1	black wins on time	draw on resignation
+8/8/8/8/5Q2/7k/6p1/5RK1 b - -	75 5	g2f1q f4f1	111	000	ongoing	-1	0	draw on time	white wins by resignation
+6k1/1p1P2P1/1P4PK/6PP/2p5/8/2P5/8 w - -	75 5	c2c3	11	00	stalemate	-1	-1	stalemate	stalemate
+8/2p5/8/2P5/6pp/1p4pk/1P1p2p1/6K1 b - -	75 5	c7c6	11	00	stalemate	-1	-1	stalemate	stalemate
+8/8/4k2p/p2p2pP/P2PK1P1/8/8/8 w - - 0 1	75 5	-	1	0	dead position	0	0	dead position	dead position
+8/8/8/p2pk1p1/P2P2Pp/4K2P/8/8 b - - 0 1	75 5	-	1	0	dead position	0	0	dead position	dead position
+8/8/8/8/8/7r/4Kpkp/6R1 b - - 3 55	75 5	f2g1b e2e1 h3h5 e1e2	11111	00000	ongoing	0	-1	black wins on time	draw on resignation
+6r1/4kPKP/7R/8/8/8/8/8 w - - 3 55	75 5	f7g8b e7e8 h6h4 e8e7	11111	00000	ongoing	-1	0	draw on time	white wins by resignation
+8/8/5k2/1p1Pp2p/pP2P2P/P4K2/8/8 w - e6 0 1	75 5	d5e6 f6e5 f3f2 e5d4	11111	00000	ongoing	-1	-1	black wins on time	white wins by resignation
+8/8/p4k2/Pp2p2p/1P1pP2P/5K2/8/8 b - e3 0 1	75 5	d4e3 f3e4 f6f7 e4d5	11111	00000	ongoing	-1	-1	black wins on time	white wins by resignation
+8/2N5/2P5/kBP5/pP6/P1N5/K7/1R6 b - b3	50 5	a4b3	11	00	dead position	1	1	dead position	dead position
+1r6/k7/p1n5/Pp6/Kbp5/2p5/2n5/8 w - b6	50 5	a5b6	11	00	dead position	1	1	dead position	dead position
+6kB/1p1PP1P1/1P4P1/8/2p5/8/K1P5/8 w - -	75 5	e7e8b c4c3	111	000	ongoing	-1	1	draw on time	white wins by resignation
+8/k1p5/8/2P5/8/1p4p1/1P1pp1p1/6Kb b - -	75 5	e2e1b c5c6	111	000	ongoing	1	-1	black wins on time	draw on resignation
+5rk1/6P1/7K/5q2/8/8/8/8 w - -	75 5	g7f8r f5f8	111	000	ongoing	0	-1	black wins on time	draw on resignation
+8/8/8/8/5Q2/7k/6p1/5RK1 b - -	75 5	g2f1r f4f1	111	000	ongoing	-1	0	draw on time	white wins by resignation
+8/8/5k2/1p1Pp2p/pP2P2P/P4K2/8/8 w - e6 0 1	75 5	d5e6 f6e5 f3e3	1111	0000	ongoing	-1	-1	black wins on time	white wins by resignation
+8/8/p4k2/Pp2p2p/1P1pP2P/5K2/8/8 b - e3 0 1	75 5	d4e3 f3e4 f6e6	1111	0000	ongoing	-1	-1	black wins on time	white wins by resignation
+8/6Q1/5ppp/5q1k/7P/4PPPK/3q4/8 w - -	50 5	-	1	0	ongoing	-1	0	draw on time	white wins by resignation
+8/3Q4/4pppk/7p/5Q1K/5PPP/6q1/8 b - -	50 5	-	1	0	ongoing	0	-1	black wins on time	draw on resignation

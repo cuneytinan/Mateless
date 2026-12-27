@@ -1,8 +1,8 @@
-// Tests Arbiter.cs on ../positions.tsv, ../games.tsv and ../perft.tsv:  dotnet run -c Release -- [the folder of the three files]
+// Tests Mateless.cs on ../positions.tsv, ../games.tsv and ../perft.tsv:  dotnet run -c Release -- [the folder of the three files]
 using System;
 using System.IO;
 using System.Linq;
-using Mateless;
+using static Mateless;
 
 string folder = args.Length > 0 ? args[0] : "..";
 int wrong = 0;
@@ -21,15 +21,19 @@ string[][] Lines(string name) => File.ReadLines(Path.Combine(folder, name))
 // What was read, as the file writes it: the files of the rooks that may castle, en passant, the clock.
 string ReadAs(Position p)
 {
-    string rooks = string.Concat(p.Rooks.Select((sq, i) => sq == Arbiter.None ? "" : ((char)((i < 2 ? 'A' : 'a') + sq % 8)).ToString()));
-    string ep = p.EnPassant == Arbiter.None ? "-" : $"{(char)('a' + p.EnPassant % 8)}{p.EnPassant / 8 + 1}";
+    string rooks = string.Concat(p.CastlingRook.Where((_, i) => (p.Castling >> i & 1) != 0)
+        .Select(sq => ((char)((sq < 8 ? 'A' : 'a') + sq % 8)).ToString()));
+    string ep = p.EnPassant == NO_SQUARE ? "-" : $"{(char)('a' + p.EnPassant % 8)}{p.EnPassant / 8 + 1}";
     return $"{(rooks == "" ? "-" : rooks)} {ep} {p.Halfmove}";
 }
 
-string ProofAs(Proof proof) => proof.Proven != (proof.Reason <= Reason.Domino)
-    ? "proven and reason disagree" : $"{proof.Reason.ToString().ToLowerInvariant()} {proof.Nodes}";
+string ProofAs(Proof proof) => proof.Proven != (proof.Reason <= RULES)
+    ? "proven and reason disagree" : $"{REASON_NAMES[proof.Reason]} {proof.Moves}";
 
 int Square(string m, int i) => m[i] - 'a' + 8 * (m[i + 1] - '1');
+int Promotion(string m) => m.Length < 5 ? 0 : m[4] switch { 'q' => QUEEN, 'r' => ROOK, 'b' => BISHOP, _ => KNIGHT };
+
+Search search = NewSearch();
 
 string[][] positions = Lines("positions.tsv");
 foreach (string[] f in positions)
@@ -37,7 +41,7 @@ foreach (string[] f in positions)
     Position p;
     try
     {
-        p = Arbiter.ReadFen(f[0], f[1] == "strict");
+        p = ReadFen(f[0], f[1].StartsWith("strict"));
     }
     catch (FormatException error)
     {
@@ -46,34 +50,35 @@ foreach (string[] f in positions)
     }
     Check(f[0], "read", f[2], ReadAs(p));
     if (f.Length < 5) continue;
-    Check(f[0], "White", f[3], ProofAs(Arbiter.CannotBeMated(p, true)));
-    Check(f[0], "Black", f[4], ProofAs(Arbiter.CannotBeMated(p, false)));
+    Check(f[0], "White", f[3], ProofAs(CannotBeMated(search, p, true)));
+    Check(f[0], "Black", f[4], ProofAs(CannotBeMated(search, p, false)));
 }
 
 string[][] games = Lines("games.tsv");
 foreach (string[] f in games)
 {
-    var g = new Game(Arbiter.ReadFen(f[0]), fiftyMoves: f[1].StartsWith("50"), threefold: f[1].EndsWith('3'));
-    if (g.Play(new Move(0, 0))) Check(f[0], "a1a1", "refused", "played");
-    string reps = $"{g.Repetitions}", claims = g.CanClaim() ? "1" : "0";
+    Game g = NewGame(ReadFen(f[0], strict: true), fiftyMoves: f[1].StartsWith("50"), threefold: f[1].EndsWith('3'));
+    if (GamePlay(g, 0, 0, 0)) Check(f[0], "a1a1", "refused", "played");
+    string reps = $"{g.Repetitions}", claims = GameCanClaim(g) ? "1" : "0";
     foreach (string m in f[2] == "-" ? Array.Empty<string>() : f[2].Split(' '))
     {
-        if (!g.Play(new Move(Square(m, 0), Square(m, 2), m.Length > 4 ? m[4] : null))) { Check(f[0], "move", m, "not legal"); break; }
+        if (!GamePlay(g, Square(m, 0), Square(m, 2), Promotion(m))) { Check(f[0], "move", m, "not legal"); break; }
         reps += g.Repetitions;
-        claims += g.CanClaim() ? "1" : "0";
+        claims += GameCanClaim(g) ? "1" : "0";
     }
-    if (g.Result != Result.Ongoing && Arbiter.LegalMoves(g.Position).Any(g.Play)) Check(f[0], "a move after the end", "refused", "played");
+    var moves = new int[MAX_MOVES];
+    if (g.Result != ONGOING && LegalMoves(g.Position, moves) > 0 && GamePlay(g, moves[0] & 63, moves[0] >> 6 & 63, 0)) Check(f[0], "a move after the end", "refused", "played");
     Check(f[0], "repetitions", f[3], reps);
     Check(f[0], "claims", f[4], claims);
-    Check(f[0], "result", f[5], g.Result.InWords());
+    Check(f[0], "result", f[5], RESULT_NAMES[g.Result]);
     Check(f[0], "White down at", f[6], g.WhiteDownAt);
     Check(f[0], "Black down at", f[7], g.BlackDownAt);
-    Check(f[0], "White's flag falls", f[8], g.Verdict(true).InWords());
-    Check(f[0], "Black resigns", f[9], g.Verdict(false, resigns: true).InWords());
+    Check(f[0], "White's flag falls", f[8], RESULT_NAMES[GameVerdict(g, true, false)]);
+    Check(f[0], "Black resigns", f[9], RESULT_NAMES[GameVerdict(g, false, true)]);
 }
 
 string[][] perfts = Lines("perft.tsv");
-foreach (string[] f in perfts) Check(f[0], "perft", f[2], Arbiter.Perft(Arbiter.ReadFen(f[0], strict: false), int.Parse(f[1])));
+foreach (string[] f in perfts) Check(f[0], "perft", f[2], Perft(ReadFen(f[0], strict: false), int.Parse(f[1])));
 
 Console.WriteLine($"csharp: {positions.Length} positions, {games.Length} games, {perfts.Length} perfts, {wrong} wrong");
 return wrong > 0 ? 1 : 0;

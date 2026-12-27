@@ -1,11 +1,10 @@
 # Hakem, tek başına
 
-[Mateless](https://github.com/cuneytinan/Mateless)'in hakemi, en sade hâliyle, 23 dilde: bir
-platformun oyunlarını doğru bitirmesi için gereken her şey,
-[kilit dedektörünün](https://github.com/cuneytinan/Mateless/blob/main/lock/README.tr.md) dosyasının
-yanında tek bir dosyada. Her sürüm 500 ile 1.100 satır arası ve yalnızca kendi dilinin standart
-kütüphanesini kullanıyor. Hepsi adım adım aynı algoritma ve hepsi bu dosyanın yanındaki 9.303
-pozisyonda, 700 oyunda ve 306 hamle sayımında Mateless'in cevaplarını veriyor; aramanın oynadığı
+[Mateless](https://github.com/cuneytinan/Mateless)'in hakemi, 23 dilde: bir platformun oyunlarını doğru
+bitirmesi için gereken her şey, tek dosyada, yalnızca kendi dilinin standart kütüphanesiyle. Bu,
+Mateless'in motorunun kendisi, hız için yazılmış: bitboard'lar, sihirli bitboard'lar, tek tahtada
+yapılıp geri alınan hamleler. Hepsi adım adım aynı algoritma ve hepsi bu dosyanın yanındaki 9.367
+pozisyonda, 740 oyunda ve 312 hamle sayımında Mateless'in cevaplarını veriyor; aramanın oynadığı
 hamle sayısı da aynı.
 
 [English](README.md) · [Sitede dene](https://cuneytinan.github.io/Mateless/)
@@ -41,25 +40,29 @@ satranç sunucularının yaptığı gibi, mat edebilir sayılır.
 Her sürümde aynı fonksiyonlar var, adları kendi dilinin alışkanlığıyla yazılı:
 
 ```
-position = readFen(fen)                    // hiçbir oyunun varamayacağı FEN'i nedeniyle geri çevirir
-legalMoves(position)                       // standart satranç ve Chess960
-afterMove(position, move)
+position = readFen(fen, strict)               // hiçbir oyunun varamayacağı FEN'i nedeniyle geri çevirir
+legalMoves(position, moves)                   // standart satranç ve Chess960; kaç hamle olduğunu söyler
+perft(position, depth)                        // bütün geçerli hamle dizilerinin sayısı
 
-cannotBeMated(position, white)             // ispatlandı mı, hangi basamakla, kaç hamle arandı
+search = newSearch()                          // aramaların belleği: her iş parçacığına bir tane
+cannotBeMated(search, position, white)        // ispatlandı mı, hangi basamakla, kaç hamle arandı
 
-game = Game(position)                      // seçenekler: 50 hamle kuralı, üç tekrar
-game.play(move)                            // false: geçersiz hamle ya da oyun bitmiş
-game.result                                // "ongoing" ya da oyunun nasıl bittiği
-game.verdict(white)                        // Beyaz'ın süresi şimdi biterse sonuç
-game.verdict(white, resigns)               // Beyaz şimdi terk ederse sonuç
-game.canClaim                              // sırası gelen oyuncu beraberlik isteyebilir mi?
+game = newGame(position)                      // seçenekler: 50 hamle kuralı, üç tekrar
+gamePlay(game, from, to, promotion)           // false: geçersiz hamle ya da oyun bitmiş
+game.result                                   // sürüyor ya da nasıl bittiği
+game.position, game.repetitions               // şimdiki pozisyon ve kaçıncı kez geldiği
+gameVerdict(game, white, resigns)             // Beyaz'ın süresi şimdi biterse ya da Beyaz terk ederse sonuç
+gameCanClaim(game)                            // sırası gelen oyuncu beraberlik isteyebilir mi?
 ```
 
-Bir kare bir sayı: a1 = 0, b1 = 1, …, h8 = 63. Bir hamlede çıkılan kare, varılan kare ve terfi var.
-**Rok, şahın kendi kalesinin üstüne hamlesi olarak yazılıyor** (e1g1 değil, e1h1); Chess960'ta da
-standart satrançta da böyle.
+Bir kare bir sayı: a1 = 0, b1 = 1, …, h8 = 63. Geçerli bir hamle `çıkış | varış << 6 | işaret << 12`;
+işaretler rok (1), en passant (2), çift adım (4) ve terfi (8) diyor; terfi listede dört taşı için bir
+kez duruyor. **Rok, şahın kendi kalesinin üstüne hamlesi** (e1g1 değil, e1h1); Chess960'ta da standart
+satrançta da böyle. Neden de sonuç da birer sayı; adları `REASON_NAMES` ve `RESULT_NAMES` içinde.
+Kesin adlar ve türler her dosyanın içinde (arayüz 15. bölümde) ve yanındaki testte; test hepsini
+çağırıyor.
 
-`cannotBeMated(position, white)` mat edilecek tarafı soruyor: Beyaz için true, *Siyah*'ın asla
+`cannotBeMated` mat edilecek tarafı soruyor: Beyaz için true, *Siyah*'ın asla
 kazanamayacağı demek. Nedeni şunlardan biri:
 
 | neden | ispat | ne |
@@ -70,7 +73,7 @@ kazanamayacağı demek. Nedeni şunlardan biri:
 
 ### Oyun
 
-`Game` her hamleden sonra iki tarafı da soruyor ve bulduğunu saklıyor: mat edemeyeceği bir kez
+Bir oyun her hamleden sonra iki tarafı da soruyor ve bulduğunu saklıyor: mat edemeyeceği bir kez
 ispatlanan taraf öyle kalıyor. Her hamleden sonra şu sırayla bakıyor: mat ve pat, hamle kuralı,
 tekrar, ölü pozisyon. Kendiliğinden 75 hamle kuralında ve beş tekrarda bitiyor; seçeneklerle, bazı
 sunucuların yaptığı gibi, 50 hamle kuralında ve üç tekrarda. Sonuçlar:
@@ -108,70 +111,116 @@ zaman sıkı olmadan okunur.
 
 | dil | klasör | test, klasörün içinden | denendiği sürüm |
 |---|---|---|---|
-| C | [`c/`](c/) | `cc -O2 -o test test.c arbiter.c lock.c && ./test` | GCC 13.3, Clang 18 |
+| C | [`c/`](c/) | `cc -O2 -o test test.c mateless.c && ./test` | GCC 13.3, Clang 18 |
 | C++ | [`cpp/`](cpp/) | `c++ -std=c++17 -O2 -o test test.cpp && ./test` | GCC 13.3, Clang 18 |
 | C# | [`csharp/`](csharp/) | `dotnet run -c Release` | .NET 8 |
 | Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr` | Crystal 1.11 |
 | Dart | [`dart/`](dart/) | `dart run test.dart` | Dart 3.14 (3.0 ya da sonrası gerekir) |
-| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex -r arbiter.ex test.exs` | Elixir 1.14 |
+| Elixir | [`elixir/`](elixir/) | `elixir -r mateless.ex test.exs` | Elixir 1.14 |
 | Go | [`go/`](go/) | `go test -v` | Go 1.27 |
 | Haskell | [`haskell/`](haskell/) | `ghc -O2 -outputdir build -o test Test.hs && ./test` | GHC 9.4 |
-| Java | [`java/`](java/) | `javac Lock.java Arbiter.java Test.java && java Test` | Java 21 (17 ya da sonrası gerekir) |
+| Java | [`java/`](java/) | `javac Mateless.java Test.java && java Test` | Java 21 (17 ya da sonrası gerekir) |
 | JavaScript | [`javascript/`](javascript/) | `node test.mjs` | Node 22 |
-| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Lock.kt Arbiter.kt Test.kt -include-runtime -d arbiter.jar && java -jar arbiter.jar` | Kotlin 1.3 |
-| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (5.3 ya da sonrası gerekir) |
+| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Mateless.kt Test.kt -include-runtime -d mateless.jar && java -jar mateless.jar` | Kotlin 1.3 |
+| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (5.4 ya da sonrası gerekir) |
 | Nim | [`nim/`](nim/) | `nim c -d:release --hints:off -r test.nim` | Nim 1.6 |
-| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -o test lock.mli lock.ml arbiter.mli arbiter.ml test.ml && ./test` | OCaml 4.14 (4.13 ya da sonrası gerekir) |
-| Pascal | [`pascal/`](pascal/) | `fpc -O2 test.pas && ./test` | Free Pascal 3.2 |
+| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -O3 -unsafe -inline 200 -o test mateless.mli mateless.ml test.ml && ./test` | OCaml 4.14 |
+| Pascal | [`pascal/`](pascal/) | `fpc -O3 test.pas && ./test` | Free Pascal 3.2 |
 | PHP | [`php/`](php/) | `php test.php` | PHP 8.3 |
 | Python | [`python/`](python/) | `python3 test.py` | Python 3.13 |
 | Ruby | [`ruby/`](ruby/) | `ruby test.rb` | Ruby 3.3 |
 | Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.100 |
-| Scala | [`scala/`](scala/) | `scalac Lock.scala Arbiter.scala Test.scala && scala Test` | Scala 2.11; 2.13 ve 3 ile henüz derlenmedi |
-| Swift | [`swift/`](swift/) | `swiftc -O -o test Lock.swift Arbiter.swift Test.swift && ./test` | Swift 6.1 |
+| Scala | [`scala/`](scala/) | `scalac Mateless.scala Test.scala && scala Test` | Scala 2.11; 2.13 ve 3 ile henüz derlenmedi |
+| Swift | [`swift/`](swift/) | `swiftc -O -o test Mateless.swift Test.swift && ./test` | Swift 6.1 |
 | TypeScript | [`typescript/`](typescript/) | `node test.ts` | Node 22.18 ya da sonrası (türleri atarak çalıştırır); `tsc --strict` türleri denetler |
 | Zig | [`zig/`](zig/) | `zig run -O ReleaseFast test.zig` | Zig 0.17 |
 
-Her klasördeki kilit dedektörü dosyası
-[`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock) klasöründekinin aynısı, hiç
-değiştirilmedi. Webde Dart sürümü, kilit dedektörü gibi, WebAssembly istiyor; orada JavaScript
-sürümünü de çağırabilirsin.
+Webde Dart sürümü WebAssembly istiyor: JavaScript'e derlenen Dart'ta 64 bitlik tam sayı yok. Orada
+JavaScript sürümünü de çağırabilirsin.
 
 `sh test-all.sh`, derleyicisi kurulu olan her testi çalıştırıyor. Her biri
-`<dil>: 9303 positions, 700 games, 306 perfts, 0 wrong` yazıyor.
+`<dil>: 9367 positions, 740 games, 312 perfts, 0 wrong` yazıyor.
 
 ## Nasıl denendi
 
 Mateless reposundaki `tools/arbiter-tests.js`'in yazdığı üç dosyayla. İçlerindeki her cevap
 Mateless'in kendi motorunun, `mateless.js`'in:
 
-- **`positions.tsv`**: sıkı ve sıkı olmadan okunan 9.303 FEN. Her biri için ya geri çevrildiği kelime
+- **`positions.tsv`**: sıkı ve sıkı olmadan okunan 9.367 FEN. Her biri için ya geri çevrildiği kelime
   ya da okunan (rok kaleleri, en passant karesi, yarım hamle sayacı) ve Beyaz ile Siyah için ispat:
   basamak ya da neden, ve aramanın oynadığı hamle sayısı. Süreden kaybedilen Lichess oyunlarından,
   kurgu problemlerden, rastgele standart ve Chess960 oyunlarından ve bunların küçük değişikliklerinden
   geliyorlar; her kural birkaç cevabı belirlesin diye seçildiler.
-- **`games.tsv`**: her kural çiftiyle, hamle hamle oynanan 700 oyun: her pozisyonun tekrar sayısı,
+- **`games.tsv`**: her kural çiftiyle, hamle hamle oynanan 740 oyun: her pozisyonun tekrar sayısı,
   nerede beraberlik istenebileceği, sonuç, her tarafın mat edemeyeceğinin ispatlandığı ply, sonda süre
   biterse ve terk edilirse sonuç.
-- **`perft.tsv`**: standart satrançta ve Chess960'ta bütün geçerli hamle dizilerinin 306 sayımı.
+- **`perft.tsv`**: standart satrançta ve Chess960'ta bütün geçerli hamle dizilerinin 312 sayımı.
 
-Bu dosyaların dışında her sürüm aynı türden daha büyük setlerle de denendi, hiç yanlış cevap
-çıkmadı: Elixir, Lua, PHP, Python ve Ruby 29.998 pozisyon ve 2.498 oyunla, öbür 18 dil 237.000'er
-pozisyon ve 21.000'er oyunla. Her sürüm 40.000 bozuk FEN'i (kesilmiş, karıştırılmış, çok uzun, başka
-alfabelerden harfli) aynı biçimde okudu ya da geri çevirdi; hiçbiri çökmedi, takılmadı. Testler de
-denendi: her sürüme bilerek, tek tek konan 11 hatanın hepsi yakalandı; C sürümünde 89 hatanın 88'i
-(sonuncusu hiçbir cevabı değiştirmiyor).
+Her birinin birkaç satırı, öbürlerinin hepsinin gözünden kaçan bir hatayı yakaladığı için seçildi
+(aşağıda).
 
-## Neyi dışarıda bırakıyor
+Bu dosyaların dışında her sürüm aynı türden daha büyük bir setle de denendi, hiç yanlış cevap çıkmadı:
+237.403 pozisyon, her biri iki tarafı birden soran 60.000 kısa oyun ve Chess960'tan 200 hamle sayımı.
+Her sürüm 40.000 bozuk FEN'i (kesilmiş, karıştırılmış, çok uzun, başka alfabelerden harfli) aynı biçimde
+okudu ya da geri çevirdi; hiçbiri çökmedi, takılmadı.
 
-Mateless'in motoru hız için yazıldı: bitboard'lar, sihirli sayılar, tek tahtada yapılıp geri alınan
-hamleler, iki taraf için tek arama ve her statik test yalnızca cevabını değiştirebilecek bir
-hamleden sonra. Bu sürüm bunların hepsini dışarıda bırakıyor ki okunabilsin ve başka programlara
-taşınabilsin: tahta 64 harf, bir pozisyon hiç değişmiyor, geçerli hamle de sonrasında şahın tehdit
-altında kalmadığı hamle. Bu yüzden daha yavaş: bir pozisyonun iki tarafı C sürümünde 10 mikrosaniye
-kadar, Python sürümünde yarım milisaniye kadar sürüyor; Mateless'in kendi Rust kütüphanesinde bir
-mikrosaniyeden az. Hız önemliyse Mateless'in kendisini kullan: `mateless.js`, `mateless.wasm` ya da
-`rust/` klasöründeki Rust kütüphanesi.
+Testler de denendi. C sürümünün kodunun her yeri bilerek, tek tek bozuldu: bir işaret, bir sayı, bir
+karşılaştırma. Bu 2.564 hatanın 2.105'ini buradaki dosyalar yakalıyor. Kalan 459'u büyük sette de
+hiçbir cevabı değiştirmiyor: gördüğümüz kadarıyla yalnızca hıza ya da belleğe dokunuyorlar ya da
+zaten bilinen bir şeye ikinci kez bakıyorlar.
+
+## Nasıl hızlı
+
+Bu, her dilde, Mateless'in motorunun kendisi. Kısa olsun diye içinden hiçbir şey çıkarılmadı:
+
+- **Bitboard'lar.** Her kare kümesi 64 bitlik bir sayı: her türden ve renkten taşlar, bir tarafın
+  vurduğu kareler, açmazlar, bir şahın gidebileceği yerler. JavaScript, TypeScript ve Elixir yalnız daha
+  küçük sayılarla hızlı; orada her küme iki yarım.
+- **Sihirli bitboard'lar.** Bir kalenin, filin ya da vezirin vurduğu kareler bir çarpma ve bir tablo
+  bakışı.
+- **Tek tahta.** Hamleler aynı tahtada yapılıp geri alınıyor. Açmazlar ve şahlar bir pozisyonda bir kez
+  bulunuyor; üretilen her hamle geçerli, hiçbiri denenip atılmıyor.
+- **Kesin hash.** Bir pozisyon dört tane 64 bitlik sayı. Aramalar ve tekrarlar bunları karşılaştırıyor;
+  tabloları tek adımda boşalıyor.
+- **Az soru.** Bir statik test yalnızca cevabını değiştirebilecek bir hamleden sonra soruluyor; oyunda
+  iki tarafa tek arama yetiyor.
+
+23 dosyanın hepsini tek bir kaynaktan tek bir program yazıyor (Mateless reposunda `tools/arbiter/`);
+adımlar bu yüzden hepsinde aynı. Bir şey değiştirmek için oradaki kaynağı değiştir ve
+`python3 tools/arbiter/build.py` çalıştır.
+
+2 vCPU'lu bir bulut makinesinin tek çekirdeğinde: perft'le sayılan geçerli hamleler, saniyede milyon
+(başlangıç 6, bir oyun ortası 5 derinlikte; yavaş dillerde bir eksik); ve FEN'inden okunan, iki tarafı
+da sorulan ve dosyayla karşılaştırılan bir pozisyon, 270.020 Lichess pozisyonunun ortalaması (süreden
+kaybedilen 204.484 oyun, gerçek oyunlardan 65.536 pozisyon). Programın açılması sayılmadı. Testin kendi
+işi, satırları okumak ve metinleri karşılaştırmak, ikinci sayının içinde; Haskell'de
+yarısından çoğu o. Zig, üstünde çalıştığı işlemciye göre derliyor, öbürleri her işlemciye göre.
+
+| dil | geçerli hamle, saniyede milyon | bir Lichess pozisyonu, µs |
+|---|---|---|
+| Zig | 617 | 0,73 |
+| Crystal | 504 | 2,4 |
+| Nim | 475 | 1,93 |
+| Rust | 475 | 1,24 |
+| C | 396 | 1,10 |
+| C++ | 388 | 1,50 |
+| Go | 380 | 2,2 |
+| OCaml | 264 | 2,4 |
+| Swift | 262 | 6,9 |
+| Java | 262 | 6,7 |
+| Kotlin | 257 | 6,9 |
+| Scala | 240 | 8,7 |
+| Haskell | 204 | 17,3 |
+| Dart | 186 | 3,7 |
+| Pascal | 140 | 2,6 |
+| C# | 123 | 7,7 |
+| JavaScript | 95 | 7,3 |
+| TypeScript | 83 | 7,7 |
+| Elixir | 16,8 | 44 |
+| Lua | 8,2 | 49 |
+| PHP | 3,8 | 42 |
+| Python | 2,2 | 88 |
+| Ruby | 1,36 | 106 |
 
 Bu, Mateless'in hızlı sürümü, Lichess'e önerileni. Tam sürümün ekleri (donmuş şahlar ve
 [`lock-full/`](https://github.com/cuneytinan/Mateless/tree/main/lock-full) klasöründeki öbür kurallar,

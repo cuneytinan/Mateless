@@ -33,7 +33,7 @@ lock-full/**/__pycache__/
 lock-full/**/nimcache/
 arbiter/*/test
 arbiter/haskell/build/
-arbiter/kotlin/arbiter.jar
+arbiter/kotlin/mateless.jar
 arbiter/rust/target/
 arbiter/rust/Cargo.lock
 arbiter/csharp/bin/
@@ -46,7 +46,7 @@ arbiter/**/__pycache__/
 arbiter/**/nimcache/
 arbiter-full/*/test
 arbiter-full/haskell/build/
-arbiter-full/kotlin/arbiter.jar
+arbiter-full/kotlin/mateless.jar
 arbiter-full/rust/target/
 arbiter-full/rust/Cargo.lock
 arbiter-full/csharp/bin/

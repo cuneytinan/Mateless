@@ -573,56 +573,54 @@ function computeContext(pos, ctx) {
   const us = pos.side, them = us ^ WHITE, lo = pos.lo, hi = pos.hi;
   const k = pos.kingSquare(us), i = 2 * k;
   const occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
-  const rqLo = lo[them | ROOK] | lo[them | QUEEN], rqHi = hi[them | ROOK] | hi[them | QUEEN];
-  const bqLo = lo[them | BISHOP] | lo[them | QUEEN], bqHi = hi[them | BISHOP] | hi[them | QUEEN];
   const pawnFrom = us === WHITE ? WHITE_PAWN_ATTACKS : BLACK_PAWN_ATTACKS;
-  const r = rookIndex(k, occLo, occHi), b = bishopIndex(k, occLo, occHi);
-  const checkLo = (KNIGHT_STEPS[i] & lo[them | KNIGHT]) | (pawnFrom[i] & lo[them | PAWN]) |
-                  (ROOK_LO[r] & rqLo) | (BISHOP_LO[b] & bqLo);
-  const checkHi = (KNIGHT_STEPS[i + 1] & hi[them | KNIGHT]) | (pawnFrom[i + 1] & hi[them | PAWN]) |
-                  (ROOK_HI[r] & rqHi) | (BISHOP_HI[b] & bqHi);
-  ctx.king = k;
-  if (!(checkLo | checkHi)) {
-    ctx.checks = 0; ctx.evLo = -1; ctx.evHi = -1;
-  } else if (isSingle(checkLo, checkHi)) {
-    const c = firstSquare(checkLo, checkHi), j = 2 * (64 * k + c);
-    ctx.checks = 1; ctx.evLo = BETWEEN[j] | SQ_LO[c]; ctx.evHi = BETWEEN[j + 1] | SQ_HI[c];
-  } else {
-    ctx.checks = 2; ctx.evLo = 0; ctx.evHi = 0;
-  }
-  // Pins: an enemy slider on a line with the king, with exactly one piece between, ours.
+  let checkLo = (KNIGHT_STEPS[i] & lo[them | KNIGHT]) | (pawnFrom[i] & lo[them | PAWN]);
+  let checkHi = (KNIGHT_STEPS[i + 1] & hi[them | KNIGHT]) | (pawnFrom[i + 1] & hi[them | PAWN]);
+  // The enemy sliders on a line with the king: with nothing between a check, with exactly one
+  // piece between, ours, a pin. No slider's rays are looked up.
   let pinLo = 0, pinHi = 0;
-  let snLo = (ROOK_EMPTY_LO[k] & rqLo) | (BISHOP_EMPTY_LO[k] & bqLo);
-  let snHi = (ROOK_EMPTY_HI[k] & rqHi) | (BISHOP_EMPTY_HI[k] & bqHi);
+  let snLo = (ROOK_EMPTY_LO[k] & (lo[them | ROOK] | lo[them | QUEEN])) | (BISHOP_EMPTY_LO[k] & (lo[them | BISHOP] | lo[them | QUEEN]));
+  let snHi = (ROOK_EMPTY_HI[k] & (hi[them | ROOK] | hi[them | QUEEN])) | (BISHOP_EMPTY_HI[k] & (hi[them | BISHOP] | hi[them | QUEEN]));
   while (snLo | snHi) {
     let s;
     if (snLo) { s = lowestBit(snLo); snLo &= snLo - 1; } else { s = 32 + lowestBit(snHi); snHi &= snHi - 1; }
     const j = 2 * (64 * k + s), bl = BETWEEN[j] & occLo, bh = BETWEEN[j + 1] & occHi;
-    if (isSingle(bl, bh) && ((bl & lo[us]) | (bh & hi[us]))) { pinLo |= bl; pinHi |= bh; }
+    if (!(bl | bh)) { checkLo |= SQ_LO[s]; checkHi |= SQ_HI[s]; }
+    else if (isSingle(bl, bh)) { pinLo |= bl & lo[us]; pinHi |= bh & hi[us]; }
   }
+  ctx.king = k;
   ctx.pinLo = pinLo; ctx.pinHi = pinHi;
+  if (!(checkLo | checkHi)) {
+    ctx.checks = 0; ctx.evLo = -1; ctx.evHi = -1;
+  } else if (isSingle(checkLo, checkHi)) {
+    const j = 2 * (64 * k + firstSquare(checkLo, checkHi));
+    ctx.checks = 1; ctx.evLo = BETWEEN[j] | checkLo; ctx.evHi = BETWEEN[j + 1] | checkHi;
+  } else {
+    ctx.checks = 2; ctx.evLo = 0; ctx.evHi = 0;
+  }
 }
 
-/** May the king on kingSq castle with its rook on rookSq right now? The rights are checked by
-    the caller. It needs:
-    – every square the king or the rook passes over or lands on to be empty, apart from the
-      king and the rook themselves;
-    – no square of the king's path, its start and its destination included, to be attacked,
-      with king and rook still standing where they are;
-    – the king not to be attacked on its destination after the castle. */
-function castlingLegal(pos, kingSq, rookSq) {
-  const us = pos.side, them = us ^ WHITE, board = pos.board, lo = pos.lo, hi = pos.hi;
+/** Is the way free for the king on kingSq to castle with its rook on rookSq: every square the king
+    or the rook passes over or lands on empty, apart from the king and the rook themselves? The
+    rights are checked by the caller. */
+function castlingOpen(kingSq, rookSq, occLo, occHi) {
   const kingSide = rookSq > kingSq, rank = kingSq & 56;
   const kingTo = rank | (kingSide ? 6 : 2), rookTo = rank | (kingSide ? 5 : 3);
-  const kingLow = Math.min(kingSq, kingTo), kingHigh = Math.max(kingSq, kingTo);
-  const rookLow = Math.min(rookSq, rookTo), rookHigh = Math.max(rookSq, rookTo);
-  for (let sq = kingLow; sq <= kingHigh; sq++) if (board[sq] && sq !== kingSq && sq !== rookSq) return false;
-  for (let sq = rookLow; sq <= rookHigh; sq++) if (board[sq] && sq !== kingSq && sq !== rookSq) return false;
-  const occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
-  for (let sq = kingLow; sq <= kingHigh; sq++) if (attackedBy(pos, sq, them, occLo, occHi)) return false;
-  const afterLo = (occLo & ~SQ_LO[kingSq] & ~SQ_LO[rookSq]) | SQ_LO[kingTo] | SQ_LO[rookTo];
-  const afterHi = (occHi & ~SQ_HI[kingSq] & ~SQ_HI[rookSq]) | SQ_HI[kingTo] | SQ_HI[rookTo];
-  return !attackedBy(pos, kingTo, them, afterLo, afterHi);
+  const i = 2 * (64 * kingSq + kingTo), j = 2 * (64 * rookSq + rookTo);
+  return ((BETWEEN[i] | BETWEEN[j] | SQ_LO[kingTo] | SQ_LO[rookTo]) & occLo & ~SQ_LO[kingSq] & ~SQ_LO[rookSq] |
+          (BETWEEN[i + 1] | BETWEEN[j + 1] | SQ_HI[kingTo] | SQ_HI[rookTo]) & occHi & ~SQ_HI[kingSq] & ~SQ_HI[rookSq]) === 0;
+}
+/** And safe: no square of the king's path, its destination included, attacked (enemyAttacks has just
+    run with the king off the board; a king not in check stands in no slider's way, so the squares
+    beyond it are the same), and the king not attacked on its destination by a rook or queen whose
+    way the castling rook stood in? */
+function castlingSafe(pos, kingSq, rookSq, occLo, occHi) {
+  const them = pos.side ^ WHITE, lo = pos.lo, hi = pos.hi, kingSide = rookSq > kingSq, rank = kingSq & 56;
+  const kingTo = rank | (kingSide ? 6 : 2), rookTo = rank | (kingSide ? 5 : 3), i = 2 * (64 * kingSq + kingTo);
+  if ((BETWEEN[i] | SQ_LO[kingTo]) & attacksLo | (BETWEEN[i + 1] | SQ_HI[kingTo]) & attacksHi) return false;
+  const r = rookIndex(kingTo, (occLo & ~SQ_LO[kingSq] & ~SQ_LO[rookSq]) | SQ_LO[kingTo] | SQ_LO[rookTo],
+                      (occHi & ~SQ_HI[kingSq] & ~SQ_HI[rookSq]) | SQ_HI[kingTo] | SQ_HI[rookTo]);
+  return ((ROOK_LO[r] & (lo[them | ROOK] | lo[them | QUEEN])) | (ROOK_HI[r] & (hi[them | ROOK] | hi[them | QUEEN]))) === 0;
 }
 
 /* Every square attacked by colour `by` with the board occupied as (occLo, occHi), returned
@@ -676,17 +674,27 @@ function legalTargets(pos, from, ctx) {
     // A king's step is legal when the square is not attacked once the king has left its own:
     // the squares the enemy attacks are computed once, with the king lifted off the board, so
     // that a slider's ray runs on through the king's square.
-    const cLo = KING_STEPS[i] & ~lo[us], cHi = KING_STEPS[i + 1] & ~hi[us];
-    if (cLo | cHi) {
-      enemyAttacks(pos, them, occLo & ~SQ_LO[from], occHi & ~SQ_HI[from]);
-      tLo = cLo & ~attacksLo; tHi = cHi & ~attacksHi;
-    }
-    // Castling targets: own rooks on the king's rank whose right is alive. A king in check
-    // never castles: its start square is part of the path that must not be attacked.
+    tLo = KING_STEPS[i] & ~lo[us]; tHi = KING_STEPS[i + 1] & ~hi[us];
+    // Castling targets: own rooks on the king's rank whose right is alive. A king in check never
+    // castles.
+    let cLo = 0, cHi = 0;
     if (pos.castling && ctx.checks === 0) {
-      const rightsAt = pos.castlingFiles.rightsAt, rank = from & 56, rook = us | ROOK;
-      for (let sq = rank; sq < rank + 8; sq++)
-        if (board[sq] === rook && (pos.castling & rightsAt[sq]) && castlingLegal(pos, from, sq)) { tLo |= SQ_LO[sq]; tHi |= SQ_HI[sq]; }
+      const rightsAt = pos.castlingFiles.rightsAt, half = from >> 5;
+      let rooks = (half ? hi[us | ROOK] : lo[us | ROOK]) & (0xff << (from & 24));
+      while (rooks) {
+        const sq = 32 * half + lowestBit(rooks);
+        rooks &= rooks - 1;
+        if ((pos.castling & rightsAt[sq]) && castlingOpen(from, sq, occLo, occHi)) { cLo |= SQ_LO[sq]; cHi |= SQ_HI[sq]; }
+      }
+    }
+    if (tLo | tHi | cLo | cHi) {
+      enemyAttacks(pos, them, occLo & ~SQ_LO[from], occHi & ~SQ_HI[from]);
+      tLo &= ~attacksLo; tHi &= ~attacksHi;
+      while (cLo | cHi) {
+        let sq;
+        if (cLo) { sq = lowestBit(cLo); cLo &= cLo - 1; } else { sq = 32 + lowestBit(cHi); cHi &= cHi - 1; }
+        if (castlingSafe(pos, from, sq, occLo, occHi)) { tLo |= SQ_LO[sq]; tHi |= SQ_HI[sq]; }
+      }
     }
     targetsLo = tLo; targetsHi = tHi;
     return;
@@ -993,22 +1001,51 @@ function makeMove(src, dst, from, to, promotion = QUEEN) {
   return dst;
 }
 
+/* How many legal moves there are, each promotion counted: the pawns that are not pinned all at once,
+   the other pieces' targets counted, no move written down. (The last ply of perft.) */
+function countLegalMoves(pos, ctx) {
+  computeContext(pos, ctx);
+  const us = pos.side, them = us ^ WHITE, lo = pos.lo, hi = pos.hi, board = pos.board, evLo = ctx.evLo, evHi = ctx.evHi;
+  let ownLo = lo[us], ownHi = hi[us], n = 0;
+  if (pos.ep === NO_SQUARE) {
+    const pLo = lo[us | PAWN] & ~ctx.pinLo, pHi = hi[us | PAWN] & ~ctx.pinHi;
+    const eLo = ~(lo[0] | lo[8]), eHi = ~(hi[0] | hi[8]), white = us === WHITE;
+    const upLo = white ? northLo(pLo) : southLo(pLo, pHi), upHi = white ? northHi(pLo, pHi) : southHi(pHi);
+    const oneLo = upLo & eLo, oneHi = upHi & eHi;
+    const two = white ? (oneLo & 0x00ff0000) << 8 & eLo & evLo : (oneHi & 0x0000ff00) >>> 8 & eHi & evHi;   // rank 4, or rank 5
+    const westLo = (upLo >>> 1) & NOT_FILE_H & lo[them] & evLo, westHi = (upHi >>> 1) & NOT_FILE_H & hi[them] & evHi;
+    const eastLo = (upLo << 1) & NOT_FILE_A & lo[them] & evLo, eastHi = (upHi << 1) & NOT_FILE_A & hi[them] & evHi;
+    const stepLo = oneLo & evLo, stepHi = oneHi & evHi;
+    n = popcount(stepLo) + popcount(stepHi) + popcount(two) +
+        popcount(westLo) + popcount(westHi) + popcount(eastLo) + popcount(eastHi);
+    const last = white ? RANK_8 : RANK_1;
+    if (white ? (stepHi | westHi | eastHi) & last : (stepLo | westLo | eastLo) & last)
+      n += 3 * (white ? popcount(stepHi & last) + popcount(westHi & last) + popcount(eastHi & last)
+                      : popcount(stepLo & last) + popcount(westLo & last) + popcount(eastLo & last));
+    ownLo &= ~pLo; ownHi &= ~pHi;
+  }
+  while (ownLo | ownHi) {
+    let from;
+    if (ownLo) { from = lowestBit(ownLo); ownLo &= ownLo - 1; } else { from = 32 + lowestBit(ownHi); ownHi &= ownHi - 1; }
+    legalTargets(pos, from, ctx);
+    n += popcount(targetsLo) + popcount(targetsHi);
+    if ((board[from] & 7) === PAWN) n += 3 * (popcount(targetsLo & RANK_1) + popcount(targetsHi & RANK_8));
+  }
+  return n;
+}
+
 /** Number of leaf positions after `depth` plies, promotions counted separately. */
 function perft(pos, depth) {
   if (depth === 0) return 1;
   const work = pos.clone(), buffer = new Int32Array(MOVE_STRIDE * depth);
   const walk = (ply, left) => {
+    if (left === 1) return countLegalMoves(work, SHARED_CONTEXT);
     const base = ply * MOVE_STRIDE, count = generateLegalMoves(work, buffer, base);
-    if (left === 1) {
-      let nodes = count;
-      for (let k = 0; k < count; k++) if (moveFlags(buffer[base + k]) & FLAG_PROMO) nodes += 3;
-      return nodes;
-    }
     let nodes = 0;
     for (let k = 0; k < count; k++) {
       const move = buffer[base + k], choices = moveFlags(move) & FLAG_PROMO ? 4 : 1;
-      for (let p = 0; p < choices; p++) {
-        doMove(work, move, PROMOTION_ORDER[p]);
+      for (let c = 0; c < choices; c++) {
+        doMove(work, move, PROMOTION_ORDER[c]);
         nodes += walk(ply + 1, left - 1);
         undoMove(work);
       }
@@ -3632,27 +3669,29 @@ class Domino {
    leads to a position the ladder does not prove dead. That is a finite search, closed by the
    clock rather than by a ply ceiling, and ClockSearch makes it.
 
-   It walks the region depth first, and cuts a position when a lower bound on the plies its lines
-   need to reach a mate or an exit is above the plies left:
-     the plies to a mate   for each square k the defending king can reach in time, the mating net
-                           there: a check on k and every flight of k closed, covered by an attack
-                           or taken by a defending piece. Each mating piece that helps ends on one
-                           square, so the mater's moves are at least the sum of the pieces'
-                           distances (on a board whose only obstacles are the pawns) to squares
-                           from which they cover their share of the net; the defender's moves are
-                           its king's distance to k and its pieces' to the flights they take. The
-                           plies follow from the two counts and who is to move.
-     the plies to an exit  that is not dead whatever the position: a pawn push (a pawn with no pawn
-                           ahead), a pawn taking a pawn, a piece reaching a pawn to take it, a
-                           piece taking a piece that comes to meet it, a piece stepping where a
-                           pawn takes it, an en passant capture. An exit that leaves the mater a
-                           bare king, or a single minor piece and no pawn against a bare king, is
-                           dead whatever the position.
-   Both are lower bounds: pieces other than pawns never block in them, a piece may cover from any
-   square it can reach, and the defender helps. What they need of the pawns (distances, the
-   squares the pawns attack, each net's targets) is worked out once per pawn structure and kept
-   for the searches that follow; the mater's cheapest cover of each net, once per placement of its
-   pieces.
+   It walks the region depth first, and cuts a position when neither a mate nor an exit can come in
+   the plies left (inTime). The bound never says no to what can happen: every man moves as if only
+   the pawns stood on the board, and the defender helps. It counts with whole sets of squares:
+     the walk of a man     for each man (kind and square) the squares it can stand on after at most m
+                           moves, and the squares it can attack from there, one pair of bitboards for
+                           each m (makeRows); so "can it get there in time" is one AND;
+     an exit in time       that is not dead whatever the position: a pawn push, a pawn taking a pawn,
+                           a man's hits after m moves meeting a pawn, two men's walks meeting, a man's
+                           walk meeting the squares the enemy pawns attack, an en passant capture. An
+                           exit that leaves the mater a bare king, or a single minor piece and no pawn
+                           against a bare king, is dead whatever the position (exitInTime);
+     a mate in time        for each square k the defending king can reach in time, the mating net
+                           there: a check on k and every flight of k closed, covered by an attack or
+                           taken by a defending piece. Each mating piece that helps ends on one square,
+                           so the mater needs at least the sum of its pieces' moves to squares that
+                           cover the net between them. For a placement of the mater's men and a k that
+                           is worked out once, as a list of what is left open after how many moves
+                           (makeGaps), from each man's list of ways to cover part of that net
+                           (makeFront); a node then only asks whether an entry of the list fits in its
+                           time and leaves open no more than the defender's pieces can stand on
+                           (mateInTime).
+   What the bound needs of the pawns is kept while the pawns stay as they are; nothing is worked out
+   before a node asks for it.
 
    The positions met are kept with the clock they were met with (the set of domino.js): one met
    again with a clock no lower is covered by the first visit. With a repetition rule, the positions
@@ -3666,323 +3705,877 @@ class Domino {
    none that can; the Domino search under the rule, with a ply ceiling for its horizon, proved
    5,976 (85.6%) with 20 times the nodes. */
 
-/** No bound: more plies than any rule allows. */
-const CLOCK_INF = 1000;
 /** The search under a move rule runs where the rule can end a line within this many plies (or the
     caller's ply ceiling, if higher): 20 moves of each side. Further from the rule, a mate in
     time is all but certain, and the search would only find one. */
 const REGION_REACH = 40;
 
-const KNIGHT_STEPS_FR = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
-const KING_STEPS_FR = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-const ROOK_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], BISHOP_DIRS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
-const QUEEN_DIRS = ROOK_DIRS.concat(BISHOP_DIRS);
-const kingDistance = (a, b) => Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3)));
+/** How many bits a number below 512 has. */
+const BITS_IN = Uint8Array.from({ length: 512 }, (_, n) => popcount(n));
+const popcount2 = (lo, hi) => popcount(lo) + popcount(hi);
+/** The same numbers with room for n. */
+function grown(a, n) {
+  const b = new Int32Array(n);
+  b.set(a);
+  return b;
+}
 
-/* ─── The region: what the pawns make of the board ───────────────────────────────────────
+/* LEVELS: the tables go up to 75 moves of each side deep, the whole of the 75-move rule; FAR: more
+   moves than that. With more than EXACT_MEN men (a composed position: the ways would grow with the
+   product of their lists) each square of a net is counted alone, still a bound on the safe side. */
+const LEVELS = 76, FAR = 255, EXACT_MEN = 4, MAX_PLACES = 8192;
 
-   For one pawn structure and one mater: the squares each colour's pawns attack; the distance of
-   every piece type from every square to every other, the pawns the only obstacles (a king avoids
-   the squares the enemy pawns attack); the squares each type attacks from each square (a slider's
-   ray stops at the first pawn, which it attacks); and for each square k the defending king may
-   stand on, the net's targets: k itself (the check, index 0) and the flights the pawns leave open
-   (a defending pawn takes a flight for good, a mating pawn's attack closes it). The defending king
-   never stands on a pawn or where a mating pawn attacks: it cannot go there within the region.
-   Type indices: the piece types, 7 for the mater's king and 0 for the defender's. */
-function regionBuild(pos, mater) {
-  const board = pos.board, isPawn = new Uint8Array(64), pawnOf = new Int8Array(64).fill(-1);
-  for (let s = 0; s < 64; s++) if ((board[s] & 7) === PAWN) { isPawn[s] = 1; pawnOf[s] = board[s] & WHITE; }
-  const pawnAtt = [new Uint8Array(64), new Uint8Array(64)];          // by colour >> 3
-  for (let s = 0; s < 64; s++) if (isPawn[s]) {
-    const c = pawnOf[s], r = (s >> 3) + (c === WHITE ? 1 : -1);
-    if (r < 0 || r > 7) continue;
-    for (const df of [-1, 1]) { const f = (s & 7) + df; if (f >= 0 && f < 8) pawnAtt[c >> 3][r * 8 + f] = 1; }
+// The men of a region by index: their kind, 7 for the mater's king, 0 for the king asked about. The net of a king
+// on k: k itself (0) and the squares it could flee to (1 to 8), a set of them as a mask of bits.
+const MATER_KING = 7;
+const OTHER_KING = 0;
+
+// The region of one pawn structure and one mater.
+class Region {
+  constructor() {
+    this.started = false;
+    this.wpLo = 0;   // the pawns
+    this.wpHi = 0;
+    this.bpLo = 0;
+    this.bpHi = 0;
+    this.mater = 0;   // helpers: how many men besides the king the side asked about has
+    this.helpers = 0;
+    this.kingsLo = 0;   // where the king asked about may stand
+    this.kingsHi = 0;
+    this.depth = 0;   // the tables go this many moves deep
+    this.stamp = 0;   // what is stamped lower belongs to a region before this one
+    this.made = new Int32Array(0);   // [index * 64 + square]: the stamp of the man's rows of tables
+    this.reach = new Int32Array(0);   // [(index * 64 + square) * LEVELS + m]: where the man may stand after at most m moves
+    this.hits = new Int32Array(0);   // and what it may then attack
+    this.attack = new Int32Array(0);   // [index * 64 + square]: what it attacks from there
+    this.moves = new Uint8Array(0);   // [(index * 64 + from) * 64 + to]: the moves it needs, or FAR
+    this.slot = new Uint8Array(0);   // [k * 64 + square]: the square's number in the net on k
+    this.flight = new Uint8Array(0);   // [k * 9 + number]: the other way round
+    this.net = new Int32Array(0);   // [k]: the squares of the net on k
+    this.whole = new Int32Array(0);   // [k]: the mask of them all
+    // [(index * 64 + square) * 64 + k]: where in fronts a man's list for the net on k begins, if not below firstFront
+    this.frontAt = new Int32Array(0);
+    // lists: the mask of all it can cover, then its ways, cheapest first: moves << 9 | mask; then -1
+    this.fronts = new Int32Array(0);
+    this.firstFront = 0;
+    this.frontsUsed = 0;
+    this.frontsSize = 0;
+    // the placements of the mater's men met so far, each PLACE words: its code, the kings' squares looked at, and those where no mate can come
+    this.places = new Int32Array(0);
+    this.placeSlots = new Int32Array(0);   // their hash table: firstPlace + number, or less for a free slot
+    this.firstPlace = 0;
+    this.placesUsed = 0;
+    this.placesSize = 0;
+    this.gapAt = new Int32Array(0);   // [placement * 64 + k]: where in gaps the list for a mate on k begins
+    // lists: the mater's moves << 9 | the mask it leaves open, for the helpers to stand on; then -1
+    this.gaps = new Int32Array(0);
+    this.gapsUsed = 0;
+    this.gapsSize = 0;
   }
-  const dirsOf = type => type === ROOK ? ROOK_DIRS : type === BISHOP ? BISHOP_DIRS : QUEEN_DIRS;
-  const steps = (type, s, kingColour) => {                         // where a piece on s can go
-    const out = [], f0 = s & 7, r0 = s >> 3;
-    if (type === KNIGHT || type === KING) {
-      for (const [df, dr] of type === KNIGHT ? KNIGHT_STEPS_FR : KING_STEPS_FR) {
-        const f = f0 + df, r = r0 + dr;
-        if (f < 0 || f > 7 || r < 0 || r > 7) continue;
-        const t = r * 8 + f;
-        if (isPawn[t] || (type === KING && pawnAtt[(kingColour ^ WHITE) >> 3][t])) continue;
-        out.push(t);
-      }
-      return out;
+}
+
+const PLACE = 5;
+function regionStart(r) {
+  r.started = true;
+  r.mater = -1;
+  r.stamp = 0;
+  r.made = new Int32Array(512);
+  r.reach = new Int32Array(77824);
+  r.hits = new Int32Array(77824);
+  r.attack = new Int32Array(1024);
+  r.moves = new Uint8Array(512 * 64);
+  r.slot = new Uint8Array(4096);
+  r.flight = new Uint8Array(64 * 9);
+  r.net = new Int32Array(128);
+  r.whole = new Int32Array(64);
+  r.frontAt = new Int32Array(512 * 64);
+  r.frontsUsed = 1;
+  r.frontsSize = 4096;
+  r.fronts = new Int32Array(r.frontsSize);
+  r.firstPlace = 1;
+  r.placesUsed = 0;
+  r.placesSize = 256;
+  r.places = new Int32Array(2 * (PLACE * r.placesSize));
+  r.placeSlots = new Int32Array(2 * r.placesSize);
+  r.gapAt = new Int32Array(64 * r.placesSize);
+  r.gapsSize = 4096;
+  r.gaps = new Int32Array(r.gapsSize);
+}
+
+function forgetPlaces(r) {
+  r.firstPlace += r.placesUsed;
+  r.placesUsed = 0;
+  r.gapsUsed = 0;
+  if (r.firstPlace < 1073741824) {
+    return;
+  }
+  r.firstPlace = 1;
+  for (let i = 0; i < 2 * r.placesSize; i++) {
+    r.placeSlots[i] = 0;
+  }
+}
+
+// The region of the pawns wp and bp, with nothing in its tables yet.
+function regionOpen(r, wpLo, wpHi, bpLo, bpHi, mater, helpers, depth) {
+  let t694, t695;
+  if (mater === WHITE) {
+    const t79Lo = wpLo << 8;
+    const t79Hi = (wpHi << 8) | (wpLo >>> 24);
+    t694 = ((t79Lo << 1) & -0x01010102) | ((t79Lo >>> 1) & 0x7f7f7f7f);
+    t695 = ((t79Hi << 1) & -0x01010102) | ((t79Hi >>> 1) & 0x7f7f7f7f);
+  } else {
+    const t82Lo = (bpLo >>> 8) | (bpHi << 24);
+    const t82Hi = bpHi >>> 8;
+    t694 = ((t82Lo << 1) & -0x01010102) | ((t82Lo >>> 1) & 0x7f7f7f7f);
+    t695 = ((t82Hi << 1) & -0x01010102) | ((t82Hi >>> 1) & 0x7f7f7f7f);
+  }
+  const materHitsLo = t694;
+  const materHitsHi = t695;
+  const t696 = mater === WHITE;
+  const ownLo = t696 ? bpLo : wpLo;
+  const ownHi = t696 ? bpHi : wpHi;
+  r.wpLo = wpLo;
+  r.wpHi = wpHi;
+  r.bpLo = bpLo;
+  r.bpHi = bpHi;
+  r.mater = mater;
+  r.helpers = helpers;
+  r.depth = depth;
+  r.kingsLo = ~(wpLo | bpLo | materHitsLo);
+  r.kingsHi = ~(wpHi | bpHi | materHitsHi);
+  r.stamp++;
+  if (r.frontsUsed > 1000000) {
+    for (let i = 0; i < 512 * 64; i++) {
+      r.frontAt[i] = 0;
     }
-    for (const [df, dr] of dirsOf(type)) {
-      let f = f0 + df, r = r0 + dr;
-      while (f >= 0 && f < 8 && r >= 0 && r < 8 && !isPawn[r * 8 + f]) { out.push(r * 8 + f); f += df; r += dr; }
+    r.frontsUsed = 1;
+  }
+  r.firstFront = r.frontsUsed;
+  let restLo = r.kingsLo;
+  let restHi = r.kingsHi;
+  while ((restLo | restHi) !== 0) {
+    const k = firstSquare(restLo, restHi);
+    let n = 1;
+    const t697 = k << 1;
+    let flightsLo = KING_STEPS[t697] & ~ownLo & ~materHitsLo;
+    let flightsHi = KING_STEPS[t697 | 1] & ~ownHi & ~materHitsHi;
+    if (restLo !== 0) restLo &= restLo - 1; else restHi &= restHi - 1;
+    const t698 = k << 1;
+    r.net[t698] = flightsLo | SQ_LO[k];
+    r.net[t698 | 1] = flightsHi | SQ_HI[k];
+    r.slot[k * 64 + k] = 0;
+    r.flight[k * 9] = k;
+    while ((flightsLo | flightsHi) !== 0) {
+      const sq = firstSquare(flightsLo, flightsHi);
+      if (flightsLo !== 0) flightsLo &= flightsLo - 1; else flightsHi &= flightsHi - 1;
+      r.slot[k * 64 + sq] = n;
+      r.flight[k * 9 + n] = sq;
+      n++;
     }
-    return out;
-  };
-  const attackRow = (type, s, out, at) => {                        // what a piece on s attacks
-    const f0 = s & 7, r0 = s >> 3;
-    if (type === KNIGHT || type === KING) {
-      for (const [df, dr] of type === KNIGHT ? KNIGHT_STEPS_FR : KING_STEPS_FR) {
-        const f = f0 + df, r = r0 + dr;
-        if (f >= 0 && f < 8 && r >= 0 && r < 8) out[at + r * 8 + f] = 1;
+    r.whole[k] = (1 << n) - 1;
+  }
+  for (let sq = 0; sq < 64; sq++) {   // what each man attacks, the pawns alone on the board
+    const t699 = rookIndex(sq, wpLo | bpLo, wpHi | bpHi);
+    const rookLo = ROOK_LO[t699];
+    const rookHi = ROOK_HI[t699];
+    const t700 = bishopIndex(sq, wpLo | bpLo, wpHi | bpHi);
+    const bishopLo = BISHOP_LO[t700];
+    const bishopHi = BISHOP_HI[t700];
+    const t701 = (OTHER_KING * 64 + sq) << 1;
+    const t702 = sq << 1;
+    r.attack[t701] = KING_STEPS[t702];
+    r.attack[t701 | 1] = KING_STEPS[t702 | 1];
+    const t703 = (MATER_KING * 64 + sq) << 1;
+    const t704 = sq << 1;
+    r.attack[t703] = KING_STEPS[t704];
+    r.attack[t703 | 1] = KING_STEPS[t704 | 1];
+    const t705 = (KNIGHT * 64 + sq) << 1;
+    const t706 = sq << 1;
+    r.attack[t705] = KNIGHT_STEPS[t706];
+    r.attack[t705 | 1] = KNIGHT_STEPS[t706 | 1];
+    const t707 = (BISHOP * 64 + sq) << 1;
+    r.attack[t707] = bishopLo;
+    r.attack[t707 | 1] = bishopHi;
+    const t708 = (ROOK * 64 + sq) << 1;
+    r.attack[t708] = rookLo;
+    r.attack[t708 | 1] = rookHi;
+    const t709 = (QUEEN * 64 + sq) << 1;
+    r.attack[t709] = rookLo | bishopLo;
+    r.attack[t709 | 1] = rookHi | bishopHi;
+  }
+  forgetPlaces(r);
+}
+
+// The rows of the tables for one man (index, on sq): the walk from its square, move by move.
+function makeRows(r, index, sq) {
+  let t711, t712;
+  const from = index * 64 + sq;
+  let openLo = ~(r.wpLo | r.bpLo);
+  let openHi = ~(r.wpHi | r.bpHi);
+  let seenLo = SQ_LO[sq];
+  let seenHi = SQ_HI[sq];
+  const t710 = from << 1;
+  let hitsLo = r.attack[t710];
+  let hitsHi = r.attack[t710 | 1];
+  r.made[from] = r.stamp;
+  if (index === MATER_KING || index === OTHER_KING) {   // a king never steps where a pawn attacks
+    const white = (index === MATER_KING) === (r.mater === WHITE);
+    if (white) {
+      const t84Lo = (r.bpLo >>> 8) | (r.bpHi << 24);
+      const t84Hi = r.bpHi >>> 8;
+      t711 = ((t84Lo << 1) & -0x01010102) | ((t84Lo >>> 1) & 0x7f7f7f7f);
+      t712 = ((t84Hi << 1) & -0x01010102) | ((t84Hi >>> 1) & 0x7f7f7f7f);
+    } else {
+      const t85Lo = r.wpLo << 8;
+      const t85Hi = (r.wpHi << 8) | (r.wpLo >>> 24);
+      t711 = ((t85Lo << 1) & -0x01010102) | ((t85Lo >>> 1) & 0x7f7f7f7f);
+      t712 = ((t85Hi << 1) & -0x01010102) | ((t85Hi >>> 1) & 0x7f7f7f7f);
+    }
+    openLo &= ~t711;
+    openHi &= ~t712;
+  }
+  for (let to = 0; to < 64; to++) {
+    r.moves[from * 64 + to] = FAR;
+  }
+  r.moves[from * 64 + sq] = 0;
+  const t713 = (from * LEVELS) << 1;
+  r.reach[t713] = seenLo;
+  r.reach[t713 | 1] = seenHi;
+  const t714 = (from * LEVELS) << 1;
+  r.hits[t714] = hitsLo;
+  r.hits[t714 | 1] = hitsHi;
+  for (let m = 1; m <= r.depth; m++) {
+    let freshLo = hitsLo & openLo & ~seenLo;
+    let freshHi = hitsHi & openHi & ~seenHi;
+    seenLo |= freshLo;
+    seenHi |= freshHi;
+    while ((freshLo | freshHi) !== 0) {
+      const to = firstSquare(freshLo, freshHi);
+      if (freshLo !== 0) freshLo &= freshLo - 1; else freshHi &= freshHi - 1;
+      const t715 = (index * 64 + to) << 1;
+      hitsLo |= r.attack[t715];
+      hitsHi |= r.attack[t715 | 1];
+      r.moves[from * 64 + to] = m;
+    }
+    const t716 = (from * LEVELS + m) << 1;
+    r.reach[t716] = seenLo;
+    r.reach[t716 | 1] = seenHi;
+    const t717 = (from * LEVELS + m) << 1;
+    r.hits[t717] = hitsLo;
+    r.hits[t717 | 1] = hitsHi;
+  }
+}
+
+// The ways of one man (index, on sq) to cover squares of the net on k, none better than another.
+function makeFront(r, index, sq, k) {
+  let t720, t721, t724, t725;
+  if (r.frontsUsed + 600 > r.frontsSize) {
+    r.fronts = grown(r.fronts, 2 * r.frontsSize);
+    r.frontsSize *= 2;
+  }
+  const at = r.frontsUsed;
+  let end = at + 1;
+  let all = 0;
+  const from = (index * 64 + sq) * LEVELS;
+  // a man never stands on k, and the mater's king neither gives the check nor stands next to k
+  if (index === MATER_KING) {
+    const t718 = k << 1;
+    t720 = r.net[t718] & ~SQ_LO[k];
+    t721 = r.net[t718 | 1] & ~SQ_HI[k];
+  } else {
+    const t719 = k << 1;
+    t720 = r.net[t719];
+    t721 = r.net[t719 | 1];
+  }
+  const netLo = t720;
+  const netHi = t721;
+  let beforeLo = 0;
+  let beforeHi = 0;
+  let usefulLo = 0;   // the squares it covers something from
+  let usefulHi = 0;
+  let restLo = netLo;
+  let restHi = netHi;
+  while ((restLo | restHi) !== 0) {
+    const t722 = (index * 64 + firstSquare(restLo, restHi)) << 1;
+    usefulLo |= r.attack[t722];
+    usefulHi |= r.attack[t722 | 1];
+    if (restLo !== 0) restLo &= restLo - 1; else restHi &= restHi - 1;
+  }
+  if (index === MATER_KING) {
+    const t723 = k << 1;
+    t724 = ~KING_STEPS[t723] & ~SQ_LO[k];
+    t725 = ~KING_STEPS[t723 | 1] & ~SQ_HI[k];
+  } else {
+    t724 = ~SQ_LO[k];
+    t725 = ~SQ_HI[k];
+  }
+  usefulLo &= t724;
+  usefulHi &= t725;
+  for (let m = 0; m <= r.depth; m++) {
+    const t726 = (from + m) << 1;
+    let squaresLo = r.reach[t726] & ~beforeLo & usefulLo;
+    let squaresHi = r.reach[t726 | 1] & ~beforeHi & usefulHi;
+    const t727 = (from + m) << 1;
+    beforeLo = r.reach[t727];
+    beforeHi = r.reach[t727 | 1];
+    while ((squaresLo | squaresHi) !== 0) {
+      const t728 = (index * 64 + firstSquare(squaresLo, squaresHi)) << 1;
+      let wLo = r.attack[t728] & netLo;
+      let wHi = r.attack[t728 | 1] & netHi;
+      let mask = 0;
+      if (squaresLo !== 0) squaresLo &= squaresLo - 1; else squaresHi &= squaresHi - 1;
+      while ((wLo | wHi) !== 0) {
+        mask |= 1 << r.slot[k * 64 + firstSquare(wLo, wHi)];
+        if (wLo !== 0) wLo &= wLo - 1; else wHi &= wHi - 1;
       }
+      let useless = false;
+      for (let i = at + 1; i < end; i++) {
+        if ((r.fronts[i] & mask) === mask) {
+          useless = true;
+        }
+      }
+      if (useless) {
+        continue;
+      }
+      let kept = at + 1;   // drop the ways of the same cost that cover less
+      for (let i = at + 1; i < end; i++) {
+        const way = r.fronts[i];
+        if ((way >> 9) === m && (way & 511 & ~mask) === 0) {
+          continue;
+        }
+        r.fronts[kept] = way;
+        kept++;
+      }
+      r.fronts[kept] = (m << 9) | mask;
+      end = kept + 1;
+      all |= mask;
+    }
+  }
+  r.fronts[at] = all;
+  r.fronts[end] = -1;
+  r.frontsUsed = end + 1;
+  r.frontAt[(index * 64 + sq) * 64 + k] = at;
+  return at;
+}
+
+// The searches under a move rule (section 11 has the others): one region at a time.
+class Clock {
+  constructor() {
+    this.regions = [new Region(), new Region()];   // the last region of each mater: 0 Black, 1 White
+    this.region = this.regions[0];
+    this.materIndex = new Int32Array(16);   // the men on the board now, but the pawns
+    this.materSquare = new Int32Array(16);
+    this.materMen = 0;
+    this.helperIndex = new Int32Array(16);
+    this.helperSquare = new Int32Array(16);
+    this.helpers = 0;
+    this.king = 0;
+    this.pushes = new Int32Array(4);   // by colour: where its pawns can step, what they attack, the pawns worth taking
+    this.pawnsHit = new Int32Array(4);
+    this.prey = new Int32Array(4);
+    this.pawnTakes = new Array(2).fill(false);   // can one of its pawns take a pawn; is a man worth taking
+    this.victim = new Array(16).fill(false);
+    this.found = new Int32Array(256);   // the list being made; no way of this many moves or more can add to it
+    this.foundCount = 0;
+    this.limit = 0;
+    this.front = new Int32Array(16);   // the men's fronts, and all that the men from each on can cover
+    this.beyond = new Int32Array(17);
+  }
+}
+
+// Adds to the list: `cost` moves of the mater's leave the squares `open` of the net uncovered.
+function addGap(c, cost, open) {
+  let n = 0;
+  for (let i = 0; i < c.foundCount; i++) {
+    if ((c.found[i] >> 9) <= cost && (c.found[i] & 511 & ~open) === 0) {
       return;
     }
-    for (const [df, dr] of dirsOf(type)) {
-      let f = f0 + df, r = r0 + dr;
-      while (f >= 0 && f < 8 && r >= 0 && r < 8) { out[at + r * 8 + f] = 1; if (isPawn[r * 8 + f]) break; f += df; r += dr; }
+  }
+  for (let i = 0; i < c.foundCount; i++) {
+    const gap = c.found[i];
+    if ((gap >> 9) >= cost && (open & ~gap) === 0) {
+      continue;
     }
-  };
-  const distTable = (type, kingColour) => {
-    const d = new Uint8Array(4096).fill(255), adj = [];
-    for (let s = 0; s < 64; s++) adj.push(isPawn[s] ? [] : steps(type, s, kingColour));
-    for (let s = 0; s < 64; s++) {
-      if (isPawn[s]) continue;
-      const q = [s]; d[s * 64 + s] = 0;
-      for (let h = 0; h < q.length; h++) {
-        const u = q[h], du = d[s * 64 + u];
-        for (const v of adj[u]) if (d[s * 64 + v] === 255) { d[s * 64 + v] = du + 1; q.push(v); }
+    c.found[n] = gap;
+    n++;
+  }
+  c.found[n] = (cost << 9) | open;
+  c.foundCount = n + 1;
+  if (open === 0) {
+    c.limit = cost;
+  }
+}
+
+// Every way of the mater's men from number j on to cover the net, after `cost` moves that cover `covered`.
+function coverNet(c, whole, j, cost, covered) {
+  const fronts = c.region.fronts;
+  const best = whole & ~(covered | c.beyond[j]);
+  let i = c.front[j] + 1;
+  if (!((best & 1) === 0 && BITS_IN[best] <= c.helpers)) {
+    return;
+  }
+  for (let f = 0; f < c.foundCount; f++) {
+    if ((c.found[f] >> 9) <= cost && (c.found[f] & 511 & ~best) === 0) {
+      return;
+    }
+  }
+  if (j === c.materMen - 1) {
+    const t87 = whole & ~covered;
+    if ((t87 & 1) === 0 && BITS_IN[t87] <= c.helpers) {
+      addGap(c, cost, whole & ~covered);
+    }
+    while (fronts[i] >= 0 && cost + (fronts[i] >> 9) < c.limit) {
+      const open = whole & ~(covered | fronts[i]);
+      if ((open & 1) === 0 && BITS_IN[open] <= c.helpers) {
+        addGap(c, cost + (fronts[i] >> 9), open);
+      }
+      i++;
+    }
+    return;
+  }
+  coverNet(c, whole, j + 1, cost, covered);
+  while (fronts[i] >= 0 && cost + (fronts[i] >> 9) < c.limit) {
+    coverNet(c, whole, j + 1, cost + (fronts[i] >> 9), covered | (fronts[i] & 511));
+    i++;
+  }
+}
+
+// Makes the list for a mate on k with the mater's men where they stand: false when it is empty.
+function makeGaps(c, place, k) {
+  const r = c.region;
+  const whole = r.whole[k];
+  c.foundCount = 0;
+  c.limit = r.depth + 1;
+  c.beyond[c.materMen] = 0;
+  for (let j = c.materMen - 1; j >= 0; j--) {
+    let at = r.frontAt[(c.materIndex[j] * 64 + c.materSquare[j]) * 64 + k];
+    if (at < r.firstFront) {
+      at = makeFront(r, c.materIndex[j], c.materSquare[j], k);
+    }
+    c.front[j] = at;
+    c.beyond[j] = c.beyond[j + 1] | r.fronts[at];
+  }
+  if (c.materMen <= EXACT_MEN) {
+    coverNet(c, whole, 0, 0, 0);
+  } else {
+    for (let m = 0; m <= r.depth; m++) {
+      let open = whole;
+      for (let j = 0; j < c.materMen; j++) {
+        let i = c.front[j] + 1;
+        while (r.fronts[i] >= 0 && (r.fronts[i] >> 9) <= m) {
+          open &= ~r.fronts[i];
+          i++;
+        }
+      }
+      if ((open & 1) === 0 && BITS_IN[open] <= c.helpers) {
+        addGap(c, m, open);
       }
     }
-    return d;
-  };
-  const defender = mater ^ WHITE, dist = [], att = [];
-  for (const t of [QUEEN, ROOK, BISHOP, KNIGHT]) {
-    dist[t] = distTable(t, 0);
-    const a = new Uint8Array(4096);
-    for (let s = 0; s < 64; s++) attackRow(t, s, a, s * 64);
-    att[t] = a;
   }
-  dist[7] = distTable(KING, mater); dist[0] = distTable(KING, defender);
-  att[7] = new Uint8Array(4096);
-  for (let s = 0; s < 64; s++) attackRow(KING, s, att[7], s * 64);
-  const targets = [], materPawnAtt = pawnAtt[mater >> 3], kingList = [];
-  for (let k = 0; k < 64; k++) {
-    const T = [k];
-    if (!isPawn[k] && !materPawnAtt[k]) {
-      kingList.push(k);
-      for (const [df, dr] of KING_STEPS_FR) {
-        const f = (k & 7) + df, r = (k >> 3) + dr;
-        if (f < 0 || f > 7 || r < 0 || r > 7) continue;
-        const t = r * 8 + f;
-        if ((isPawn[t] && pawnOf[t] === defender) || materPawnAtt[t]) continue;
-        T.push(t);
+  if (c.foundCount === 0) {
+    return false;
+  }
+  if (r.gapsUsed + 257 > r.gapsSize) {
+    r.gaps = grown(r.gaps, 2 * r.gapsSize);
+    r.gapsSize *= 2;
+  }
+  r.gapAt[place * 64 + k] = r.gapsUsed;
+  for (let i = 0; i < c.foundCount; i++) {   // the cheapest first
+    const gap = c.found[i];
+    let j = r.gapsUsed + i;
+    while (j > r.gapsUsed && r.gaps[j - 1] > gap) {
+      r.gaps[j] = r.gaps[j - 1];
+      j--;
+    }
+    r.gaps[j] = gap;
+  }
+  r.gapsUsed += c.foundCount;
+  r.gaps[r.gapsUsed] = -1;
+  r.gapsUsed++;
+  return true;
+}
+
+function placeHash(aLo, aHi, bLo, bHi, cLo, cHi) {
+  const h = Math.imul(aLo, 0x9e3779b1) ^ Math.imul(aHi, 0x85ebca77) ^ Math.imul(bLo, 0xc2b2ae3d) ^ Math.imul(bHi, 0x27d4eb2f) ^
+            Math.imul(cLo, 0x165667b1) ^ Math.imul(cHi, 0xd3a2646d);
+  return Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 8;
+}
+
+// The number of the placement of the mater's men.
+function findPlace(r, aLo, aHi, bLo, bHi, cLo, cHi) {
+  let t730, t731;
+  let last = 2 * r.placesSize - 1;
+  let slot = placeHash(aLo, aHi, bLo, bHi, cLo, cHi) & last;
+  while (r.placeSlots[slot] >= r.firstPlace) {
+    const number = r.placeSlots[slot] - r.firstPlace;
+    const i = PLACE * number;
+    const t729 = i << 1;
+    if (r.places[t729] === aLo && r.places[t729 | 1] === aHi && (t730 = (i + 1) << 1, r.places[t730] === bLo && r.places[t730 | 1] === bHi) && (t731 = (i + 2) << 1, r.places[t731] === cLo && r.places[t731 | 1] === cHi)) {
+      return number;
+    }
+    slot = (slot + 1) & last;
+  }
+  if (r.placesUsed === r.placesSize) {
+    if (r.placesSize === MAX_PLACES) {
+      forgetPlaces(r);
+    } else {
+      const size = r.placesSize;
+      r.placesSize = 2 * size;
+      r.places = grown(r.places, 2 * (2 * PLACE * size));
+      r.gapAt = grown(r.gapAt, 128 * size);
+      r.placeSlots = new Int32Array(4 * size);
+      last = 4 * size - 1;
+      for (let i = 0; i < size; i++) {
+        const t732 = (PLACE * i) << 1;
+        const xLo = r.places[t732];
+        const xHi = r.places[t732 | 1];
+        const t733 = (PLACE * i + 1) << 1;
+        const yLo = r.places[t733];
+        const yHi = r.places[t733 | 1];
+        const t734 = (PLACE * i + 2) << 1;
+        const zLo = r.places[t734];
+        const zHi = r.places[t734 | 1];
+        slot = placeHash(xLo, xHi, yLo, yHi, zLo, zHi) & last;
+        while (r.placeSlots[slot] !== 0) {
+          slot = (slot + 1) & last;
+        }
+        r.placeSlots[slot] = r.firstPlace + i;
       }
     }
-    targets.push(T);
+    return findPlace(r, aLo, aHi, bLo, bHi, cLo, cHi);
   }
-  return { isPawn, pawnOf, pawnAtt, dist, att, targets, kingList: Uint8Array.from(kingList), byDistance: [], mater,
-           cover: new Array(8 * 4096), front: new Array(8 * 4096), block: new Array(8 * 4096),
-           take: new Int16Array(8 * 4096).fill(-1), meet: new Array(8 * 64), trap: null, placements: new Map(),
-           blocked: new Map() };
+  const place = r.placesUsed;
+  const at = PLACE * place;
+  const t735 = at << 1;
+  r.places[t735] = aLo;
+  r.places[t735 | 1] = aHi;
+  const t736 = (at + 1) << 1;
+  r.places[t736] = bLo;
+  r.places[t736 | 1] = bHi;
+  const t737 = (at + 2) << 1;
+  r.places[t737] = cLo;
+  r.places[t737 | 1] = cHi;
+  const t738 = (at + 3) << 1;
+  r.places[t738] = 0;
+  r.places[t738 | 1] = 0;
+  const t739 = (at + 4) << 1;
+  r.places[t739] = 0;
+  r.places[t739 | 1] = 0;
+  r.placeSlots[slot] = r.firstPlace + place;
+  r.placesUsed++;
+  return place;
 }
 
-/* One mating piece (type index t, on s) against the net on k: cover[S], its fewest moves to stand
-   where it covers the targets S (a mask over the net's targets; the king never checks, never
-   stands next to the other king); and its front, the squares worth standing on as
-   (moves << 16 | mask), fewest moves first, none covering only part of what a cheaper or as
-   cheap one covers. The front starts with "stay out of it" (0 moves, nothing covered). */
-function pieceNet(R, t, s, k) {
-  const key = (t * 64 + s) * 64 + k, T = R.targets[k], n = T.length, size = 1 << n;
-  const c = new Int16Array(size).fill(CLOCK_INF), d = R.dist[t], a = R.att[t], isKing = t === 7;
-  const options = [0];
-  for (let to = 0; to < 64; to++) {
-    const dd = d[s * 64 + to];
-    if (dd === 255 || to === k || (isKing && kingDistance(to, k) <= 1)) continue;
-    let mask = 0;
-    for (let i = isKing ? 1 : 0; i < n; i++) if (a[to * 64 + T[i]]) mask |= 1 << i;
-    if (!mask) continue;
-    if (dd < c[mask]) c[mask] = dd;
-    options.push(dd << 16 | mask);
+// Can the helpers not in `used` stand on the squares `open` of the net on k within `moves` moves in all?
+function helpersStand(c, k, open, used, moves) {
+  if (open === 0) {
+    return true;
   }
-  for (let b = 0; b < n; b++) for (let S = 0; S < size; S++) if (!(S & (1 << b)) && c[S | (1 << b)] < c[S]) c[S] = c[S | (1 << b)];
-  c[0] = 0;
-  options.sort((x, y) => (x >>> 16) - (y >>> 16) || popcount(y & 0xffff) - popcount(x & 0xffff));
-  const front = [];
-  for (const o of options) {
-    const m = o & 0xffff;
-    if (!front.some(q => ((q & 0xffff) & m) === m)) front.push(o);
+  const r = c.region;
+  const number = lowestBit(open);
+  const sq = r.flight[k * 9 + number];
+  for (let j = 0; j < c.helpers; j++) {
+    const need = r.moves[(c.helperIndex[j] * 64 + c.helperSquare[j]) * 64 + sq];
+    if (((used >> j) & 1) === 0 && need <= moves && helpersStand(c, k, open & (open - 1), used | (1 << j), moves - need)) {
+      return true;
+    }
   }
-  R.cover[key] = c; R.front[key] = Int32Array.from(front);
+  return false;
 }
-/* The squares the defending king may stand on, nearest to its square fk first (in the region; ties
-   from a1), the unreachable ones left out: mateBound stops at the first that is too far. */
-function kingOrder(R, fk) {
-  const d = R.dist[0], row = fk * 64, out = [];
-  for (const k of R.kingList) if (d[row + k] !== 255) out.push(k);
-  out.sort((a, b) => d[row + a] - d[row + b] || a - b);
-  return (R.byDistance[fk] = Uint8Array.from(out));
-}
-function coverOf(R, t, s, k) { const key = (t * 64 + s) * 64 + k; if (!R.cover[key]) pieceNet(R, t, s, k); return R.cover[key]; }
-function frontOf(R, t, s, k) { const key = (t * 64 + s) * 64 + k; if (!R.front[key]) pieceNet(R, t, s, k); return R.front[key]; }
 
-/* The mater's fewest moves to cover the targets `need` of the net on k with its pieces (type
-   indices mt, squares ms, count n): every piece but the last walks its front, the last looks its
-   cost up; a branch stops once it costs as much as the best cover found. With more than
-   CLOCK_EXACT_PIECES pieces (a composed position: the walk would grow with the product of their
-   fronts) it is only the dearest single target, at its cheapest piece: still a lower bound. */
-const CLOCK_EXACT_PIECES = 4;
-function materCover(R, mt, ms, n, k, need) {
-  if (!need) return 0;
-  if (n > CLOCK_EXACT_PIECES) {
-    let worst = 0;
-    for (let b = need; b; b &= b - 1) {
-      const bit = b & -b;
-      let m = CLOCK_INF;
-      for (let j = 0; j < n; j++) { const c = coverOf(R, mt[j], ms[j], k)[bit]; if (c < m) m = c; }
-      if (m > worst) worst = m;
-    }
-    return worst;
+// Can the side asked about be mated within `left` plies?
+function mateInTime(c, p, left) {
+  const r = c.region;
+  const materMoves = p.side === r.mater;
+  const most = materMoves ? (left + 1) >> 1 : left >> 1;   // the moves each side has
+  const own = materMoves ? most - 1 : most;
+  if (most < 1) {
+    return false;
   }
-  const last = coverOf(R, mt[n - 1], ms[n - 1], k);
-  let best = last[need];
-  if (n === 1) return best;
-  if (n === 2) {
-    const f0 = frontOf(R, mt[0], ms[0], k);
-    for (let i = 0; i < f0.length; i++) {
-      const c0 = f0[i] >>> 16; if (c0 >= best) break;
-      const v = c0 + last[need & ~(f0[i] & 0xffff)]; if (v < best) best = v;
+  let checksLo = 0;   // the squares some man may attack by then: any but the king, any
+  let checksHi = 0;
+  let coveredLo = 0;
+  let coveredHi = 0;
+  for (let j = 0; j < c.materMen; j++) {
+    const t740 = ((c.materIndex[j] * 64 + c.materSquare[j]) * LEVELS + most) << 1;
+    const hitsLo = r.hits[t740];
+    const hitsHi = r.hits[t740 | 1];
+    if (c.materIndex[j] !== MATER_KING) {
+      checksLo |= hitsLo;
+      checksHi |= hitsHi;
     }
-    return best;
+    coveredLo |= hitsLo;
+    coveredHi |= hitsHi;
   }
-  if (n === 3) {
-    const f0 = frontOf(R, mt[0], ms[0], k), f1 = frontOf(R, mt[1], ms[1], k);
-    for (let i = 0; i < f0.length; i++) {
-      const c0 = f0[i] >>> 16; if (c0 >= best) break;
-      const n0 = need & ~(f0[i] & 0xffff);
-      for (let j = 0; j < f1.length; j++) {
-        const c1 = c0 + (f1[j] >>> 16); if (c1 >= best) break;
-        const v = c1 + last[n0 & ~(f1[j] & 0xffff)]; if (v < best) best = v;
+  const t741 = (c.king * LEVELS + own) << 1;
+  let squaresLo = r.reach[t741] & r.kingsLo & checksLo;
+  let squaresHi = r.reach[t741 | 1] & r.kingsHi & checksHi;
+  if ((squaresLo | squaresHi) === 0) {
+    return false;
+  }
+  const m = r.mater;
+  const t742 = m | QUEEN;
+  const queensLo = p.lo[t742];
+  const queensHi = p.hi[t742];
+  const t743 = m | ROOK;
+  const rooksLo = p.lo[t743];
+  const rooksHi = p.hi[t743];
+  const t744 = m | BISHOP;
+  const bishopsLo = p.lo[t744];
+  const bishopsHi = p.hi[t744];
+  const t745 = m | KNIGHT;
+  const knightsLo = p.lo[t745];
+  const knightsHi = p.hi[t745];
+  const t746 = m | KING;
+  const kingLo = p.lo[t746];
+  const kingHi = p.hi[t746];
+  const place = findPlace(r, queensLo | rooksLo | kingLo, queensHi | rooksHi | kingHi, queensLo | bishopsLo | kingLo, queensHi | bishopsHi | kingHi, knightsLo | rooksLo | bishopsLo | kingLo, knightsHi | rooksHi | bishopsHi | kingHi);
+  const at = PLACE * place;
+  const t747 = (at + 4) << 1;
+  squaresLo &= ~r.places[t747];
+  squaresHi &= ~r.places[t747 | 1];
+  while ((squaresLo | squaresHi) !== 0) {
+    const k = firstSquare(squaresLo, squaresHi);
+    const t748 = k << 1;
+    const openLo = r.net[t748] & ~coveredLo;
+    const openHi = r.net[t748 | 1] & ~coveredHi;
+    if (squaresLo !== 0) squaresLo &= squaresLo - 1; else squaresHi &= squaresHi - 1;
+    if ((openLo | openHi) !== 0 && (c.helpers === 0 || (((openLo & (openLo - 1)) | (openLo !== 0 ? openHi : openHi & (openHi - 1))) !== 0 && popcount2(openLo, openHi) > c.helpers))) {
+      continue;
+    }
+    const t749 = (at + 3) << 1;
+    if (((r.places[t749] & SQ_LO[k]) | (r.places[t749 | 1] & SQ_HI[k])) === 0) {
+      const t750 = (at + 3) << 1;
+      r.places[t750] |= SQ_LO[k];
+      r.places[t750 | 1] |= SQ_HI[k];
+      if (!makeGaps(c, place, k)) {
+        const t751 = (at + 4) << 1;
+        r.places[t751] |= SQ_LO[k];
+        r.places[t751 | 1] |= SQ_HI[k];
       }
     }
-    return best;
-  }
-  const fronts = [];
-  for (let j = 0; j < n - 1; j++) fronts.push(frontOf(R, mt[j], ms[j], k));
-  const walk = (j, left, cost) => {
-    if (j === n - 1) { const v = cost + last[left]; if (v < best) best = v; return; }
-    const f = fronts[j];
-    for (let i = 0; i < f.length; i++) { const c = cost + (f[i] >>> 16); if (c >= best) break; walk(j + 1, left & ~(f[i] & 0xffff), c); }
-  };
-  walk(0, need, 0);
-  return best;
-}
-
-/* The fewest moves for one defending piece (type, on s) to stand on each flight of the net on k. */
-function blockerCost(R, type, s, k) {
-  const key = (type * 64 + s) * 64 + k;
-  let c = R.block[key];
-  if (c) return c;
-  const T = R.targets[k], d = R.dist[type];
-  c = new Int16Array(T.length).fill(CLOCK_INF);
-  for (let i = 1; i < T.length; i++) { const dd = d[s * 64 + T[i]]; if (dd !== 255) c[i] = dd; }
-  R.block[key] = c;
-  return c;
-}
-
-/* The plies of a line in which the mater makes m moves (the last one mates) and the defender f,
-   with the mater to move or not: the two alternate, and either may wait. */
-function pliesFor(m, f, materToMove) {
-  if (m >= CLOCK_INF || f >= CLOCK_INF) return CLOCK_INF;
-  return materToMove ? 2 * Math.max(m, f + 1, 1) - 1 : 2 * Math.max(m, f, 1);
-}
-
-/* Material, for the exits that leave the mater without mating material whatever the position. */
-function materialOf(pos, mater) {
-  const m = { Q: 0, R: 0, B: 0, N: 0, P: 0, other: 0 };
-  for (let s = 0; s < 64; s++) {
-    const p = pos.board[s]; if (!p) continue;
-    const t = p & 7;
-    if ((p & WHITE) === mater) { if (t === QUEEN) m.Q++; else if (t === ROOK) m.R++; else if (t === BISHOP) m.B++; else if (t === KNIGHT) m.N++; else if (t === PAWN) m.P++; }
-    else if (t !== KING) m.other++;
-  }
-  return m;
-}
-function deadByMaterial(m, mater, victimType, victimColour) {
-  let Q = m.Q, R = m.R, B = m.B, N = m.N, P = m.P, other = m.other;
-  if (victimColour === mater) { if (victimType === QUEEN) Q--; else if (victimType === ROOK) R--; else if (victimType === BISHOP) B--; else if (victimType === KNIGHT) N--; else if (victimType === PAWN) P--; }
-  else other--;
-  if (Q + R + B + N + P === 0) return true;
-  return P === 0 && Q + R === 0 && B + N <= 1 && other === 0;
-}
-
-/* The exits of one search (the material and the pawns stand still in the region): the pushes
-   (the square ahead, the pawn's colour), the colours whose pawns can take a pawn without the exit
-   being dead by material, the pieces (by colour | type) whose capture is not, the pawns whose
-   capture is not (the pawn's square, the capturing colour), and the colours that have pawns. */
-function exitPlanOf(R, pos) {
-  const board = pos.board, mater = R.mater, mat = materialOf(pos, mater);
-  const pushes = [], pawnTakes = [false, false], victims = new Uint8Array(16), pawns = [], hasPawn = [false, false];
-  for (let s = 0; s < 64; s++) {
-    const p = board[s]; if (!p) continue;
-    const t = p & 7, c = p & WHITE;
-    if (t === PAWN) {
-      const ahead = s + (c === WHITE ? 8 : -8);
-      if (ahead < 0 || ahead > 63) continue;
-      if (!R.isPawn[ahead]) pushes.push(ahead, c);
-      for (const df of [-1, 1]) {
-        const f = (s & 7) + df; if (f < 0 || f > 7) continue;
-        const v = ahead + df;
-        if (R.isPawn[v] && R.pawnOf[v] !== c && !deadByMaterial(mat, mater, PAWN, R.pawnOf[v])) pawnTakes[c >> 3] = true;
+    const t752 = (at + 4) << 1;
+    if (((r.places[t752] & SQ_LO[k]) | (r.places[t752 | 1] & SQ_HI[k])) !== 0) {
+      continue;
+    }
+    let i = r.gapAt[place * 64 + k];
+    const spare = own - r.moves[c.king * 64 + k];
+    while (r.gaps[i] >= 0 && (r.gaps[i] >> 9) <= most) {
+      if (helpersStand(c, k, r.gaps[i] & 511, 0, spare)) {
+        return true;
       }
-      if (!deadByMaterial(mat, mater, PAWN, c)) pawns.push(s, c ^ WHITE);
-      hasPawn[c >> 3] = true;
-    } else if (t !== KING && !deadByMaterial(mat, mater, t, c)) victims[c | t] = 1;
+      i++;
+    }
   }
-  return { pushes, pawnTakes, victims, pawns, hasPawn };
-}
-/* The plies for a piece (type index ta, on sa) to take a piece (type tv, on sv) that may come to
-   meet it: the fewest over the squares x of a line in which the capturer makes its moves to x,
-   the last one the capture, and the victim its moves to x before it. */
-function meetPlies(R, ta, sa, tv, sv, capturerToMove) {
-  let row = R.meet[ta * 64 + sa];
-  if (!row) row = R.meet[ta * 64 + sa] = new Int16Array(8 * 64 * 2).fill(-1);
-  const key = ((tv * 64 + sv) << 1) | (capturerToMove ? 1 : 0);
-  let m = row[key];
-  if (m !== -1) return m;
-  const da = R.dist[ta], dv = R.dist[tv];
-  m = CLOCK_INF;
-  for (let x = 0; x < 64; x++) {
-    if (x === sa) continue;
-    const a = da[sa * 64 + x], v = dv[sv * 64 + x];
-    if (a === 255 || v === 255) continue;
-    const p = pliesFor(a, v, capturerToMove); if (p < m) m = p;
-  }
-  row[key] = m;
-  return m;
-}
-/* The plies for a piece (type tv of colour `colour`, on sv) to step where an enemy pawn takes it. */
-function trapPlies(R, tv, colour, sv, capturerToMove) {
-  if (!R.trap) R.trap = new Int16Array(2 * 8 * 64 * 2).fill(-1);
-  const key = ((((colour >> 3) * 8 + tv) * 64 + sv) << 1) | (capturerToMove ? 1 : 0);
-  let m = R.trap[key];
-  if (m !== -1) return m;
-  const dv = R.dist[tv], pa = R.pawnAtt[(colour ^ WHITE) >> 3];
-  m = CLOCK_INF;
-  for (let x = 0; x < 64; x++) if (pa[x]) { const v = dv[sv * 64 + x]; if (v !== 255) { const p = pliesFor(1, v, capturerToMove); if (p < m) m = p; } }
-  R.trap[key] = m;
-  return m;
-}
-/* Moves for a piece (type t of colour `colour`, on s) to take the pawn on v: reach a square
-   attacking it, then take. */
-function takeMoves(R, t, colour, s, v) {
-  const ti = t === KING ? (colour === R.mater ? 7 : 0) : t, key = (ti * 64 + s) * 64 + v;
-  let m = R.take[key];
-  if (m !== -1) return m;
-  const d = R.dist[ti], a = R.att[ti === 0 ? 7 : ti];
-  m = CLOCK_INF;
-  if (a[s * 64 + v]) m = 1;
-  else for (let to = 0; to < 64; to++) if (a[to * 64 + v]) { const x = d[s * 64 + to]; if (x !== 255 && x + 1 < m) m = x + 1; }
-  R.take[key] = m;
-  return m;
+  return false;
 }
 
-/* The regions met, by pawn structure and mater (a few dozen at most). */
-const regions = new Map();
-function regionOf(pos, mater) {
-  let key = String(mater);
-  for (let s = 0; s < 64; s++) if ((pos.board[s] & 7) === PAWN) key += String.fromCharCode(65 + s + (pos.board[s] & WHITE ? 64 : 0));
-  let R = regions.get(key);
-  if (!R) { if (regions.size >= 64) regions.clear(); R = regionBuild(pos, mater); regions.set(key, R); }
-  return R;
+// Can a capture or a pawn move that does not leave the mater without mating material come within `left` plies?
+function exitInTime(c, p, left) {
+  let t757, t758, t760, t761;
+  const r = c.region;
+  const us = p.side >> 3;
+  if (p.ep !== NO_SQUARE) {
+    return true;
+  }
+  if (left >= 2 && ((c.pushes[0] | c.pushes[2] | c.pushes[1] | c.pushes[3]) !== 0 || c.pawnTakes[0] || c.pawnTakes[1])) {
+    return true;
+  }
+  const t753 = us << 1;
+  if (((c.pushes[t753] & ~(p.lo[8] | p.lo[0])) | (c.pushes[t753 | 1] & ~(p.hi[8] | p.hi[0]))) !== 0 || c.pawnTakes[us]) {
+    return true;
+  }
+  for (let by = 0; by < 2; by++) {
+    // the moves of the side that takes, and those of the other one before the last of them
+    const most = by === us ? (left + 1) >> 1 : left >> 1;
+    const other = by === us ? most - 1 : most;
+    if (most < 1) {
+      continue;
+    }
+    const mater = (by << 3) === r.mater;
+    let metLo = 0;   // where a man worth taking may stand by then
+    let metHi = 0;
+    const menTaken = mater ? c.helpers : c.materMen;
+    const menTaking = mater ? c.materMen : c.helpers;
+    for (let j = 0; j < menTaken; j++) {
+      const index = mater ? c.helperIndex[j] : c.materIndex[j];
+      const sq = mater ? c.helperSquare[j] : c.materSquare[j];
+      if (index !== MATER_KING && c.victim[(by === 0 ? WHITE : BLACK) | index]) {
+        const t754 = ((index * 64 + sq) * LEVELS + other) << 1;
+        metLo |= r.reach[t754];
+        metHi |= r.reach[t754 | 1];
+      }
+    }
+    const t755 = by << 1;
+    if (((metLo & c.pawnsHit[t755]) | (metHi & c.pawnsHit[t755 | 1])) !== 0) {
+      return true;
+    }
+    for (let j = 0; j < menTaking; j++) {
+      const index = mater ? c.materIndex[j] : c.helperIndex[j];
+      const sq = mater ? c.materSquare[j] : c.helperSquare[j];
+      const row = index * 64 + sq;
+      const t756 = (row * LEVELS + most) << 1;
+      if (((r.reach[t756] & metLo & ~SQ_LO[sq]) | (r.reach[t756 | 1] & metHi & ~SQ_HI[sq])) !== 0 || (t757 = (row * LEVELS + most - 1) << 1, t758 = by << 1, ((r.hits[t757] & c.prey[t758]) | (r.hits[t757 | 1] & c.prey[t758 | 1])) !== 0)) {
+        return true;
+      }
+    }
+    if (!mater) {
+      const t759 = (c.king * LEVELS + most) << 1;
+      if (((r.reach[t759] & metLo & ~SQ_LO[c.king]) | (r.reach[t759 | 1] & metHi & ~SQ_HI[c.king])) !== 0 || (t760 = (c.king * LEVELS + most - 1) << 1, t761 = by << 1, ((r.hits[t760] & c.prey[t761]) | (r.hits[t760 | 1] & c.prey[t761 | 1])) !== 0)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Can a mate or an exit still come in the `left` plies before the rule ends the game?
+function inTime(c, p, left) {
+  const r = c.region;
+  const t762 = r.mater | PAWN;
+  let materLo = p.lo[r.mater] & ~p.lo[t762];
+  let materHi = p.hi[r.mater] & ~p.hi[t762];
+  const t763 = r.mater ^ WHITE;
+  const t764 = (r.mater ^ WHITE) | PAWN;
+  let othersLo = p.lo[t763] & ~p.lo[t764];
+  let othersHi = p.hi[t763] & ~p.hi[t764];
+  c.materMen = 0;
+  while ((materLo | materHi) !== 0) {
+    const sq = firstSquare(materLo, materHi);
+    let kind = p.board[sq] & 7;
+    if (materLo !== 0) materLo &= materLo - 1; else materHi &= materHi - 1;
+    if (kind === KING) {
+      kind = MATER_KING;
+    }
+    if (!(r.made[kind * 64 + sq] === r.stamp)) {
+      makeRows(r, kind, sq);
+    }
+    c.materIndex[c.materMen] = kind;
+    c.materSquare[c.materMen] = sq;
+    c.materMen++;
+  }
+  c.helpers = 0;
+  while ((othersLo | othersHi) !== 0) {
+    const sq = firstSquare(othersLo, othersHi);
+    let kind = p.board[sq] & 7;
+    if (othersLo !== 0) othersLo &= othersLo - 1; else othersHi &= othersHi - 1;
+    if (kind === KING) {
+      kind = OTHER_KING;
+    }
+    if (!(r.made[kind * 64 + sq] === r.stamp)) {
+      makeRows(r, kind, sq);
+    }
+    if (kind === OTHER_KING) {
+      c.king = sq;
+      continue;
+    }
+    c.helperIndex[c.helpers] = kind;
+    c.helperSquare[c.helpers] = sq;
+    c.helpers++;
+  }
+  return exitInTime(c, p, left) || mateInTime(c, p, left);
+}
+
+// Does taking this man leave the mater without the material to mate?
+function deadWithout(p, mater, man) {
+  const t765 = mater | QUEEN;
+  let q = popcount2(p.lo[t765], p.hi[t765]);
+  const t766 = mater | ROOK;
+  let r = popcount2(p.lo[t766], p.hi[t766]);
+  const t767 = mater | BISHOP;
+  let b = popcount2(p.lo[t767], p.hi[t767]);
+  const t768 = mater | KNIGHT;
+  let n = popcount2(p.lo[t768], p.hi[t768]);
+  const t769 = mater | PAWN;
+  let pawns = popcount2(p.lo[t769], p.hi[t769]);
+  const t770 = mater ^ WHITE;
+  let others = popcount2(p.lo[t770], p.hi[t770]) - 1;
+  if ((man & WHITE) !== mater) {
+    others--;
+  } else if ((man & 7) === PAWN) {
+    pawns--;
+  } else if ((man & 7) === KNIGHT) {
+    n--;
+  } else if ((man & 7) === BISHOP) {
+    b--;
+  } else if ((man & 7) === ROOK) {
+    r--;
+  } else {
+    q--;
+  }
+  if (q + r + b + n + pawns === 0) {
+    return true;
+  }
+  return pawns === 0 && q + r === 0 && b + n <= 1 && others === 0;
+}
+
+// Gets the clock ready for a search from p.
+function clockOpen(c, p, mater, left) {
+  let t773, t774, t776, t777;
+  const wpLo = p.lo[9];
+  const wpHi = p.hi[9];
+  const bpLo = p.lo[1];
+  const bpHi = p.hi[1];
+  const pawnsLo = wpLo | bpLo;
+  const pawnsHi = wpHi | bpHi;
+  const other = mater ^ WHITE;
+  const t771 = other | PAWN;
+  const helpers = popcount2(p.lo[other] & ~p.lo[t771], p.hi[other] & ~p.hi[t771]) - 1;
+  const depth = (left + 1) >> 1;
+  const r = c.regions[mater >> 3];
+  if (!r.started) {
+    regionStart(r);
+  }
+  c.region = r;
+  if (r.mater !== mater || r.wpLo !== wpLo || r.wpHi !== wpHi || r.bpLo !== bpLo || r.bpHi !== bpHi || r.depth < depth) {
+    regionOpen(r, wpLo, wpHi, bpLo, bpHi, mater, helpers, depth);
+  } else if (r.helpers !== helpers) {
+    r.helpers = helpers;
+    forgetPlaces(r);
+  }
+  for (let i = 0; i < 2; i++) {
+    const white = i === 1;
+    const ownLo = white ? wpLo : bpLo;
+    const ownHi = white ? wpHi : bpHi;
+    const enemiesLo = white ? bpLo : wpLo;
+    const enemiesHi = white ? bpHi : wpHi;
+    const enemyPawn = white ? BLACK | PAWN : WHITE | PAWN;
+    const worth = (enemiesLo | enemiesHi) !== 0 && !deadWithout(p, mater, enemyPawn);
+    const t772 = i << 1;
+    if (white) {
+      t773 = ownLo << 8;
+      t774 = (ownHi << 8) | (ownLo >>> 24);
+    } else {
+      t773 = (ownLo >>> 8) | (ownHi << 24);
+      t774 = ownHi >>> 8;
+    }
+    c.pushes[t772] = t773 & ~pawnsLo;
+    c.pushes[t772 | 1] = t774 & ~pawnsHi;
+    const t775 = i << 1;
+    if (white) {
+      const t88Lo = ownLo << 8;
+      const t88Hi = (ownHi << 8) | (ownLo >>> 24);
+      t776 = ((t88Lo << 1) & -0x01010102) | ((t88Lo >>> 1) & 0x7f7f7f7f);
+      t777 = ((t88Hi << 1) & -0x01010102) | ((t88Hi >>> 1) & 0x7f7f7f7f);
+    } else {
+      const t89Lo = (ownLo >>> 8) | (ownHi << 24);
+      const t89Hi = ownHi >>> 8;
+      t776 = ((t89Lo << 1) & -0x01010102) | ((t89Lo >>> 1) & 0x7f7f7f7f);
+      t777 = ((t89Hi << 1) & -0x01010102) | ((t89Hi >>> 1) & 0x7f7f7f7f);
+    }
+    c.pawnsHit[t775] = t776;
+    c.pawnsHit[t775 | 1] = t777;
+    const t778 = i << 1;
+    c.prey[t778] = worth ? enemiesLo : 0;
+    c.prey[t778 | 1] = worth ? enemiesHi : 0;
+    const t779 = i << 1;
+    const t780 = i << 1;
+    c.pawnTakes[i] = ((c.pawnsHit[t779] & c.prey[t780]) | (c.pawnsHit[t779 | 1] & c.prey[t780 | 1])) !== 0;
+    for (let kind = QUEEN; kind <= BISHOP; kind++) {
+      const man = (i << 3) | kind;
+      c.victim[man] = (p.lo[man] | p.hi[man]) !== 0 && !deadWithout(p, mater, man);
+    }
+  }
 }
 
 class ClockSearch {
@@ -3993,12 +4586,7 @@ class ClockSearch {
     this.key = new Int32Array(KEY_WORDS);
     this.moves = new Int32Array(MOVE_STRIDE * 160);
     this.running = false;
-    // the pieces of the node being bounded: the mater's (type index, square), the defender's
-    // (type, square) and king, all non-pawn pieces by colour, and the mater's placement as a key
-    this.mt = new Int32Array(16); this.ms = new Int32Array(16); this.nm = 0;
-    this.ft = new Int32Array(16); this.fs = new Int32Array(16); this.nf = 0; this.fk = -1;
-    this.pieces = [new Int32Array(16), new Int32Array(16)]; this.np = [0, 0];
-    this.placement = 0;
+    this.clock = new Clock();
   }
 
   /** Can `flagged` be mated before the move rule ends the game? Searches the region of `root`
@@ -4020,9 +4608,9 @@ class ClockSearch {
         const mated = pos.side === flagged && inCheck(pos);
         return { proven: !mated, failure: mated ? 'mate' : null, budgetLeft: budget, ruled: false };
       }
-      this.R = regionOf(pos, mater);
-      this.X = exitPlanOf(this.R, pos);
-      this.bounded = pos.castling === 0;                 // castling would let a king or rook jump
+      const left = moveRule - pos.halfmove;
+      this.bounded = pos.castling === 0 && left > 0 && left <= 2 * (LEVELS - 1);   // castling would let a king or rook jump
+      if (this.bounded) clockOpen(this.clock, pos, mater, left);
       const hit = this.node(0);
       if (pos.undoTop !== 0) throw new Error('the clock search left moves on the board');
       return { proven: !hit, failure: hit ? this.failure : null, budgetLeft: Math.max(this.budget, 0), ruled: !hit };
@@ -4042,7 +4630,7 @@ class ClockSearch {
     if (!this.seen.add(key, 0, h, Math.min(pos.halfmove, 0x7fffffff))) return false;   // met before: covered there
     const rem = this.moveRule - pos.halfmove;
     if (rem <= 0) return false;                       // the move rule ends the game (a mate was seen when made)
-    if (this.bounded && this.bound(rem) > rem) return false;
+    if (this.bounded && !inTime(this.clock, pos, rem)) return false;   // nothing can come in time
     const moves = this.moves, base = ply * MOVE_STRIDE, n = generateLegalMoves(pos, moves, base), flagged = this.flagged;
     // the exits first: one that is alive ends the search at once
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) {
@@ -4077,161 +4665,6 @@ class ClockSearch {
     return r.proven;
   }
 
-  /** A lower bound on the plies from the position on the board to a mate or a live exit, or any
-      value above rem once it is sure the bound is above rem. */
-  bound(rem) {
-    this.scan();
-    const he = this.exitBound();
-    if (he <= rem) return he;
-    return Math.min(he, this.mateBound(rem));
-  }
-
-  /** The pieces on the board (all but the pawns, square by square from a1: the bitboards' order). */
-  scan() {
-    const pos = this.pos, board = pos.board, mater = this.R.mater, mt = this.mt, ms = this.ms, ft = this.ft, fs = this.fs;
-    let nm = 0, nf = 0, fk = -1;
-    const np = this.np; np[0] = 0; np[1] = 0;
-    const lo = pos.lo, hi = pos.hi;
-    for (let half = 0; half < 2; half++) {
-      let w = half ? (hi[WHITE] | hi[0]) & ~(hi[WHITE | PAWN] | hi[PAWN]) : (lo[WHITE] | lo[0]) & ~(lo[WHITE | PAWN] | lo[PAWN]);
-      while (w) {
-        const s = 32 * half + lowestBit(w);
-        w &= w - 1;
-        const p = board[s], t = p & 7, c = p & WHITE;
-        this.pieces[c >> 3][np[c >> 3]++] = s;
-        if (c === mater) { mt[nm] = t === KING ? 7 : t; ms[nm++] = s; }
-        else if (t === KING) fk = s; else { ft[nf] = t; fs[nf++] = s; }
-      }
-    }
-    this.nm = nm; this.nf = nf; this.fk = fk;
-    if (nm <= 5) { let x = 0; for (let j = 0; j < nm; j++) x = x * 512 + mt[j] * 64 + ms[j]; this.placement = x; }
-    else { let x = ''; for (let j = 0; j < nm; j++) x += String.fromCharCode(mt[j] * 64 + ms[j]); this.placement = x; }
-  }
-
-  /** The plies to an exit that is not dead by material. */
-  exitBound() {
-    const pos = this.pos, R = this.R, X = this.X;
-    if (pos.ep !== NO_SQUARE) return 1;
-    const board = pos.board, side = pos.side;
-    let best = CLOCK_INF;
-    const pu = X.pushes;
-    for (let i = 0; i < pu.length; i += 2) { const v = board[pu[i]] ? 2 : side === pu[i + 1] ? 1 : 2; if (v < best) { if (v === 1) return 1; best = v; } }
-    for (let ci = 0; ci < 2; ci++) if (X.pawnTakes[ci]) { const v = side === ci << 3 ? 1 : 2; if (v < best) { if (v === 1) return 1; best = v; } }
-    // a piece taken, by a piece that meets it or by a pawn it steps in front of
-    for (let vi = 0; vi < 2; vi++) {
-      const V = vi << 3, C = V ^ WHITE, list = this.pieces[vi], cnt = this.np[vi];
-      const caps = this.pieces[C >> 3], ncap = this.np[C >> 3], toMove = side === C;
-      for (let j = 0; j < cnt; j++) {
-        const sv = list[j], tv = board[sv] & 7;
-        if (tv === KING || !X.victims[V | tv]) continue;
-        for (let q = 0; q < ncap; q++) {
-          const sa = caps[q], t = board[sa] & 7, ta = t === KING ? (C === R.mater ? 7 : 0) : t;
-          const x = meetPlies(R, ta, sa, tv, sv, toMove); if (x < best) { if (x === 1) return 1; best = x; }
-        }
-        if (X.hasPawn[C >> 3]) { const x = trapPlies(R, tv, V, sv, toMove); if (x < best) { if (x === 1) return 1; best = x; } }
-      }
-    }
-    const pw = X.pawns;
-    for (let i = 0; i < pw.length; i += 2) {
-      const v = pw[i], by = pw[i + 1], list = this.pieces[by >> 3], cnt = this.np[by >> 3];
-      for (let j = 0; j < cnt; j++) {
-        const s = list[j], m = takeMoves(R, board[s] & 7, by, s, v);
-        if (m >= CLOCK_INF) continue;
-        const x = side === by ? 2 * m - 1 : 2 * m; if (x < best) { if (x === 1) return 1; best = x; }
-      }
-    }
-    return best;
-  }
-
-  /** The plies to a mate in the region, or any value above limit once it is sure the bound is
-      above limit. Per placement of the mater's pieces it keeps, for each k, the cheapest check,
-      the whole net's cost, and the three dearest single flights (each at its cheapest piece):
-      with j defending pieces that may each take a flight, the mater still covers the
-      (j + 1)-th dearest. */
-  mateBound(limit) {
-    const R = this.R, pos = this.pos, mt = this.mt, ms = this.ms, nm = this.nm, nf = this.nf, fk = this.fk;
-    let piece = false;
-    for (let j = 0; j < nm; j++) if (mt[j] !== 7) { piece = true; break; }
-    if (!piece) return CLOCK_INF;                   // a king alone (its pawns stand still) gives no check
-    // pliesFor(m, f) <= limit exactly when max(m, f + (materToMove ? 1 : 0), 1) <= most
-    const materToMove = pos.side === R.mater, most = materToMove ? (limit + 1) >> 1 : limit >> 1;
-    const maxF = materToMove ? most - 1 : most;
-    let known = R.placements.get(this.placement);
-    if (!known) {
-      if (R.placements.size >= 300000) R.placements.clear();
-      known = new Int16Array(64 * 5).fill(-1); R.placements.set(this.placement, known);
-    }
-    if (most < 1) return CLOCK_INF;
-    const dK = R.dist[0], kings = R.byDistance[fk] || kingOrder(R, fk), nk = kings.length, row = fk * 64;
-    let rest = null;
-    for (let q = 0; q < nk; q++) {
-      const k = kings[q], fK = dK[row + k];
-      if (fK > maxF) break;                          // the rest are as far or farther
-      let check = known[k];
-      if (check === -1) {
-        check = CLOCK_INF;
-        for (let j = 0; j < nm; j++) if (mt[j] !== 7) { const c = coverOf(R, mt[j], ms[j], k)[1]; if (c < check) check = c; }
-        known[k] = check;
-      }
-      if (check > most) continue;
-      const n = R.targets[k].length, full = (1 << n) - 1;
-      if (known[64 + k] === -1) {
-        let a = 0, b = 0, c3 = 0;                      // the three dearest single flights
-        for (let i = 1; i < n; i++) {
-          let m = CLOCK_INF;
-          for (let j = 0; j < nm; j++) { const c = coverOf(R, mt[j], ms[j], k)[1 << i]; if (c < m) m = c; }
-          if (m > a) { c3 = b; b = a; a = m; } else if (m > b) { c3 = b; b = m; } else if (m > c3) c3 = m;
-        }
-        known[64 + k] = a; known[192 + k] = b; known[256 + k] = c3;
-      }
-      const single = nf === 0 ? known[64 + k] : nf === 1 ? known[192 + k] : nf === 2 ? known[256 + k] : 0;
-      if (single > most) continue;
-      if (nf === 0) {
-        let net = known[128 + k];
-        if (net === -1) { net = materCover(R, mt, ms, nm, k, full); known[128 + k] = net; }
-        const p = pliesFor(net, fK, materToMove);
-        if (p <= limit) return p;
-      } else if (nf === 1) {
-        // one defending piece: it takes no flight, or flight i (the mater's cover of the rest is
-        // kept per placement)
-        let net = known[128 + k];
-        if (net === -1) { net = materCover(R, mt, ms, nm, k, full); known[128 + k] = net; }
-        let p = pliesFor(net, fK, materToMove);
-        if (p <= limit) return p;
-        if (!rest) {
-          rest = R.blocked.get(this.placement);
-          if (!rest) {
-            if (R.blocked.size >= 50000) R.blocked.clear();
-            rest = new Int16Array(64 * 9).fill(-1); R.blocked.set(this.placement, rest);
-          }
-        }
-        const c = blockerCost(R, this.ft[0], this.fs[0], k);
-        for (let i = 1; i < n; i++) {
-          if (c[i] >= CLOCK_INF || pliesFor(check, fK + c[i], materToMove) > limit) continue;
-          let v = rest[k * 9 + i];
-          if (v === -1) { v = materCover(R, mt, ms, nm, k, full & ~(1 << i)); rest[k * 9 + i] = v; }
-          p = pliesFor(v, fK + c[i], materToMove);
-          if (p <= limit) return p;
-        }
-      } else {
-        // the defending pieces may stand on flights instead, each on one, paid in its own moves
-        const costs = [];
-        for (let j = 0; j < nf; j++) costs.push(blockerCost(R, this.ft[j], this.fs[j], k));
-        let found = CLOCK_INF;
-        const place = (j, taken, f) => {
-          if (found <= limit) return;
-          if (j === nf) { const p = pliesFor(materCover(R, mt, ms, nm, k, full & ~taken), f, materToMove); if (p < found) found = p; return; }
-          place(j + 1, taken, f);
-          const c = costs[j];
-          for (let i = 1; i < n; i++)
-            if (!(taken & (1 << i)) && c[i] < CLOCK_INF && pliesFor(check, f + c[i], materToMove) <= limit) place(j + 1, taken | (1 << i), f + c[i]);
-        };
-        place(0, 0, fK);
-        if (found <= limit) return found;
-      }
-    }
-    return CLOCK_INF;
-  }
 }
 
 

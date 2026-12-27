@@ -340,45 +340,45 @@ pub const MOVE_STRIDE: usize = 256;
 #[derive(Clone, Copy, Default)]
 pub struct Ctx { pub king: usize, pub checks: u8, ev: u64, pin: u64 }
 
-/// (computeContext)
+/// The enemy sliders on a line with the king: with nothing between a check, with exactly one piece
+/// between, ours, a pin; no slider's rays are looked up. (computeContext)
 pub(crate) fn compute_context(pos: &Position) -> Ctx {
     let t = tables();
     let (us, them, b) = (pos.side, pos.side ^ WHITE, &pos.bb);
     let k = pos.king_square(us);
     let occ = pos.occupied();
-    let rq = b[(them | ROOK) as usize] | b[(them | QUEEN) as usize];
-    let bq = b[(them | BISHOP) as usize] | b[(them | QUEEN) as usize];
+    let q = b[(them | QUEEN) as usize];
     let pawn_from = if us == WHITE { &t.white_pawn_attacks } else { &t.black_pawn_attacks };
-    let check = (t.knight[k] & b[(them | KNIGHT) as usize]) | (pawn_from[k] & b[(them | PAWN) as usize])
-        | (t.rook_attacks(k, occ) & rq) | (t.bishop_attacks(k, occ) & bq);
-    let (checks, ev) = if check == 0 { (0, !0u64) }
-        else if check & (check - 1) == 0 { let c = lsb(check); (1, t.between[k][c] | bit(c)) }
-        else { (2, 0) };
+    let mut check = (t.knight[k] & b[(them | KNIGHT) as usize]) | (pawn_from[k] & b[(them | PAWN) as usize]);
     let mut pin = 0;
-    let mut sn = (t.rook_empty[k] & rq) | (t.bishop_empty[k] & bq);
+    let mut sn = (t.rook_empty[k] & (b[(them | ROOK) as usize] | q)) | (t.bishop_empty[k] & (b[(them | BISHOP) as usize] | q));
     while sn != 0 {
-        let s = lsb(sn); sn &= sn - 1;
+        let s = lsb(sn);
         let bl = t.between[k][s] & occ;
-        if bl != 0 && bl & (bl - 1) == 0 && bl & b[us as usize] != 0 { pin |= bl; }
+        if bl == 0 { check |= bit(s); } else if bl & (bl - 1) == 0 { pin |= bl & b[us as usize]; }
+        sn &= sn - 1;
     }
+    let (checks, ev) = if check == 0 { (0, !0u64) }
+        else if check & (check - 1) == 0 { (1, t.between[k][lsb(check)] | check) }
+        else { (2, 0) };
     Ctx { king: k, checks, ev, pin }
 }
 
-/// May the king on king_sq castle with its rook on rook_sq right now? (castlingLegal)
-fn castling_legal(pos: &Position, king_sq: usize, rook_sq: usize) -> bool {
-    let them = pos.side ^ WHITE;
-    let king_side = rook_sq > king_sq;
-    let rank = king_sq & 56;
-    let king_to = rank | if king_side { 6 } else { 2 };
-    let rook_to = rank | if king_side { 5 } else { 3 };
-    let (kl, kh) = (king_sq.min(king_to), king_sq.max(king_to));
-    let (rl, rh) = (rook_sq.min(rook_to), rook_sq.max(rook_to));
-    for sq in kl..=kh { if pos.board[sq] != 0 && sq != king_sq && sq != rook_sq { return false; } }
-    for sq in rl..=rh { if pos.board[sq] != 0 && sq != king_sq && sq != rook_sq { return false; } }
-    let occ = pos.occupied();
-    for sq in kl..=kh { if attacked_by(pos, sq, them, occ) { return false; } }
-    let after = (occ & !bit(king_sq) & !bit(rook_sq)) | bit(king_to) | bit(rook_to);
-    !attacked_by(pos, king_to, them, after)
+/// Is the way free for the king on king_sq to castle with its rook on rook_sq? (castlingOpen)
+fn castling_open(king_sq: usize, rook_sq: usize, occ: u64) -> bool {
+    let (t, king_side, rank) = (tables(), rook_sq > king_sq, king_sq & 56);
+    let (king_to, rook_to) = if king_side { (rank | 6, rank | 5) } else { (rank | 2, rank | 3) };
+    let way = t.between[king_sq & 63][king_to] | t.between[rook_sq & 63][rook_to] | bit(king_to) | bit(rook_to);
+    way & occ & !bit(king_sq) & !bit(rook_sq) == 0
+}
+/// And safe? attacks: what the enemy attacks with the king off the board; the king is not in check.
+/// (castlingSafe)
+fn castling_safe(pos: &Position, king_sq: usize, rook_sq: usize, occ: u64, attacks: u64) -> bool {
+    let (t, king_side, rank, them) = (tables(), rook_sq > king_sq, king_sq & 56, pos.side ^ WHITE);
+    let (king_to, rook_to) = if king_side { (rank | 6, rank | 5) } else { (rank | 2, rank | 3) };
+    if (t.between[king_sq & 63][king_to] | bit(king_to)) & attacks != 0 { return false; }
+    let after = (occ & !bit(king_sq) & !bit(rook_sq)) | bit(king_to) | bit(rook_to);   // the rook may have stood in a rook's way
+    t.rook_attacks(king_to, after) & (pos.bb[(them | ROOK) as usize] | pos.bb[(them | QUEEN) as usize]) == 0
 }
 
 /// Every square attacked by `by` with the board occupied as `occ`. (enemyAttacks)
@@ -445,19 +445,22 @@ fn king_targets(pos: &Position, from: usize, ctx: &Ctx) -> u64 {
     let t = tables();
     let (us, them, b) = (pos.side, pos.side ^ WHITE, &pos.bb);
     let occ = pos.occupied();
-    {
-        let mut targets = 0;
-        let c = t.king[from & 63] & !b[us as usize];
-        if c != 0 { targets = c & !enemy_attacks(pos, them, occ & !bit(from)); }
-        if pos.castling != 0 && ctx.checks == 0 {
-            let rank = from & 56;
-            let rook = us | ROOK;
-            for sq in rank..rank + 8 {
-                if pos.board[sq] == rook && pos.castling & pos.rights_at[sq] != 0 && castling_legal(pos, from, sq) { targets |= bit(sq); }
-            }
+    let (mut targets, mut castles) = (t.king[from & 63] & !b[us as usize], 0);
+    if pos.castling != 0 && ctx.checks == 0 {
+        let mut rooks = b[(us | ROOK) as usize] & (0xff << (from & 56));
+        while rooks != 0 {
+            let sq = lsb(rooks); rooks &= rooks - 1;
+            if pos.castling & pos.rights_at[sq] != 0 && castling_open(from, sq, occ) { castles |= bit(sq); }
         }
-        targets
     }
+    if targets | castles == 0 { return 0; }
+    let attacks = enemy_attacks(pos, them, occ & !bit(from));
+    targets &= !attacks;
+    while castles != 0 {
+        let sq = lsb(castles); castles &= castles - 1;
+        if castling_safe(pos, from, sq, occ, attacks) { targets |= bit(sq); }
+    }
+    targets
 }
 
 /// The flags of the move from → to for a piece of type `ty`. (flagsOf)
@@ -626,12 +629,40 @@ pub(crate) fn unmake(pos: &mut Position, u: &Undo) {
     pos.halfmove = u.halfmove;
 }
 
+/// How many legal moves there are, each promotion counted: the pawns that are not pinned all at once,
+/// the other pieces' targets counted, no move written down. (countLegalMoves)
+fn count_legal_moves(pos: &Position) -> u64 {
+    let ctx = compute_context(pos);
+    let (us, b, last) = (pos.side, &pos.bb, RANK_1 | RANK_8);
+    let (mut own, mut n) = (b[us as usize], 0);
+    if pos.ep == NO_SQUARE {
+        let pawns = b[(us | PAWN) as usize] & !ctx.pin;
+        let (empty, enemies, white) = (!pos.occupied(), b[(us ^ WHITE) as usize], us == WHITE);
+        let ahead = |w: u64| if white { w << 8 } else { w >> 8 };
+        let (up, third) = (ahead(pawns), if white { RANK_1 << 16 } else { RANK_1 << 40 });
+        let one = up & empty;
+        let two = ahead(one & third) & empty & ctx.ev;
+        let (west, east) = ((up >> 1) & !FILE_H & enemies & ctx.ev, (up << 1) & !FILE_A & enemies & ctx.ev);
+        let step = one & ctx.ev;
+        n = step.count_ones() + two.count_ones() + west.count_ones() + east.count_ones();
+        if (step | west | east) & last != 0 { n += 3 * ((step & last).count_ones() + (west & last).count_ones() + (east & last).count_ones()); }
+        own &= !pawns;
+    }
+    while own != 0 {
+        let from = lsb(own); own &= own - 1;
+        let targets = legal_targets(pos, from, &ctx);
+        n += targets.count_ones();
+        if pos.board[from] & 7 == PAWN { n += 3 * (targets & last).count_ones(); }
+    }
+    n as u64
+}
+
 /// Number of leaf positions after `depth` plies, promotions counted separately.
 pub fn perft(pos: &Position, depth: u32) -> u64 {
     fn walk(p: &mut Position, left: u32) -> u64 {
+        if left == 1 { return count_legal_moves(p); }
         let mut moves = [0u32; MOVE_STRIDE];
         let n = generate_legal_moves(p, &mut moves);
-        if left == 1 { return moves[..n].iter().map(|&m| if (m >> 12) & FLAG_PROMO != 0 { 4 } else { 1 }).sum(); }
         let mut nodes = 0;
         for &m in &moves[..n] {
             let choices = if (m >> 12) & FLAG_PROMO != 0 { 4 } else { 1 };

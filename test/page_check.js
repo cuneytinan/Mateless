@@ -171,7 +171,7 @@ const fail = [];
   if (!await page.evaluate(() => { const r = document.getElementById('code').getBoundingClientRect(); return r.top >= -20 && r.top < innerHeight; }))
     fail.push('the lock tab\'s "In your own code" link does not scroll there');
 
-  // the Engine tab's downloads of the simple arbiter, both versions
+  // the Engine tab's downloads of the arbiter, both versions
   const arbiterZip = await page.getAttribute('#dl-arbiterzip', 'href');
   if (!/mateless-arbiter\.zip$/.test(arbiterZip || '')) fail.push('the Engine tab has no download of mateless-arbiter.zip');
   const arbiterFullZip = await page.getAttribute('#dl-arbiterfullzip', 'href');

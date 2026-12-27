@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Writes the arbiter in every language, arbiter/ (the fast version) and arbiter-full/ (the full one), from one source:
+
+    python3 tools/arbiter/build.py [language ...]            writes them (needs pycparser; to format their files also
+                                                             gofmt, zig and crystal)
+    python3 tools/arbiter/build.py --check [language ...]    says which files are not what this would write
+
+source/      the arbiter, in the part of C99 that every language can say: 1_board (the board, bitboards, magic
+             bitboards, moves made and taken back, hashing), 2_lock (the lock detector), 3_search (the searches and the
+             clock), 4_game (reading a FEN, a game); 0_platform and 5_interface are C's own. #if FULL marks what only
+             the full version has.
+translator/  front.py reads the source into a typed tree; back.py writes it out, and each language says how it differs:
+             where it has no 64-bit integers halves.py makes two halves of every set, where it has no loops
+             functional.py makes functions of them.
+tests/       each language's test."""
+import filecmp, os, sys, tempfile
+HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE+'/translator'); sys.dont_write_bytecode=True
+MODULES={'c99':['c'],'cpp_go':['cpp','go'],'csharp':['csharp'],'crystal_pascal':['crystal','pascal'],'elixir':['elixir'],'haskell':['haskell'],
+         'java':['java'],'javascript':['javascript','typescript'],'kotlin_scala':['kotlin','scala'],'ocaml':['ocaml'],'python':['python'],
+         'ruby_php_lua':['ruby','php','lua'],'rust':['rust'],'swift_dart':['swift','dart'],'zig_nim':['zig','nim']}
+def main(args):
+    import files
+    check='--check' in args; wanted=[a for a in args if a!='--check']; known=sum(MODULES.values(),[])
+    for a in wanted:
+        if a not in known: sys.exit('no such language: '+a+' ('+', '.join(sorted(known))+')')
+    real=dict(files.OUT); tmp=tempfile.TemporaryDirectory()
+    if check:
+        for v in files.OUT: files.OUT[v]=f'{tmp.name}/{v}/'
+    count=stale=0
+    for name,languages in MODULES.items():
+        if wanted and not set(wanted)&set(languages): continue
+        for v in files.VERSIONS: __import__(name).make(v)
+        if check:
+            for v in files.VERSIONS:
+                for folder,_,names in os.walk(files.OUT[v]):
+                    for f in names:
+                        path=os.path.join(folder,f); at=os.path.relpath(path,files.OUT[v]); other=real[v]+at
+                        if at.split('/')[0] in languages:
+                            count+=1
+                            if not os.path.exists(other) or not filecmp.cmp(path,other,False): stale+=1; print(os.path.relpath(other,files.ROOT)+' is out of date: run python3 tools/arbiter/build.py')
+        else: print(' '.join(languages))
+    if check: print(f'{count} files, {stale} out of date'); return 1 if stale else 0
+if __name__=='__main__': sys.exit(main(sys.argv[1:]))

@@ -1,15 +1,14 @@
--- Tests Arbiter.hs on ../positions.tsv, ../games.tsv and ../perft.tsv:
+-- Tests Mateless.hs on ../positions.tsv, ../games.tsv and ../perft.tsv:
 --   ghc -O2 -o test Test.hs && ./test [the folder of the three files]
 module Main (main) where
 
 import Control.Monad (unless)
-import Data.Char (ord, toLower)
-import Data.Maybe (catMaybes, isJust)
+import Data.Char (ord)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import System.IO (IOMode(ReadMode), hGetContents, hSetEncoding, openFile, utf8)
 
-import Arbiter
+import Mateless
 
 -- | One answer against the file's: what is wrong, if anything is.
 check :: String -> String -> String -> String -> [String]
@@ -22,58 +21,71 @@ splitOn c text = case break (== c) text of
   (field, [])       -> [field]
 
 -- | What was read, as the file writes it: the files of the rooks that may castle, en passant, the clock.
-readAs :: Position -> String
-readAs p = unwords [if null files then "-" else files, maybe "-" name (enPassant p), show (halfmove p)]
+readAs :: Position -> IO String
+readAs p = do
+  squares <- castlingRooks p
+  ep <- enPassantSquare p
+  clock <- halfmoveClock p
+  let files = concat (zipWith letter [0 :: Int ..] squares)
+  return (unwords [if null files then "-" else files, maybe "-" name ep, show clock])
   where
-    files = concat (zipWith letter [0 :: Int ..] (rooks p))
     letter i = maybe "" (\sq -> [(if i < 2 then "ABCDEFGH" else "abcdefgh") !! (sq `mod` 8)])
     name sq = ("abcdefgh" !! (sq `mod` 8)) : show (sq `div` 8 + 1)
 
 proofAs :: Proof -> String
 proofAs proof
-  | proven proof == (reason proof `elem` [Mate, Horizon, Budget]) = "proven and reason disagree"
-  | otherwise = map toLower (show (reason proof)) ++ " " ++ show (nodes proof)
+  | proofProven proof /= (proofReason proof <= RULES) = "proven and reason disagree"
+  | otherwise = reasonNames !! proofReason proof ++ " " ++ show (proofMoves proof)
 
-readMove :: String -> Move
-readMove m = Move (square m) (square (drop 2 m)) (if length m > 4 then Just (m !! 4) else Nothing)
+-- | Plays the move the file writes as e2e4 or e7e8q.
+playText :: Game -> String -> IO Bool
+playText g m = play g (square m) (square (drop 2 m)) (case drop 4 m of { "q" -> QUEEN; "r" -> ROOK; "b" -> BISHOP; "n" -> KNIGHT; _ -> 0 })
   where square s = ord (head s) - ord 'a' + 8 * (ord (s !! 1) - ord '1')
 
-testPosition :: [String] -> [String]
-testPosition f = case readFen (take 1 mode == ["strict"]) fen of
-  Left why -> check fen "read" (f !! 2) why
-  Right p  -> check fen "read" (f !! 2) (readAs p)
-    ++ concat [ check fen side expected (proofAs (cannotBeMated p (side == "White") moveRule))
-              | (side, expected) <- zip ["White", "Black"] (drop 3 f) ]
+testPosition :: Search -> [String] -> IO [String]
+testPosition search f = readFen (take 1 mode == ["strict"]) fen >>= either (return . check fen "read" (f !! 2)) (\p -> do
+  text <- readAs p
+  answers <- mapM (\(side, expected) -> do
+    proof <- cannotBeMated search p (side == "White") moveRule
+    return (check fen side expected (proofAs proof))) (zip ["White", "Black"] (drop 3 f))
+  return (check fen "read" (f !! 2) text ++ concat answers))
   where
     fen = head f
     mode = words (f !! 1)   -- "loose 150": asked under the 75-move rule
     moveRule = sum (map read (drop 1 mode))
 
-testGame :: [String] -> [String]
-testGame f = case readFen True fen of
-  Left why -> check fen "read" "a position" why
-  Right p ->
-    let start = newGame (take 2 (f !! 1) == "50") (last (f !! 1) == '3') p
-        moves = if f !! 2 == "-" then [] else words (f !! 2)
-        played = scanl (\g m -> g >>= (`play` readMove m)) (Just start) moves
-        games = catMaybes played
-        end = last games
-        down white = maybe "-1" show (downAt end white)
-    in ["wrong: " ++ fen ++ ": a1a1 was played" | isJust (play start (readMove "a1a1"))]
-       ++ ["wrong: " ++ fen ++ ": a move was refused" | length games < length played]
-       ++ [ "wrong: " ++ fen ++ ": a move after the end was played" | show (result end) /= "ongoing"
-          , any (isJust . play end) (legalMoves (position end)) ]
-       ++ check fen "repetitions" (f !! 3) (concatMap (show . repetitions) games)
-       ++ check fen "claims" (f !! 4) (map (\g -> if canClaim g then '1' else '0') games)
-       ++ check fen "result" (f !! 5) (show (result end))
-       ++ check fen "White down at" (f !! 6) (down True)
-       ++ check fen "Black down at" (f !! 7) (down False)
-       ++ check fen "White's flag falls" (f !! 8) (show (verdict end True False))
-       ++ check fen "Black resigns" (f !! 9) (show (verdict end False True))
+testGame :: [String] -> IO [String]
+testGame f = readFen True fen >>= either (return . check fen "read" "a position") (\p -> do
+  g <- newGame p (take 2 (f !! 1) == "50") (last (f !! 1) == '3')
+  let moves = if f !! 2 == "-" then [] else words (f !! 2)
+      note = do { n <- repetitions g; claim <- canClaim g; return (show n, if claim then '1' else '0') }
+  wrongly <- playText g "a1a1"
+  first <- note
+  steps <- mapM (\m -> do { ok <- playText g m; now <- note; return (ok, now) }) moves
+  end <- result g
+  left <- position g >>= legalMoves
+  late <- if end /= ONGOING && not (null left) then play g (head left `mod` 64) (head left `div` 64 `mod` 64) 0 else return False
+  let notes = first : map snd steps
+  white <- downAt g True
+  black <- downAt g False
+  onTime <- verdict g True False
+  resigned <- verdict g False True
+  return (["wrong: " ++ fen ++ ": a1a1 was played" | wrongly]
+    ++ ["wrong: " ++ fen ++ ": a move was refused" | not (all fst steps)]
+    ++ ["wrong: " ++ fen ++ ": a move after the end was played" | late]
+    ++ check fen "repetitions" (f !! 3) (concatMap fst notes)
+    ++ check fen "claims" (f !! 4) (map snd notes)
+    ++ check fen "result" (f !! 5) (resultNames !! end)
+    ++ check fen "White down at" (f !! 6) (show white)
+    ++ check fen "Black down at" (f !! 7) (show black)
+    ++ check fen "White's flag falls" (f !! 8) (resultNames !! onTime)
+    ++ check fen "Black resigns" (f !! 9) (resultNames !! resigned)))
   where fen = head f
 
-testPerft :: [String] -> [String]
-testPerft f = check (head f) "perft" (f !! 2) (either id (\p -> show (perft p (read (f !! 1)))) (readFen False (head f)))
+testPerft :: [String] -> IO [String]
+testPerft f = readFen False (head f) >>= either (return . check (head f) "read" "a position") (\p -> do
+  n <- perft p (read (f !! 1))
+  return (check (head f) "perft" (f !! 2) (show n)))
 
 main :: IO ()
 main = do
@@ -88,7 +100,11 @@ main = do
   positions <- readLines "positions.tsv"
   games <- readLines "games.tsv"
   perfts <- readLines "perft.tsv"
-  let wrong = concatMap testPosition positions ++ concatMap testGame games ++ concatMap testPerft perfts
+  search <- newSearch
+  a <- mapM (testPosition search) positions
+  b <- mapM testGame games
+  c <- mapM testPerft perfts
+  let wrong = concat (a ++ b ++ c)
   mapM_ putStrLn (take 10 wrong)
   putStrLn ("haskell: " ++ show (length positions) ++ " positions, " ++ show (length games) ++ " games, "
     ++ show (length perfts) ++ " perfts, " ++ show (length wrong) ++ " wrong")

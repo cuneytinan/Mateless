@@ -11,7 +11,7 @@ for file in positions.tsv games.tsv perft.tsv; do ln -s "$here/$file" "$tmp/$fil
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 CRYSTAL_CACHE_DIR="$tmp/.crystal" CARGO_TARGET_DIR="$tmp/target"
 
 has() { command -v "$1" >/dev/null 2>&1; }
-lua=$(for l in lua5.4 lua5.3 lua; do has $l && { echo $l; break; }; done)
+lua=$(for l in lua5.4 lua; do has $l && { echo $l; break; }; done)
 passed=0 failed=0 skipped=""
 
 # run <folder> <tool that must be installed> <commands, run inside the copied folder>
@@ -26,28 +26,28 @@ run() {
   fi
 }
 
-run c          cc       'cc -std=c99 -O2 -o test test.c arbiter.c lock.c && ./test'
+run c          cc       'cc -std=c99 -O2 -o test test.c mateless.c && ./test'
 run cpp        c++      'c++ -std=c++17 -O2 -o test test.cpp && ./test'
 run csharp     dotnet   'dotnet run -c Release'
 run crystal    crystal  'crystal run --release test.cr'
 run dart       dart     'dart run test.dart'
-run elixir     elixir   'elixir -r lock.ex -r arbiter.ex test.exs'
+run elixir     elixir   'elixir -r mateless.ex test.exs'
 run go         go       'go test -v'
 run haskell    ghc      'ghc -O2 -outputdir build -o test Test.hs && ./test'
-run java       javac    'javac Lock.java Arbiter.java Test.java && java Test'
+run java       javac    'javac Mateless.java Test.java && java Test'
 run javascript node     'node test.mjs'
-run kotlin     kotlinc  'kotlinc Lock.kt Arbiter.kt Test.kt -include-runtime -d arbiter.jar && java -jar arbiter.jar'
+run kotlin     kotlinc  'kotlinc Mateless.kt Test.kt -include-runtime -d mateless.jar && java -jar mateless.jar'
 run lua        "$lua"   '$lua test.lua'
 run nim        nim      'nim c -d:release --hints:off --nimcache:nimcache -o:test test.nim && ./test'
-run ocaml      ocamlopt 'ocamlopt -o test lock.mli lock.ml arbiter.mli arbiter.ml test.ml && ./test'
-run pascal     fpc      'fpc -O2 test.pas && ./test'
+run ocaml      ocamlopt 'ocamlopt -O3 -unsafe -inline 200 -o test mateless.mli mateless.ml test.ml && ./test'
+run pascal     fpc      'fpc -O3 test.pas && ./test'
 run php        php      'php test.php'
 run python     python3  'python3 test.py'
 run ruby       ruby     'ruby test.rb'
 run rust       cargo    'cargo test --release -q -- --nocapture'
 # (Scala 3.5 and later run a class with `scala run -M`; the older runner takes it as `scala -cp . Test`.)
-run scala      scalac   'scalac -d . Lock.scala Arbiter.scala Test.scala && if scala -cp . Test > run.log 2>&1 || ! grep -q sub-command run.log; then cat run.log; grep -q " 0 wrong" run.log; else scala run --server=false -cp . -M Test; fi'
-run swift      swiftc   'swiftc -O -o test Lock.swift Arbiter.swift Test.swift && ./test'
+run scala      scalac   'scalac -d . Mateless.scala Test.scala && if scala -cp . Test > run.log 2>&1 || ! grep -q sub-command run.log; then cat run.log; grep -q " 0 wrong" run.log; else scala run --server=false -cp . -M Test; fi'
+run swift      swiftc   'swiftc -O -o test Mateless.swift Test.swift && ./test'
 run typescript node     'node test.ts'
 run zig        zig      'zig run -O ReleaseFast --cache-dir zig-cache test.zig'
 

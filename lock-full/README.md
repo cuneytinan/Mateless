@@ -4,7 +4,7 @@ The lock detector of [Mateless](https://github.com/cuneytinan/Mateless)'s full v
 simplest form, in 23 languages, the same ones as the fast version's
 ([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)). Each is 600 to 1,000 lines (Rust,
 as rustfmt lays it out, 1,170) and uses its language's standard library only. All of them are the same
-algorithm, line for line, and all give the answers of Mateless's full version on the 66,100 positions
+algorithm, line for line, and all give the answers of Mateless's full version on the 66,903 positions
 of `positions.tsv`.
 
 [Türkçe](README.tr.md) · [The fast version](https://github.com/cuneytinan/Mateless/tree/main/lock)
@@ -137,7 +137,7 @@ integers and refuses to build it; there, call the JavaScript version.
 same answer, but the answer means nothing.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each test answers both sides for
-every position and prints `<language>: 66100 positions, 0 wrong`.
+every position and prints `<language>: 66903 positions, 0 wrong`.
 
 ## How it was tested
 
@@ -160,9 +160,11 @@ the Mateless repository (`lockCannotMate`). The positions are:
 - the stalemated flagged side: one or two positions of each kind (the one move a king's step, a
   push, a double step, a capture, a check, or a move that ends the game at once; the mater with or
   without bishops, with a promotion or a double step among its moves), from chasolver's list of 19
-  November and positions a move or two on, with their mirror images and near misses.
+  November and positions a move or two on, with their mirror images and near misses;
+- locks with two or three open pairs, made by pulling apart the rams of locks with one, and near
+  misses: no other position here decides that rule for more than one pair.
 
-Of the 38,403 answers "can never be mated", 31,113 are the fast version's. The rest come from the
+Of the 39,306 answers "can never be mated", 31,113 are the fast version's. The rest come from the
 rules added here:
 
 | rule | answers |
@@ -171,8 +173,8 @@ rules added here:
 | the new level: twin bishops, the stalemate guard, the check seed | 5,663 |
 | the forced step | 618 |
 | boxed knights, rooks and queens (466 of them with a still bishop or a king among the walls) | 580 |
-| the stalemated flagged side | 112 |
-| open pawn pairs | 92 |
+| the stalemated flagged side | 114 |
+| open pawn pairs (585 of them with two pairs, 300 with three) | 993 |
 | the stuck mater | 78 |
 
 The first 20 languages also give Mateless's answers on 183,461 other positions, on 206,149 positions

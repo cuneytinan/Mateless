@@ -553,56 +553,54 @@ function computeContext(pos, ctx) {
   const us = pos.side, them = us ^ WHITE, lo = pos.lo, hi = pos.hi;
   const k = pos.kingSquare(us), i = 2 * k;
   const occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
-  const rqLo = lo[them | ROOK] | lo[them | QUEEN], rqHi = hi[them | ROOK] | hi[them | QUEEN];
-  const bqLo = lo[them | BISHOP] | lo[them | QUEEN], bqHi = hi[them | BISHOP] | hi[them | QUEEN];
   const pawnFrom = us === WHITE ? WHITE_PAWN_ATTACKS : BLACK_PAWN_ATTACKS;
-  const r = rookIndex(k, occLo, occHi), b = bishopIndex(k, occLo, occHi);
-  const checkLo = (KNIGHT_STEPS[i] & lo[them | KNIGHT]) | (pawnFrom[i] & lo[them | PAWN]) |
-                  (ROOK_LO[r] & rqLo) | (BISHOP_LO[b] & bqLo);
-  const checkHi = (KNIGHT_STEPS[i + 1] & hi[them | KNIGHT]) | (pawnFrom[i + 1] & hi[them | PAWN]) |
-                  (ROOK_HI[r] & rqHi) | (BISHOP_HI[b] & bqHi);
-  ctx.king = k;
-  if (!(checkLo | checkHi)) {
-    ctx.checks = 0; ctx.evLo = -1; ctx.evHi = -1;
-  } else if (isSingle(checkLo, checkHi)) {
-    const c = firstSquare(checkLo, checkHi), j = 2 * (64 * k + c);
-    ctx.checks = 1; ctx.evLo = BETWEEN[j] | SQ_LO[c]; ctx.evHi = BETWEEN[j + 1] | SQ_HI[c];
-  } else {
-    ctx.checks = 2; ctx.evLo = 0; ctx.evHi = 0;
-  }
-  // Pins: an enemy slider on a line with the king, with exactly one piece between, ours.
+  let checkLo = (KNIGHT_STEPS[i] & lo[them | KNIGHT]) | (pawnFrom[i] & lo[them | PAWN]);
+  let checkHi = (KNIGHT_STEPS[i + 1] & hi[them | KNIGHT]) | (pawnFrom[i + 1] & hi[them | PAWN]);
+  // The enemy sliders on a line with the king: with nothing between a check, with exactly one
+  // piece between, ours, a pin. No slider's rays are looked up.
   let pinLo = 0, pinHi = 0;
-  let snLo = (ROOK_EMPTY_LO[k] & rqLo) | (BISHOP_EMPTY_LO[k] & bqLo);
-  let snHi = (ROOK_EMPTY_HI[k] & rqHi) | (BISHOP_EMPTY_HI[k] & bqHi);
+  let snLo = (ROOK_EMPTY_LO[k] & (lo[them | ROOK] | lo[them | QUEEN])) | (BISHOP_EMPTY_LO[k] & (lo[them | BISHOP] | lo[them | QUEEN]));
+  let snHi = (ROOK_EMPTY_HI[k] & (hi[them | ROOK] | hi[them | QUEEN])) | (BISHOP_EMPTY_HI[k] & (hi[them | BISHOP] | hi[them | QUEEN]));
   while (snLo | snHi) {
     let s;
     if (snLo) { s = lowestBit(snLo); snLo &= snLo - 1; } else { s = 32 + lowestBit(snHi); snHi &= snHi - 1; }
     const j = 2 * (64 * k + s), bl = BETWEEN[j] & occLo, bh = BETWEEN[j + 1] & occHi;
-    if (isSingle(bl, bh) && ((bl & lo[us]) | (bh & hi[us]))) { pinLo |= bl; pinHi |= bh; }
+    if (!(bl | bh)) { checkLo |= SQ_LO[s]; checkHi |= SQ_HI[s]; }
+    else if (isSingle(bl, bh)) { pinLo |= bl & lo[us]; pinHi |= bh & hi[us]; }
   }
+  ctx.king = k;
   ctx.pinLo = pinLo; ctx.pinHi = pinHi;
+  if (!(checkLo | checkHi)) {
+    ctx.checks = 0; ctx.evLo = -1; ctx.evHi = -1;
+  } else if (isSingle(checkLo, checkHi)) {
+    const j = 2 * (64 * k + firstSquare(checkLo, checkHi));
+    ctx.checks = 1; ctx.evLo = BETWEEN[j] | checkLo; ctx.evHi = BETWEEN[j + 1] | checkHi;
+  } else {
+    ctx.checks = 2; ctx.evLo = 0; ctx.evHi = 0;
+  }
 }
 
-/** May the king on kingSq castle with its rook on rookSq right now? The rights are checked by
-    the caller. It needs:
-    – every square the king or the rook passes over or lands on to be empty, apart from the
-      king and the rook themselves;
-    – no square of the king's path, its start and its destination included, to be attacked,
-      with king and rook still standing where they are;
-    – the king not to be attacked on its destination after the castle. */
-function castlingLegal(pos, kingSq, rookSq) {
-  const us = pos.side, them = us ^ WHITE, board = pos.board, lo = pos.lo, hi = pos.hi;
+/** Is the way free for the king on kingSq to castle with its rook on rookSq: every square the king
+    or the rook passes over or lands on empty, apart from the king and the rook themselves? The
+    rights are checked by the caller. */
+function castlingOpen(kingSq, rookSq, occLo, occHi) {
   const kingSide = rookSq > kingSq, rank = kingSq & 56;
   const kingTo = rank | (kingSide ? 6 : 2), rookTo = rank | (kingSide ? 5 : 3);
-  const kingLow = Math.min(kingSq, kingTo), kingHigh = Math.max(kingSq, kingTo);
-  const rookLow = Math.min(rookSq, rookTo), rookHigh = Math.max(rookSq, rookTo);
-  for (let sq = kingLow; sq <= kingHigh; sq++) if (board[sq] && sq !== kingSq && sq !== rookSq) return false;
-  for (let sq = rookLow; sq <= rookHigh; sq++) if (board[sq] && sq !== kingSq && sq !== rookSq) return false;
-  const occLo = lo[0] | lo[8], occHi = hi[0] | hi[8];
-  for (let sq = kingLow; sq <= kingHigh; sq++) if (attackedBy(pos, sq, them, occLo, occHi)) return false;
-  const afterLo = (occLo & ~SQ_LO[kingSq] & ~SQ_LO[rookSq]) | SQ_LO[kingTo] | SQ_LO[rookTo];
-  const afterHi = (occHi & ~SQ_HI[kingSq] & ~SQ_HI[rookSq]) | SQ_HI[kingTo] | SQ_HI[rookTo];
-  return !attackedBy(pos, kingTo, them, afterLo, afterHi);
+  const i = 2 * (64 * kingSq + kingTo), j = 2 * (64 * rookSq + rookTo);
+  return ((BETWEEN[i] | BETWEEN[j] | SQ_LO[kingTo] | SQ_LO[rookTo]) & occLo & ~SQ_LO[kingSq] & ~SQ_LO[rookSq] |
+          (BETWEEN[i + 1] | BETWEEN[j + 1] | SQ_HI[kingTo] | SQ_HI[rookTo]) & occHi & ~SQ_HI[kingSq] & ~SQ_HI[rookSq]) === 0;
+}
+/** And safe: no square of the king's path, its destination included, attacked (enemyAttacks has just
+    run with the king off the board; a king not in check stands in no slider's way, so the squares
+    beyond it are the same), and the king not attacked on its destination by a rook or queen whose
+    way the castling rook stood in? */
+function castlingSafe(pos, kingSq, rookSq, occLo, occHi) {
+  const them = pos.side ^ WHITE, lo = pos.lo, hi = pos.hi, kingSide = rookSq > kingSq, rank = kingSq & 56;
+  const kingTo = rank | (kingSide ? 6 : 2), rookTo = rank | (kingSide ? 5 : 3), i = 2 * (64 * kingSq + kingTo);
+  if ((BETWEEN[i] | SQ_LO[kingTo]) & attacksLo | (BETWEEN[i + 1] | SQ_HI[kingTo]) & attacksHi) return false;
+  const r = rookIndex(kingTo, (occLo & ~SQ_LO[kingSq] & ~SQ_LO[rookSq]) | SQ_LO[kingTo] | SQ_LO[rookTo],
+                      (occHi & ~SQ_HI[kingSq] & ~SQ_HI[rookSq]) | SQ_HI[kingTo] | SQ_HI[rookTo]);
+  return ((ROOK_LO[r] & (lo[them | ROOK] | lo[them | QUEEN])) | (ROOK_HI[r] & (hi[them | ROOK] | hi[them | QUEEN]))) === 0;
 }
 
 /* Every square attacked by colour `by` with the board occupied as (occLo, occHi), returned
@@ -656,17 +654,27 @@ function legalTargets(pos, from, ctx) {
     // A king's step is legal when the square is not attacked once the king has left its own:
     // the squares the enemy attacks are computed once, with the king lifted off the board, so
     // that a slider's ray runs on through the king's square.
-    const cLo = KING_STEPS[i] & ~lo[us], cHi = KING_STEPS[i + 1] & ~hi[us];
-    if (cLo | cHi) {
-      enemyAttacks(pos, them, occLo & ~SQ_LO[from], occHi & ~SQ_HI[from]);
-      tLo = cLo & ~attacksLo; tHi = cHi & ~attacksHi;
-    }
-    // Castling targets: own rooks on the king's rank whose right is alive. A king in check
-    // never castles: its start square is part of the path that must not be attacked.
+    tLo = KING_STEPS[i] & ~lo[us]; tHi = KING_STEPS[i + 1] & ~hi[us];
+    // Castling targets: own rooks on the king's rank whose right is alive. A king in check never
+    // castles.
+    let cLo = 0, cHi = 0;
     if (pos.castling && ctx.checks === 0) {
-      const rightsAt = pos.castlingFiles.rightsAt, rank = from & 56, rook = us | ROOK;
-      for (let sq = rank; sq < rank + 8; sq++)
-        if (board[sq] === rook && (pos.castling & rightsAt[sq]) && castlingLegal(pos, from, sq)) { tLo |= SQ_LO[sq]; tHi |= SQ_HI[sq]; }
+      const rightsAt = pos.castlingFiles.rightsAt, half = from >> 5;
+      let rooks = (half ? hi[us | ROOK] : lo[us | ROOK]) & (0xff << (from & 24));
+      while (rooks) {
+        const sq = 32 * half + lowestBit(rooks);
+        rooks &= rooks - 1;
+        if ((pos.castling & rightsAt[sq]) && castlingOpen(from, sq, occLo, occHi)) { cLo |= SQ_LO[sq]; cHi |= SQ_HI[sq]; }
+      }
+    }
+    if (tLo | tHi | cLo | cHi) {
+      enemyAttacks(pos, them, occLo & ~SQ_LO[from], occHi & ~SQ_HI[from]);
+      tLo &= ~attacksLo; tHi &= ~attacksHi;
+      while (cLo | cHi) {
+        let sq;
+        if (cLo) { sq = lowestBit(cLo); cLo &= cLo - 1; } else { sq = 32 + lowestBit(cHi); cHi &= cHi - 1; }
+        if (castlingSafe(pos, from, sq, occLo, occHi)) { tLo |= SQ_LO[sq]; tHi |= SQ_HI[sq]; }
+      }
     }
     targetsLo = tLo; targetsHi = tHi;
     return;
@@ -973,22 +981,51 @@ function makeMove(src, dst, from, to, promotion = QUEEN) {
   return dst;
 }
 
+/* How many legal moves there are, each promotion counted: the pawns that are not pinned all at once,
+   the other pieces' targets counted, no move written down. (The last ply of perft.) */
+function countLegalMoves(pos, ctx) {
+  computeContext(pos, ctx);
+  const us = pos.side, them = us ^ WHITE, lo = pos.lo, hi = pos.hi, board = pos.board, evLo = ctx.evLo, evHi = ctx.evHi;
+  let ownLo = lo[us], ownHi = hi[us], n = 0;
+  if (pos.ep === NO_SQUARE) {
+    const pLo = lo[us | PAWN] & ~ctx.pinLo, pHi = hi[us | PAWN] & ~ctx.pinHi;
+    const eLo = ~(lo[0] | lo[8]), eHi = ~(hi[0] | hi[8]), white = us === WHITE;
+    const upLo = white ? northLo(pLo) : southLo(pLo, pHi), upHi = white ? northHi(pLo, pHi) : southHi(pHi);
+    const oneLo = upLo & eLo, oneHi = upHi & eHi;
+    const two = white ? (oneLo & 0x00ff0000) << 8 & eLo & evLo : (oneHi & 0x0000ff00) >>> 8 & eHi & evHi;   // rank 4, or rank 5
+    const westLo = (upLo >>> 1) & NOT_FILE_H & lo[them] & evLo, westHi = (upHi >>> 1) & NOT_FILE_H & hi[them] & evHi;
+    const eastLo = (upLo << 1) & NOT_FILE_A & lo[them] & evLo, eastHi = (upHi << 1) & NOT_FILE_A & hi[them] & evHi;
+    const stepLo = oneLo & evLo, stepHi = oneHi & evHi;
+    n = popcount(stepLo) + popcount(stepHi) + popcount(two) +
+        popcount(westLo) + popcount(westHi) + popcount(eastLo) + popcount(eastHi);
+    const last = white ? RANK_8 : RANK_1;
+    if (white ? (stepHi | westHi | eastHi) & last : (stepLo | westLo | eastLo) & last)
+      n += 3 * (white ? popcount(stepHi & last) + popcount(westHi & last) + popcount(eastHi & last)
+                      : popcount(stepLo & last) + popcount(westLo & last) + popcount(eastLo & last));
+    ownLo &= ~pLo; ownHi &= ~pHi;
+  }
+  while (ownLo | ownHi) {
+    let from;
+    if (ownLo) { from = lowestBit(ownLo); ownLo &= ownLo - 1; } else { from = 32 + lowestBit(ownHi); ownHi &= ownHi - 1; }
+    legalTargets(pos, from, ctx);
+    n += popcount(targetsLo) + popcount(targetsHi);
+    if ((board[from] & 7) === PAWN) n += 3 * (popcount(targetsLo & RANK_1) + popcount(targetsHi & RANK_8));
+  }
+  return n;
+}
+
 /** Number of leaf positions after `depth` plies, promotions counted separately. */
 function perft(pos, depth) {
   if (depth === 0) return 1;
   const work = pos.clone(), buffer = new Int32Array(MOVE_STRIDE * depth);
   const walk = (ply, left) => {
+    if (left === 1) return countLegalMoves(work, SHARED_CONTEXT);
     const base = ply * MOVE_STRIDE, count = generateLegalMoves(work, buffer, base);
-    if (left === 1) {
-      let nodes = count;
-      for (let k = 0; k < count; k++) if (moveFlags(buffer[base + k]) & FLAG_PROMO) nodes += 3;
-      return nodes;
-    }
     let nodes = 0;
     for (let k = 0; k < count; k++) {
       const move = buffer[base + k], choices = moveFlags(move) & FLAG_PROMO ? 4 : 1;
-      for (let p = 0; p < choices; p++) {
-        doMove(work, move, PROMOTION_ORDER[p]);
+      for (let c = 0; c < choices; c++) {
+        doMove(work, move, PROMOTION_ORDER[c]);
         nodes += walk(ply + 1, left - 1);
         undoMove(work);
       }

@@ -4,7 +4,7 @@
 23 dilde; hızlı sürümünkilerle
 ([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)) aynı diller. Her biri 600 ile 1.000
 satır arası (Rust, rustfmt'nin dizdiği hâliyle 1.170) ve yalnızca kendi dilinin standart kütüphanesini
-kullanıyor. Hepsi satır satır aynı algoritma ve hepsi `positions.tsv`'deki 66.100 pozisyonda
+kullanıyor. Hepsi satır satır aynı algoritma ve hepsi `positions.tsv`'deki 66.903 pozisyonda
 Mateless'in tam sürümünün cevaplarını veriyor.
 
 [English](README.md) · [Hızlı sürüm](https://github.com/cuneytinan/Mateless/blob/main/lock/README.tr.md)
@@ -140,7 +140,7 @@ tahtada (şahlardan biri yok, iki şah yan yana, son yatayda piyon) her dil yine
 cevabı veriyor, ama o cevabın bir anlamı yok.
 
 `sh test-all.sh`, derleyicisi kurulu olan her testi çalıştırıyor. Her test her pozisyonda iki
-tarafı da cevaplıyor ve `<dil>: 66100 positions, 0 wrong` yazıyor.
+tarafı da cevaplıyor ve `<dil>: 66903 positions, 0 wrong` yazıyor.
 
 ## Nasıl denendi
 
@@ -163,9 +163,11 @@ tarafı da cevaplıyor ve `<dil>: 66100 positions, 0 wrong` yazıyor.
   sürüşü, bir çift adım, bir alış, bir şah çekiş ya da oyunu hemen bitiren bir hamle; mat edecek
   taraf filli ya da filsiz, hamleleri arasında bir terfi ya da bir çift adım), chasolver'ın 19 Kasım
   listesinden ve onlardan bir iki hamle sonrasından, ayna görüntüleriyle ve her biri için kuralın
-  ispatladığı ve ispatlamadığı birer yakın pozisyonla.
+  ispatladığı ve ispatlamadığı birer yakın pozisyonla;
+- iki ya da üç açık çiftli kilitler, tek çiftlilerin kilitlenmiş piyonları ayrılarak yapılmış, ve
+  kıl payı kaçıranlar: buradaki başka hiçbir pozisyon, birden çok çift için bu kuralı denemiyor.
 
-38.403 "asla mat edilemez" cevabının 31.113'ü hızlı sürümün. Kalanı buradaki kurallardan:
+39.306 "asla mat edilemez" cevabının 31.113'ü hızlı sürümün. Kalanı buradaki kurallardan:
 
 | kural | cevap |
 |---|---|
@@ -173,8 +175,8 @@ tarafı da cevaplıyor ve `<dil>: 66100 positions, 0 wrong` yazıyor.
 | yeni seviye: ikiz filler, pat bekçisi, piyon şahı tohumu | 5.663 |
 | zorunlu adım | 618 |
 | kutulu at, kale ve vezir (466'sının duvarlarında hareketsiz bir fil ya da şah var) | 580 |
-| süresi biten tarafın patı | 112 |
-| önü açık piyon çiftleri | 92 |
+| süresi biten tarafın patı | 114 |
+| önü açık piyon çiftleri (585'i iki, 300'ü üç çiftli) | 993 |
 | hamlesiz rakip | 78 |
 
 İlk 20 dil ayrıca 183.461 başka pozisyonda, rok alanını denemek için yazılmış 206.149 pozisyonda (bir

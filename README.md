@@ -307,7 +307,7 @@ Turkish to choose. Seven tabs:
   repetition). The engine is never cut down: the choices go into a settings file, beside a README,
   the licence, a self-test and SHA256SUMS (`site/download/builder.js`; `test/package_check.js`
   builds and runs packages of every language and version). The search's budget is not a choice;
-  the README says where to change it. Below it, the downloads for every language: the simple
+  the README says where to change it. Below it, the downloads for every language: the whole
   arbiter and the lock detector alone, both in both versions.
 
 The page is built from `site/` (one folder per tab, see [site/README.md](site/README.md)) and
@@ -434,22 +434,22 @@ The patch proposed for Lichess, #916, is `in-game` and `a-lock` together.
 
 ## The arbiter, in your language
 
-For a platform written in another language, or for reading the whole thing.
-[`mateless-arbiter.zip`](mateless-arbiter.zip) (the folder [`arbiter/`](arbiter/)) holds the arbiter
-in its simplest form in 23 languages: C, C++, C#, Crystal, Dart, Elixir, Go, Haskell, Java,
-JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift, TypeScript, Zig.
-Each reads and checks a FEN, plays legal moves (standard chess and Chess960), climbs the three rungs
-of the fast version, and keeps a game: the flags, the 50- and 75-move rules, threefold and fivefold
-repetition, the result of a flag or a resignation. It is one file of 500 to 1,100 lines beside the
-lock detector's, on its language's standard library. All give this engine's answers, node counts
-included, on the same 9,303 positions, 700 games and 306 perfts ([arbiter/README.md](arbiter/README.md)).
-It is written to be read, not for speed: where speed counts, use the engine above.
+For a platform written in another language. [`mateless-arbiter.zip`](mateless-arbiter.zip) (the folder
+[`arbiter/`](arbiter/)) holds the arbiter in 23 languages: C, C++, C#, Crystal, Dart, Elixir, Go,
+Haskell, Java, JavaScript, Kotlin, Lua, Nim, OCaml, Pascal, PHP, Python, Ruby, Rust, Scala, Swift,
+TypeScript, Zig. Each is this engine itself, written for speed: bitboards, magic bitboards, moves made
+and taken back on one board, exact hashing, the same searches. Each reads and checks a FEN, plays legal
+moves (standard chess and Chess960), climbs the three rungs of the fast version, and keeps a game: the
+flags, the 50- and 75-move rules, threefold and fivefold repetition, the result of a flag or a
+resignation. It is one file on its language's standard library. All 23 are written from one source
+([`tools/arbiter/`](tools/arbiter/)) and give this engine's answers, node counts included, on the same
+9,367 positions, 740 games and 312 perfts; how fast each is stands in
+[arbiter/README.md](arbiter/README.md).
 
 The full version's arbiter, in the same languages, is [`mateless-arbiter-full.zip`](mateless-arbiter-full.zip)
 (the folder [`arbiter-full/`](arbiter-full/)): the full lock detector, the stuck mater, the second
-search tier, and the move and repetition rules counted in the proof. It is two files of 600 to 1,300
-and 200 to 420 lines beside the lock detector's, tested on 4,529 positions and 250 games
-([arbiter-full/README.md](arbiter-full/README.md)).
+search tier, and the move and repetition rules counted in the proof, tested on 4,752 positions,
+298 games and 2 perfts ([arbiter-full/README.md](arbiter-full/README.md)).
 
 ## Taking only the lock detector
 
@@ -463,7 +463,7 @@ the same answers on the same 36,291 test positions ([lock/README.md](lock/README
 below is the fast versions inside Mateless.
 
 The full version's detector, in the same languages, is [`mateless-lock-full.zip`](mateless-lock-full.zip)
-(the folder [`lock-full/`](lock-full/)): 600 to 1,200 lines each, tested on 66,100 positions
+(the folder [`lock-full/`](lock-full/)): 600 to 1,200 lines each, tested on 66,903 positions
 ([lock-full/README.md](lock-full/README.md)). It also proves open pawn pairs, boxed knights, rooks and
 queens, twin bishops, frozen kings and the ways a game of kings and pawns runs into a stalemate. What
 follows is about the fast one.
@@ -567,8 +567,8 @@ index.html           the whole site in one page: arbiter, lock detector, rules, 
 lock/                the lock detector alone, in its simplest form, in 23 languages, and the
                      positions that test them all (lock/README.md)
 lock-full/           the full version's lock detector alone, the same way (lock-full/README.md)
-arbiter/             the whole arbiter in its simplest form, in 23 languages, and the positions, games
-                     and perfts that test them all (arbiter/README.md)
+arbiter/             the whole arbiter in 23 languages, written for speed, and the positions, games and
+                     perfts that test them all (arbiter/README.md)
 arbiter-full/        the full version's arbiter, the same way (arbiter-full/README.md)
 mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip, mateless-arbiter-full.zip
                      lock/, lock-full/, arbiter/ and arbiter-full/, each as one download
@@ -579,7 +579,8 @@ site/                the sources of index.html, one folder per tab; tools/build-
 rust/                the Rust port: library, command-line tool, comparisons with chasolver;
                      rust/wasm: a thin C ABI for WebAssembly
 tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
-                     lock-full-positions.js, arbiter-tests.js
+                     lock-full-positions.js, arbiter-tests.js; tools/arbiter/: the source that arbiter/
+                     and arbiter-full/ are written from, and the program that writes them
 test/                the test suite (test/README.md)
 data/                the classification of the Lichess data (data/README.md)
 docs/                DESIGN.md (how it works and why), DESIGN-FULL.md (what the full version adds),
@@ -606,7 +607,7 @@ node build_check.js                              # mateless.js and .mjs = a buil
                                                  # the test files of the four folders below and the zips are up to date
 (cd ../lock && sh test-all.sh)                   # the lock detector alone, every language, on lock/positions.tsv
 (cd ../lock-full && sh test-all.sh)              # the full version's, every language, on lock-full/positions.tsv
-(cd ../arbiter && sh test-all.sh)                # the simple arbiter, every language, on arbiter/'s three files
+(cd ../arbiter && sh test-all.sh)                # the arbiter, every language, on arbiter/'s three files
 (cd ../arbiter-full && sh test-all.sh)           # the full version's, every language, on arbiter-full/'s three files
 node page_check.js                               # the page, every tab, in headless Chromium
 node wasm_check.js                               # mateless.wasm = mateless.js

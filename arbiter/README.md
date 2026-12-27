@@ -1,20 +1,19 @@
 # The arbiter, alone
 
-The arbiter of [Mateless](https://github.com/cuneytinan/Mateless), in its simplest form, in 23
-languages: everything a platform needs to end its games right, in one file beside the
-[lock detector](https://github.com/cuneytinan/Mateless/tree/main/lock)'s. Each version is 500 to
-1,100 lines on its language's standard library only. All of them are the same algorithm, step for
-step, and all give Mateless's answers on the 9,303 positions, 700 games and 306 move counts beside
-this file, the number of moves the search plays included.
+The arbiter of [Mateless](https://github.com/cuneytinan/Mateless) in 23 languages: everything a
+platform needs to end its games right, in one file on its language's standard library only. It is
+Mateless's engine itself, written for speed: bitboards, magic bitboards, moves made and taken back on
+one board. All of them are the same algorithm, step for step, and all give Mateless's answers on the
+9,367 positions, 740 games and 312 move counts beside this file, the number of moves the search plays
+included.
 
 [Türkçe](README.tr.md) · [Try it on the site](https://cuneytinan.github.io/Mateless/)
 
 **Which one?** If your program already has a board, moves and games, and wants only the static test,
-take the lock detector alone
-([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)). If you want the whole answer, or
-have no chess library in your language, take this one. The full version's arbiter
-([`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full)) proves more,
-rarely needed in play, with more code.
+take the lock detector alone ([`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock)). If
+you want the whole answer, or have no chess library in your language, take this one. The full
+version's arbiter ([`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full))
+proves more, rarely needed in play, with more code.
 
 ## What it answers
 
@@ -40,25 +39,29 @@ side is then taken to be able to mate, as chess servers do today.
 Every version has the same functions, named in its language's own style:
 
 ```
-position = readFen(fen)                    // refused, with the reason, when no game can reach it
-legalMoves(position)                       // standard chess and Chess960
-afterMove(position, move)
+position = readFen(fen, strict)               // refused, with the reason, when no game can reach it
+legalMoves(position, moves)                   // standard chess and Chess960; says how many there are
+perft(position, depth)                        // all lines of legal moves, counted
 
-cannotBeMated(position, white)             // proven or not, by which rung, and the moves searched
+search = newSearch()                          // the searches' memory: one for each thread
+cannotBeMated(search, position, white)        // proven or not, by which rung, and the moves searched
 
-game = Game(position)                      // options: the 50-move rule, threefold repetition
-game.play(move)                            // false: not legal, or the game is over
-game.result                                // "ongoing", or how the game ended
-game.verdict(white)                        // the result if White's flag falls now
-game.verdict(white, resigns)               // the result if White resigns now
-game.canClaim                              // may the player to move claim a draw?
+game = newGame(position)                      // options: the 50-move rule, threefold repetition
+gamePlay(game, from, to, promotion)           // false: not legal, or the game is over
+game.result                                   // ongoing, or how the game ended
+game.position, game.repetitions               // the position now, and how many times it has occurred
+gameVerdict(game, white, resigns)             // the result if White's flag falls now, or White resigns
+gameCanClaim(game)                            // may the player to move claim a draw?
 ```
 
-A square is a number: a1 = 0, b1 = 1, …, h8 = 63. A move has the square moved from, the square
-moved to and the promotion. **Castling is the king's move onto its own rook** (e1h1, not e1g1), in
-Chess960 and in standard chess alike.
+A square is a number: a1 = 0, b1 = 1, …, h8 = 63. A legal move is `from | to << 6 | flags << 12`; the
+flags say castling (1), en passant (2), a double step (4), a promotion (8), which the list holds once
+for its four men. **Castling is the king's move onto its own rook** (e1h1, not e1g1), in Chess960 and
+in standard chess alike. A reason or a result is a number too, with its name in `REASON_NAMES` and
+`RESULT_NAMES`. Exact names and types are in each file, where section 15 holds the interface, and in
+the test beside it, which calls all of it.
 
-`cannotBeMated(position, white)` asks about the side that would be mated: true for White means that
+`cannotBeMated` asks about the side that would be mated: true for White means that
 *Black* can never win. Its reason is one of these:
 
 | reason | proven | what |
@@ -69,7 +72,7 @@ Chess960 and in standard chess alike.
 
 ### A game
 
-`Game` asks for both sides after every move, and keeps what it finds: a side once proven unable to
+A game asks for both sides after every move, and keeps what it finds: a side once proven unable to
 mate stays so. After each move it looks, in this order, at checkmate and stalemate, the move rule,
 repetition, and the dead position. By itself it ends at the 75-move rule and at fivefold repetition;
 with its options, at the 50-move rule and at threefold repetition, as many servers do. The results
@@ -103,74 +106,121 @@ positions are often read without.
 
 | language | folder | test, from inside the folder | tested with |
 |---|---|---|---|
-| C | [`c/`](c/) | `cc -O2 -o test test.c arbiter.c lock.c && ./test` | GCC 13.3, Clang 18 |
+| C | [`c/`](c/) | `cc -O2 -o test test.c mateless.c && ./test` | GCC 13.3, Clang 18 |
 | C++ | [`cpp/`](cpp/) | `c++ -std=c++17 -O2 -o test test.cpp && ./test` | GCC 13.3, Clang 18 |
 | C# | [`csharp/`](csharp/) | `dotnet run -c Release` | .NET 8 |
 | Crystal | [`crystal/`](crystal/) | `crystal run --release test.cr` | Crystal 1.11 |
 | Dart | [`dart/`](dart/) | `dart run test.dart` | Dart 3.14 (needs 3.0 or later) |
-| Elixir | [`elixir/`](elixir/) | `elixir -r lock.ex -r arbiter.ex test.exs` | Elixir 1.14 |
+| Elixir | [`elixir/`](elixir/) | `elixir -r mateless.ex test.exs` | Elixir 1.14 |
 | Go | [`go/`](go/) | `go test -v` | Go 1.27 |
 | Haskell | [`haskell/`](haskell/) | `ghc -O2 -outputdir build -o test Test.hs && ./test` | GHC 9.4 |
-| Java | [`java/`](java/) | `javac Lock.java Arbiter.java Test.java && java Test` | Java 21 (needs 17 or later) |
+| Java | [`java/`](java/) | `javac Mateless.java Test.java && java Test` | Java 21 (needs 17 or later) |
 | JavaScript | [`javascript/`](javascript/) | `node test.mjs` | Node 22 |
-| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Lock.kt Arbiter.kt Test.kt -include-runtime -d arbiter.jar && java -jar arbiter.jar` | Kotlin 1.3 |
-| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (needs 5.3 or later) |
+| Kotlin | [`kotlin/`](kotlin/) | `kotlinc Mateless.kt Test.kt -include-runtime -d mateless.jar && java -jar mateless.jar` | Kotlin 1.3 |
+| Lua | [`lua/`](lua/) | `lua test.lua` | Lua 5.4 (needs 5.4 or later) |
 | Nim | [`nim/`](nim/) | `nim c -d:release --hints:off -r test.nim` | Nim 1.6 |
-| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -o test lock.mli lock.ml arbiter.mli arbiter.ml test.ml && ./test` | OCaml 4.14 (needs 4.13 or later) |
-| Pascal | [`pascal/`](pascal/) | `fpc -O2 test.pas && ./test` | Free Pascal 3.2 |
+| OCaml | [`ocaml/`](ocaml/) | `ocamlopt -O3 -unsafe -inline 200 -o test mateless.mli mateless.ml test.ml && ./test` | OCaml 4.14 |
+| Pascal | [`pascal/`](pascal/) | `fpc -O3 test.pas && ./test` | Free Pascal 3.2 |
 | PHP | [`php/`](php/) | `php test.php` | PHP 8.3 |
 | Python | [`python/`](python/) | `python3 test.py` | Python 3.13 |
 | Ruby | [`ruby/`](ruby/) | `ruby test.rb` | Ruby 3.3 |
 | Rust | [`rust/`](rust/) | `cargo test --release -- --nocapture` | Rust 1.100 |
-| Scala | [`scala/`](scala/) | `scalac Lock.scala Arbiter.scala Test.scala && scala Test` | Scala 2.11; not compiled with 2.13 or 3 yet |
-| Swift | [`swift/`](swift/) | `swiftc -O -o test Lock.swift Arbiter.swift Test.swift && ./test` | Swift 6.1 |
+| Scala | [`scala/`](scala/) | `scalac Mateless.scala Test.scala && scala Test` | Scala 2.11; not compiled with 2.13 or 3 yet |
+| Swift | [`swift/`](swift/) | `swiftc -O -o test Mateless.swift Test.swift && ./test` | Swift 6.1 |
 | TypeScript | [`typescript/`](typescript/) | `node test.ts` | Node 22.18 or later (it strips the types); `tsc --strict` checks them |
 | Zig | [`zig/`](zig/) | `zig run -O ReleaseFast test.zig` | Zig 0.17 |
 
-The lock detector's file in each folder is the one in
-[`lock/`](https://github.com/cuneytinan/Mateless/tree/main/lock), unchanged. On the web, the Dart
-version needs WebAssembly, as the lock detector does; there, you can also call the JavaScript
-version.
+On the web, the Dart version needs WebAssembly: Dart compiled to JavaScript has no 64-bit integers.
+There, you can also call the JavaScript version.
 
 `sh test-all.sh` runs every test whose compiler is installed. Each prints
-`<language>: 9303 positions, 700 games, 306 perfts, 0 wrong`.
+`<language>: 9367 positions, 740 games, 312 perfts, 0 wrong`.
 
 ## How it was tested
 
 Three files, written by `tools/arbiter-tests.js` in the Mateless repository. Every answer in them is
 Mateless's own engine's, `mateless.js`:
 
-- **`positions.tsv`**: 9,303 FENs, strict and loose, and for each one either the word it is refused
+- **`positions.tsv`**: 9,367 FENs, strict and loose, and for each one either the word it is refused
   with, or what was read (castling rooks, en passant square, halfmove clock) and the proof for
   White and for Black: the rung or the reason, and the moves the search played. They come from
   Lichess games lost on time, composed problems, random games of standard chess and Chess960, and
   small changes to all of these, chosen so that every rule decides some answer.
-- **`games.tsv`**: 700 games, played move by move, under each pair of rules: the repetitions of
+- **`games.tsv`**: 740 games, played move by move, under each pair of rules: the repetitions of
   every position, where a draw may be claimed, the result, the ply at which each side was proven
   unable to mate, and the result of a flag and of a resignation at the end.
-- **`perft.tsv`**: 306 counts of all lines of legal moves, standard chess and Chess960.
+- **`perft.tsv`**: 312 counts of all lines of legal moves, standard chess and Chess960.
 
-Beyond these files, every version was also run on larger sets of the same kind, with no wrong
-answer: Elixir, Lua, PHP, Python and Ruby on 29,998 positions and 2,498 games, the other 18 on
-237,000 positions and 21,000 games each. Each version refused or read 40,000 broken FENs (cut,
-shuffled, very long, with letters of other alphabets) alike, without a crash or a hang. And the
-tests were tested: 11 mistakes put into each version on purpose, one at a time, were all noticed,
-and 88 of 89 in the C version (the last one changes no answer).
+Some lines of each were picked because they notice a mistake that all the others let through (below).
 
-## What it leaves out
+Beyond these files, every version was also run on a larger set of the same kind, with no wrong answer:
+237,403 positions, 60,000 short games, each of which asks about both sides at once, and 200 move counts
+of Chess960. Each version refused or read 40,000 broken FENs (cut, shuffled, very long, with letters
+of other alphabets) alike, without a crash or a hang.
 
-Mateless's engine is written for speed: bitboards, magic numbers, moves made and taken back on one
-board, both sides in one search, and each static test asked only after a move that can change its
-answer. This version leaves all of that out, so that it can be read and carried into other programs:
-the board is 64 letters, a position is never changed, and a legal move is one after which the king
-is not in check. It is slower for it: both sides of a position take the C version about 10
-microseconds and the Python version about half a millisecond, and Mateless's own Rust library less
-than one microsecond. Where speed counts, use Mateless itself: `mateless.js`, `mateless.wasm` or the
-Rust library in `rust/`.
+And the tests were tested. Every place of the C version's code was changed on purpose, one at a
+time: a sign, a number, a comparison. Of those 2,564 mistakes the files here notice 2,105. The other
+459 change no answer on the larger set either: as far as we can see they touch only speed or memory,
+or look a second time at what is already known.
 
-It is the fast version of Mateless, the one proposed to Lichess. The full version's extras (the
-frozen kings and the other rules of [`lock-full/`](https://github.com/cuneytinan/Mateless/tree/main/lock-full),
-the stuck mater, the second search tier, the rules counted in the proof) are in
+## How it is fast
+
+The arbiter is Mateless's engine itself, in every language. Nothing is left out of it to make it shorter:
+
+- **Bitboards.** Every set of squares is a 64-bit number: the men of each kind and colour, the squares
+  a side attacks, the pins, a king's reach. JavaScript, TypeScript and Elixir count fast only in smaller
+  numbers; there every set is two halves.
+- **Magic bitboards.** What a rook, bishop or queen attacks takes one multiplication and one look at a
+  table.
+- **One board.** Moves are made and taken back in place. The pins and the checks are found once for a
+  position, so every move made up is legal and none is tried out.
+- **Exact hashing.** A position is four 64-bit numbers. The searches and the repetitions compare those,
+  in tables that are emptied in one step.
+- **Few questions.** A static test is asked only after a move that can change its answer, and one search
+  serves both sides of a game.
+
+All 23 files are written from one source by one program, `tools/arbiter/` in the Mateless repository, so
+the steps are the same in each. To change something, change the source there and run
+`python3 tools/arbiter/build.py`.
+
+On one core of a 2-vCPU cloud machine: legal moves counted by perft, in millions a second (the start
+to depth 6 and a middlegame to depth 5; for the slower ones a depth less); and a position read from
+its FEN, asked for both sides and checked against the file, the average over 270,020 Lichess
+positions (204,484 games lost on time, 65,536 positions of real games). Starting the program is not
+counted. The test's own work, reading the lines and comparing texts, is part of the second number,
+and more than half of it in Haskell. Zig compiles for the very processor it runs on, the others for
+any.
+
+| language | legal moves, millions a second | a Lichess position, µs |
+|---|---|---|
+| Zig | 617 | 0.73 |
+| Crystal | 504 | 2.4 |
+| Nim | 475 | 1.93 |
+| Rust | 475 | 1.24 |
+| C | 396 | 1.10 |
+| C++ | 388 | 1.50 |
+| Go | 380 | 2.2 |
+| OCaml | 264 | 2.4 |
+| Swift | 262 | 6.9 |
+| Java | 262 | 6.7 |
+| Kotlin | 257 | 6.9 |
+| Scala | 240 | 8.7 |
+| Haskell | 204 | 17.3 |
+| Dart | 186 | 3.7 |
+| Pascal | 140 | 2.6 |
+| C# | 123 | 7.7 |
+| JavaScript | 95 | 7.3 |
+| TypeScript | 83 | 7.7 |
+| Elixir | 16.8 | 44 |
+| Lua | 8.2 | 49 |
+| PHP | 3.8 | 42 |
+| Python | 2.2 | 88 |
+| Ruby | 1.36 | 106 |
+
+This is the fast version of Mateless, the one proposed to Lichess. The full version's extras (the
+frozen kings and the other rules of
+[`lock-full/`](https://github.com/cuneytinan/Mateless/tree/main/lock-full), the stuck mater, the
+second search tier, the rules counted in the proof) are in
 [`arbiter-full/`](https://github.com/cuneytinan/Mateless/tree/main/arbiter-full).
 
 ## Licence

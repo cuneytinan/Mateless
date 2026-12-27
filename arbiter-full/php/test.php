@@ -1,14 +1,14 @@
 <?php
-// Tests arbiter.php on ../positions.tsv, ../games.tsv and ../perft.tsv:  php test.php [the folder of the three files]
+// Tests mateless.php on ../positions.tsv, ../games.tsv and ../perft.tsv:  php test.php [the folder of the three files]
 declare(strict_types=1);
 
-use Mateless\Arbiter\{Game, Move, Position, Proof};
-use function Mateless\Arbiter\{cannotBeMated, legalMoves, perft, readFen};
+use Mateless\{Game, Mateless, Position, Proof, Search};
 
-require __DIR__ . '/arbiter.php';
+require __DIR__ . '/mateless.php';
 
 $folder = $argv[1] ?? '..';
 $wrong = 0;
+$search = new Search();
 
 /** One answer against the file's. */
 function check(string $fen, string $what, string $expected, string|int $got): void
@@ -29,61 +29,63 @@ function lines(string $path): array
 function readAs(Position $p): string
 {
     $rooks = '';
-    foreach ($p->rooks as $i => $sq) if ($sq !== null) $rooks .= ($i < 2 ? 'ABCDEFGH' : 'abcdefgh')[$sq % 8];
-    $ep = $p->enPassant === null ? '-' : 'abcdefgh'[$p->enPassant % 8] . (intdiv($p->enPassant, 8) + 1);
+    foreach ($p->castlingRook as $i => $sq) if (($p->castling >> $i & 1) !== 0) $rooks .= ($i < 2 ? 'ABCDEFGH' : 'abcdefgh')[$sq % 8];
+    $ep = $p->enPassant < 0 ? '-' : 'abcdefgh'[$p->enPassant % 8] . (intdiv($p->enPassant, 8) + 1);
     return ($rooks === '' ? '-' : $rooks) . " $ep $p->halfmove";
 }
 
 function proofAs(Proof $proof): string
 {
-    if ($proof->proven === in_array($proof->reason, ['mate', 'horizon', 'budget'], true)) return 'proven and reason disagree';
-    return "$proof->reason $proof->nodes";
+    if ($proof->proven !== ($proof->reason <= Mateless::RULES)) return 'proven and reason disagree';
+    return Mateless::REASON_NAMES[$proof->reason] . " $proof->moves";
 }
 
-function readMove(string $m): Move
+/** Plays the move the file writes as e2e4 or e7e8q. */
+function play(Game $g, string $m): bool
 {
     $square = fn(int $i): int => ord($m[$i]) - ord('a') + 8 * ((int) $m[$i + 1] - 1);
-    return new Move($square(0), $square(2), $m[4] ?? null);
+    $kinds = ['' => 0, 'q' => Mateless::QUEEN, 'r' => Mateless::ROOK, 'b' => Mateless::BISHOP, 'n' => Mateless::KNIGHT];
+    return Mateless::gamePlay($g, $square(0), $square(2), $kinds[$m[4] ?? '']);
 }
 
 $positions = lines("$folder/positions.tsv");
 foreach ($positions as $f) {
     try {
-        $p = readFen($f[0], str_starts_with($f[1], 'strict'));
+        $p = Mateless::readFen($f[0], str_starts_with($f[1], 'strict'));
     } catch (InvalidArgumentException $error) {
         check($f[0], 'read', $f[2], $error->getMessage());
         continue;
     }
     check($f[0], 'read', $f[2], readAs($p));
     $moveRule = (int) (explode(' ', $f[1])[1] ?? 0);   // 'loose 150': asked under the 75-move rule
-    check($f[0], 'White', $f[3] ?? '', proofAs(cannotBeMated($p, true, $moveRule)));
-    check($f[0], 'Black', $f[4] ?? '', proofAs(cannotBeMated($p, false, $moveRule)));
+    check($f[0], 'White', $f[3] ?? '', proofAs(Mateless::cannotBeMated($search, $p, true, $moveRule)));
+    check($f[0], 'Black', $f[4] ?? '', proofAs(Mateless::cannotBeMated($search, $p, false, $moveRule)));
 }
 
 $games = lines("$folder/games.tsv");
 foreach ($games as [$fen, $rules, $moves, $reps, $claims, $result, $whiteDown, $blackDown, $onTime, $resigned]) {
-    $g = new Game(readFen($fen), fiftyMoves: str_starts_with($rules, '50'), threefold: str_ends_with($rules, '3'));
-    if ($g->play(new Move(0, 0))) check($fen, 'a1a1', 'refused', 'played');
+    $g = Mateless::newGame(Mateless::readFen($fen), fiftyMoves: str_starts_with($rules, '50'), threefold: str_ends_with($rules, '3'));
+    if (Mateless::gamePlay($g, 0, 0, 0)) check($fen, 'a1a1', 'refused', 'played');
     $gotReps = (string) $g->repetitions;
-    $gotClaims = $g->canClaim() ? '1' : '0';
+    $gotClaims = Mateless::gameCanClaim($g) ? '1' : '0';
     foreach ($moves === '-' ? [] : explode(' ', $moves) as $m) {
-        if (!$g->play(readMove($m))) { check($fen, 'move', $m, 'not legal'); break; }
+        if (!play($g, $m)) { check($fen, 'move', $m, 'not legal'); break; }
         $gotReps .= $g->repetitions;
-        $gotClaims .= $g->canClaim() ? '1' : '0';
+        $gotClaims .= Mateless::gameCanClaim($g) ? '1' : '0';
     }
-    $next = legalMoves($g->position)->current();
-    if ($g->result !== 'ongoing' && $next && $g->play($next)) check($fen, 'a move after the end', 'refused', 'played');
+    $left = [];
+    if ($g->result !== Mateless::ONGOING && Mateless::legalMoves($g->position, $left) > 0 && Mateless::gamePlay($g, $left[0] & 63, $left[0] >> 6 & 63, 0)) check($fen, 'a move after the end', 'refused', 'played');
     check($fen, 'repetitions', $reps, $gotReps);
     check($fen, 'claims', $claims, $gotClaims);
-    check($fen, 'result', $result, $g->result);
-    check($fen, 'White down at', $whiteDown, $g->whiteDownAt ?? -1);
-    check($fen, 'Black down at', $blackDown, $g->blackDownAt ?? -1);
-    check($fen, "White's flag falls", $onTime, $g->verdict(true));
-    check($fen, 'Black resigns', $resigned, $g->verdict(false, resigns: true));
+    check($fen, 'result', $result, Mateless::RESULT_NAMES[$g->result]);
+    check($fen, 'White down at', $whiteDown, $g->whiteDownAt);
+    check($fen, 'Black down at', $blackDown, $g->blackDownAt);
+    check($fen, "White's flag falls", $onTime, Mateless::RESULT_NAMES[Mateless::gameVerdict($g, true, false)]);
+    check($fen, 'Black resigns', $resigned, Mateless::RESULT_NAMES[Mateless::gameVerdict($g, false, true)]);
 }
 
 $perfts = lines("$folder/perft.tsv");
-foreach ($perfts as [$fen, $depth, $count]) check($fen, 'perft', $count, perft(readFen($fen, strict: false), (int) $depth));
+foreach ($perfts as [$fen, $depth, $count]) check($fen, 'perft', $count, Mateless::perft(Mateless::readFen($fen, strict: false), (int) $depth));
 
 echo 'php: ', count($positions), ' positions, ', count($games), ' games, ', count($perfts), " perfts, $wrong wrong\n";
 exit($wrong ? 1 : 0);
