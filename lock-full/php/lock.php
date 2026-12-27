@@ -1042,8 +1042,9 @@ final class Lock
         return ($two & ((($enemyPawns << 1) & ~self::FILE_A) | ((($enemyPawns >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H))) === 0;
     }
 
-    // The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-    // Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+    // The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+    // move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+    // this one.
     private static function forcedStep(array $b, int $side, array &$after): bool
     {
         $them = $side ^ self::WHITE;
@@ -1052,9 +1053,6 @@ final class Lock
         $own = $b[$side | self::PAWN];
         $enemies = $b[$them | self::PAWN];
         $checking = ($white ? ((($t2 = $king << 8) << 1) & ~self::FILE_A) | ((($t2 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) : ((($t3 = (($king >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t3 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $enemies;
-        if ($checking === 0) {
-            return false;
-        }
         $step = self::KING_FROM[self::lsb($king)] & ~$own & ~(!$white ? ((($t2 = $enemies << 8) << 1) & ~self::FILE_A) | ((($t2 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) : ((($t3 = (($enemies >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t3 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & ~self::KING_FROM[self::lsb($b[$them | self::KING])];
         if ($step === 0 || self::pop($step) !== 0 || ((!$white ? ((($t2 = $checking << 8) << 1) & ~self::FILE_A) | ((($t2 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) : ((($t3 = (($checking >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t3 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $own) !== 0) {
             return false;
@@ -1069,34 +1067,38 @@ final class Lock
         return true;
     }
 
-    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+    // One level: of the sides in open, those it leaves open.
+    private static function oneLevel(Census $c, int $gaps, int $frozen, int $open): int
+    {
+        if ($gaps !== 0) {
+            return $open & ~self::pairsLevel($c, $gaps, self::count($gaps), $frozen, $open);
+        }
+        $s = new Reach();
+        if (!self::lockLevel($c, $frozen, $s)) {
+            return $open;
+        }
+        return self::netLeaksTo($c, $s, $open);
+    }
+
+    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+    // frozen at first, then White's, then Black's.
     private static function simpleTest(array $b, int $side, int $ask): int
     {
         $c = new Census();
         self::takeCensus($b, $side, $c);
-        $held = $c->wp | $c->bp | ((($t25 = ($c->wp << 8) | (($c->bp >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t25 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
         $gaps = ($c->wp << 8) & (($c->bp >> 8) & 0xFFFFFFFFFFFFFF) & ~($c->wp | $c->bp);
-        $pairs = $gaps === 0 ? 0 : self::count($gaps);
-        $open = $ask;
-        $s = new Reach();
-        for ($i = 0; $i < 3; $i++) {
-            if ($open === 0) {
-                break;
+        $open = self::oneLevel($c, $gaps, 0, $ask);
+        if ($open !== 0) {
+            $held = $c->wp | $c->bp | ((($t25 = ($c->wp << 8) | (($c->bp >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t25 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H);
+            if ((self::KING_FROM[self::lsb($c->wk)] & ~$held) === 0) {
+                $open = self::oneLevel($c, $gaps, $c->wk, $open);
             }
-            $frozen = $i === 0 ? 0 : ($i === 1 ? $c->wk : $c->bk);
-            if ($frozen !== 0 && (self::KING_FROM[self::lsb($frozen)] & ~$held) !== 0) {
-                continue;
+            if ($open !== 0 && (self::KING_FROM[self::lsb($c->bk)] & ~$held) === 0) {
+                $open = self::oneLevel($c, $gaps, $c->bk, $open);
             }
-            if ($pairs > 0) {
-                $open &= ~self::pairsLevel($c, $gaps, $pairs, $frozen, $open);
-            } else {
-                if (self::lockLevel($c, $frozen, $s)) {
-                    $open = self::netLeaksTo($c, $s, $open);
-                }
+            if (($open & ($side === self::WHITE ? self::ASK_WHITE : self::ASK_BLACK)) !== 0 && ($c->wb | $c->bb) === 0 && self::materStuck($b, $side)) {
+                $open &= ~($side === self::WHITE ? self::ASK_WHITE : self::ASK_BLACK);
             }
-        }
-        if (($open & ($side === self::WHITE ? self::ASK_WHITE : self::ASK_BLACK)) !== 0 && ($c->wb | $c->bb) === 0 && self::materStuck($b, $side)) {
-            $open &= ~($side === self::WHITE ? self::ASK_WHITE : self::ASK_BLACK);
         }
         return $ask & ~$open;
     }
@@ -1109,7 +1111,7 @@ final class Lock
         if (($b[self::WHITE] | $b[self::BLACK]) !== $simple) {
             return self::rookOrQueenFree($b) ? 0 : self::boxedTest($b, $side, $castling, $ask);
         }
-        if ($bishops === 0) {
+        if ($bishops === 0 && (($side === self::WHITE ? ((($t2 = $b[$side | self::KING] << 8) << 1) & ~self::FILE_A) | ((($t2 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H) : ((($t3 = (($b[$side | self::KING] >> 8) & 0xFFFFFFFFFFFFFF)) << 1) & ~self::FILE_A) | ((($t3 >> 1) & 0x7FFFFFFFFFFFFFFF) & ~self::FILE_H)) & $b[($side ^ self::WHITE) | self::PAWN]) !== 0) {
             $after = array_fill(0, 16, 0);
             if (self::forcedStep($b, $side, $after)) {
                 return self::simpleTest($after, $side ^ self::WHITE, $ask);

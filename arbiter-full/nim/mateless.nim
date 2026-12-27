@@ -905,7 +905,7 @@ proc netCatches(hits: uint64, king: uint64, bishops: uint64, cone: uint64, mater
   return (hits and king and (not (sideways(spare) or north(spare) or south(spare) or two))) != 0'u64
 
 # Of the sides in ask, those whose king the net can catch.
-proc netLeaksTo(c: Census, s: Reach, ask: int): int =
+proc netLeaksTo(c: Census, s: Reach, ask: int): int {.inline.} =
   var leaks = 0
   if (ask and ASK_WHITE) != 0:
     let hits = diagonal(s.bBish) or sideways(south(s.bCone))
@@ -958,7 +958,7 @@ proc stalemateGuard(taken0: uint64, reach: uint64, shut: uint64, enemyKing: uint
 # The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
 # squares it can step to: those, or its own square when the rule does not apply (no step at all, a
 # pawn that can take the checking one, a bishop on the board).
-proc checkSeed(c: Census): uint64 =
+proc checkSeed(c: Census): uint64 {.inline.} =
   let white = c.side == WHITE
   let king = (if white: c.wk else: c.bk)
   let enemy = (if white: c.bk else: c.wk)
@@ -1574,8 +1574,9 @@ proc materStuck(b: openArray[uint64], flagged: int): bool =
     return false   # a push opens a capture
   return (two and sideways(enemyPawns)) == 0'u64   # no en passant
 
-# The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-# Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+# The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+# move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+# this one.
 proc forcedStep(b: openArray[uint64], side: int, after: var openArray[uint64]): bool =
   let them = side xor WHITE
   let white = side == WHITE
@@ -1583,8 +1584,6 @@ proc forcedStep(b: openArray[uint64], side: int, after: var openArray[uint64]): 
   let own = b[side or PAWN]
   let enemies = b[them or PAWN]
   let checking = pawnHits(king, white) and enemies
-  if checking == 0'u64:
-    return false
   let step = kingFrom[countTrailingZeroBits(king)] and (not own) and (not pawnHits(enemies, not white)) and (not kingFrom[countTrailingZeroBits(b[them or KING])])
   if step == 0'u64 or several(step) or (pawnHits(checking, not white) and own) != 0'u64:
     return false
@@ -1596,28 +1595,30 @@ proc forcedStep(b: openArray[uint64], side: int, after: var openArray[uint64]): 
   after[them] = b[them] and (not step)
   return true
 
-# The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+# One level: of the sides in open, those it leaves open.
+proc oneLevel(c: Census, gaps: uint64, frozen: uint64, open: int): int {.inline.} =
+  if gaps != 0'u64:
+    return open and (not pairsLevel(c, gaps, countSetBits(gaps), frozen, open))
+  var s: Reach
+  if not lockLevel(c, frozen, s):
+    return open
+  return netLeaksTo(c, s, open)
+
+# The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+# frozen at first, then White's, then Black's.
 proc simpleTest(b: openArray[uint64], side: int, ask: int): int =
   var c: Census
   takeCensus(b, side, c)
-  let held = c.wp or c.bp or sideways(north(c.wp) or south(c.bp))
   let gaps = north(c.wp) and south(c.bp) and (not (c.wp or c.bp))
-  let pairs = (if gaps == 0'u64: 0 else: countSetBits(gaps))
-  var open = ask
-  var s: Reach
-  for i in 0 ..< 3:
-    if open == 0:
-      break
-    let frozen = (if i == 0: 0'u64 elif i == 1: c.wk else: c.bk)
-    if frozen != 0'u64 and (kingFrom[countTrailingZeroBits(frozen)] and (not held)) != 0'u64:
-      continue
-    if pairs > 0:
-      open = open and (not pairsLevel(c, gaps, pairs, frozen, open))
-    else:
-      if lockLevel(c, frozen, s):
-        open = netLeaksTo(c, s, open)
-  if (open and askBit(side)) != 0 and (c.wb or c.bb) == 0'u64 and materStuck(b, side):
-    open = open and (not askBit(side))
+  var open = oneLevel(c, gaps, 0'u64, ask)
+  if open != 0:
+    let held = c.wp or c.bp or sideways(north(c.wp) or south(c.bp))
+    if (kingFrom[countTrailingZeroBits(c.wk)] and (not held)) == 0'u64:
+      open = oneLevel(c, gaps, c.wk, open)
+    if open != 0 and (kingFrom[countTrailingZeroBits(c.bk)] and (not held)) == 0'u64:
+      open = oneLevel(c, gaps, c.bk, open)
+    if (open and askBit(side)) != 0 and (c.wb or c.bb) == 0'u64 and materStuck(b, side):
+      open = open and (not askBit(side))
   return ask and (not open)
 
 # The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
@@ -1626,7 +1627,7 @@ proc lockBoard(b: openArray[uint64], side: int, castling: int, ask: int): int =
   let simple = b[WHITE or PAWN] or b[BLACK or PAWN] or b[WHITE or KING] or b[BLACK or KING] or bishops
   if (b[WHITE] or b[BLACK]) != simple:
     return (if rookOrQueenFree(b): 0 else: boxedTest(b, side, castling, ask))
-  if bishops == 0'u64:
+  if bishops == 0'u64 and (pawnHits(b[side or KING], side == WHITE) and b[(side xor WHITE) or PAWN]) != 0'u64:
     var after: array[16, uint64]
     if forcedStep(b, side, after):
       return simpleTest(after, side xor WHITE, ask)

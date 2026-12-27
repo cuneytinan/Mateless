@@ -443,6 +443,7 @@ netLeaksTo c s ask =
         else leaks1
       else leaks1 in
   leaks3
+{-# INLINE netLeaksTo #-}
 
 -- Can a pawn promote, or a pawn capture a pawn?
 pawnsBreak :: Word64 -> Word64 -> Bool
@@ -508,6 +509,7 @@ checkSeed c =
   let steps = at kingFrom (lsb king) .&. complement own .&. complement (pawnHits pawns (not white)) .&. complement (at kingFrom (lsb enemy)) in
   if steps == 0 || (pawnHits checking (not white) .&. own) /= 0 then king else
   steps
+{-# INLINE checkSeed #-}
 
 -- One level of the lock detector: walls -> fixed pawns -> the kings' reaches -> the squares they take on
 -- -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
@@ -1030,8 +1032,9 @@ materStuck b flagged = do
   else do
   pure ((two .&. sideways enemyPawns) == 0)   -- no en passant
 
--- The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
--- Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+-- The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+-- move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+-- this one.
 forcedStep :: Ptr Word64 -> Int -> Ptr Word64 -> IO Bool
 forcedStep b side after = do
   let them = side `xor` WHITE
@@ -1040,7 +1043,6 @@ forcedStep b side after = do
   own <- get64 b (side .|. PAWN)
   enemies <- get64 b (them .|. PAWN)
   let checking = pawnHits king white .&. enemies
-  if checking == 0 then pure False else do
   t4 <- get64 b (them .|. KING)
   let step = at kingFrom (lsb king) .&. complement own .&. complement (pawnHits enemies (not white)) .&. complement (at kingFrom (lsb t4))
   if step == 0 || several step || (pawnHits checking (not white) .&. own) /= 0 then pure False else do
@@ -1060,35 +1062,43 @@ forcedStep b side after = do
   put64 after them (t7 .&. complement step)
   pure True
 
--- The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+-- One level: of the sides in open, those it leaves open.
+oneLevel :: Census -> Word64 -> Word64 -> Int -> IO Int
+oneLevel c gaps frozen open_ = do
+  if gaps /= 0 then do
+    t1 <- pairsLevel c gaps (count gaps) frozen open_
+    pure (open_ .&. complement t1)
+  else do
+  let (t2, s) = lockLevel c frozen
+  if not t2 then pure open_ else do
+  pure (netLeaksTo c s open_)
+{-# INLINE oneLevel #-}
+
+-- The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+-- frozen at first, then White's, then Black's.
 simpleTest :: Ptr Word64 -> Int -> Int -> IO Int
 simpleTest b side ask = do
   let c = noCensus
   c1 <- takeCensus b side c
-  let held = censusWp c1 .|. censusBp c1 .|. sideways (north (censusWp c1) .|. south (censusBp c1))
   let gaps = north (censusWp c1) .&. south (censusBp c1) .&. complement (censusWp c1 .|. censusBp c1)
-  let pairs = if gaps == 0 then 0 else count gaps
-  let
-    loop1 i open_ = do
-      if i < (3 :: Int) then do
-        if open_ == 0 then pure open_ else do
-        let frozen = if i == 0 then 0 else if i == 1 then censusWk c1 else censusBk c1
-        if frozen /= 0 && (at kingFrom (lsb frozen) .&. complement held) /= 0 then loop1 (i + 1) open_ else do
-        if pairs > 0 then do
-          t1 <- pairsLevel c1 gaps pairs frozen open_
-          let open1 = open_ .&. complement t1
-          loop1 (i + 1) open1
-        else do
-          let (t2, s) = lockLevel c1 frozen
-          if t2 then do
-            let open2 = netLeaksTo c1 s open_
-            loop1 (i + 1) open2
-          else loop1 (i + 1) open_
-      else pure open_
-  open3 <- loop1 0 ask
-  t4 <- if (open3 .&. askBit side) /= 0 && (censusWb c1 .|. censusBb c1) == 0 then do { t3 <- materStuck b side; pure t3 } else pure False
-  let open4 = if t4 then open3 .&. complement (askBit side) else open3
-  pure (ask .&. complement open4)
+  open_ <- oneLevel c1 gaps 0 ask
+  open6 <- if open_ /= 0 then do
+      let held = censusWp c1 .|. censusBp c1 .|. sideways (north (censusWp c1) .|. south (censusBp c1))
+      open2 <- if (at kingFrom (lsb (censusWk c1)) .&. complement held) == 0 then do
+          open1 <- oneLevel c1 gaps (censusWk c1) open_
+          pure open1
+        else pure open_
+      open4 <- if open2 /= 0 && (at kingFrom (lsb (censusBk c1)) .&. complement held) == 0 then do
+          open3 <- oneLevel c1 gaps (censusBk c1) open2
+          pure open3
+        else pure open2
+      t7 <- if (open4 .&. askBit side) /= 0 && (censusWb c1 .|. censusBb c1) == 0 then do { t6 <- materStuck b side; pure t6 } else pure False
+      if t7 then do
+        let open5 = open4 .&. complement (askBit side)
+        pure open5
+      else pure open4
+    else pure open_
+  pure (ask .&. complement open6)
 
 -- The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
 lockBoard :: Ptr Word64 -> Int -> Int -> Int -> IO Int
@@ -1107,13 +1117,14 @@ lockBoard b side castling ask = do
     t9 <- rookOrQueenFree b
     if t9 then pure 0 else do { t10 <- boxedTest b side castling ask; pure t10 }
   else do
+  t14 <- if bishops == 0 then do { t12 <- get64 b (side .|. KING); t13 <- get64 b ((side `xor` WHITE) .|. PAWN); pure ((pawnHits t12 (side == WHITE) .&. t13) /= 0) } else pure False
   let
     next1 = do
       simpleTest b side ask
-  if bishops == 0 then do
+  if t14 then do
     allocaBytes 128 $ \after -> do
-    t13 <- forcedStep b side after
-    if t13 then simpleTest after (side `xor` WHITE) ask else do
+    t16 <- forcedStep b side after
+    if t16 then simpleTest after (side `xor` WHITE) ask else do
     next1
   else next1
 

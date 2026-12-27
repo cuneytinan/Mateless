@@ -1883,8 +1883,9 @@ object Mateless {
     return (two & sideways(enemyPawns)) == 0L   // no en passant
   }
 
-  // The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-  // Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+  // The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+  // move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+  // this one.
   private def forcedStep(b: Array[Long], side: Int, after: Array[Long]): Boolean = {
     val them = side ^ WHITE
     val white = side == WHITE
@@ -1892,9 +1893,6 @@ object Mateless {
     val own = b(side | PAWN)
     val enemies = b(them | PAWN)
     val checking = pawnHits(king, white) & enemies
-    if (checking == 0L) {
-      return false
-    }
     val step = kingFrom(java.lang.Long.numberOfTrailingZeros(king)) & ~own & ~pawnHits(enemies, !white) & ~kingFrom(java.lang.Long.numberOfTrailingZeros(b(them | KING)))
     if (step == 0L || several(step) || (pawnHits(checking, !white) & own) != 0L) {
       return false
@@ -1911,36 +1909,36 @@ object Mateless {
     return true
   }
 
-  // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+  // One level: of the sides in open, those it leaves open.
+  private def oneLevel(c: Census, gaps: Long, frozen: Long, open: Int): Int = {
+    if (gaps != 0L) {
+      return open & ~pairsLevel(c, gaps, java.lang.Long.bitCount(gaps), frozen, open)
+    }
+    val s = new Reach
+    if (!lockLevel(c, frozen, s)) {
+      return open
+    }
+    return netLeaksTo(c, s, open)
+  }
+
+  // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+  // frozen at first, then White's, then Black's.
   private def simpleTest(b: Array[Long], side: Int, ask: Int): Int = {
     val c = new Census
     takeCensus(b, side, c)
-    val held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
     val gaps = north(c.wp) & south(c.bp) & ~(c.wp | c.bp)
-    val pairs = if (gaps == 0L) 0 else java.lang.Long.bitCount(gaps)
-    var open = ask
-    val s = new Reach
-    var i = 0
-    var go5 = true
-    while (go5 && i < 3) {
-      if (open == 0) {
-        go5 = false
-      } else {
-        val frozen = if (i == 0) 0L else if (i == 1) c.wk else c.bk
-        if (!(frozen != 0L && (kingFrom(java.lang.Long.numberOfTrailingZeros(frozen)) & ~held) != 0L)) {
-          if (pairs > 0) {
-            open &= ~pairsLevel(c, gaps, pairs, frozen, open)
-          } else {
-            if (lockLevel(c, frozen, s)) {
-              open = netLeaksTo(c, s, open)
-            }
-          }
-        }
+    var open = oneLevel(c, gaps, 0L, ask)
+    if (open != 0) {
+      val held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
+      if ((kingFrom(java.lang.Long.numberOfTrailingZeros(c.wk)) & ~held) == 0L) {
+        open = oneLevel(c, gaps, c.wk, open)
       }
-      i += 1
-    }
-    if ((open & askBit(side)) != 0 && (c.wb | c.bb) == 0L && materStuck(b, side)) {
-      open &= ~askBit(side)
+      if (open != 0 && (kingFrom(java.lang.Long.numberOfTrailingZeros(c.bk)) & ~held) == 0L) {
+        open = oneLevel(c, gaps, c.bk, open)
+      }
+      if ((open & askBit(side)) != 0 && (c.wb | c.bb) == 0L && materStuck(b, side)) {
+        open &= ~askBit(side)
+      }
     }
     return ask & ~open
   }
@@ -1952,7 +1950,7 @@ object Mateless {
     if ((b(WHITE) | b(BLACK)) != simple) {
       return if (rookOrQueenFree(b)) 0 else boxedTest(b, side, castling, ask)
     }
-    if (bishops == 0L) {
+    if (bishops == 0L && (pawnHits(b(side | KING), side == WHITE) & b((side ^ WHITE) | PAWN)) != 0L) {
       val after = new Array[Long](16)
       if (forcedStep(b, side, after)) {
         return simpleTest(after, side ^ WHITE, ask)
@@ -3845,13 +3843,13 @@ object Mateless {
       end(f2) = 0
       f2 += 1
     }
-    var go6 = true
-    while (go6 && i < n && fields < 6) {
+    var go5 = true
+    while (go5 && i < n && fields < 6) {
       while (i < n && (text(i).toInt == ' ' || (text(i).toInt >= 9 && text(i).toInt <= 13))) {
         i += 1
       }
       if (i == n) {
-        go6 = false
+        go5 = false
       } else {
         start(fields) = i
         while (i < n && text(i).toInt != ' ' && (text(i).toInt < 9 || text(i).toInt > 13)) {

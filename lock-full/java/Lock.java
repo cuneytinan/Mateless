@@ -1090,8 +1090,9 @@ public final class Lock {
         return (two & sideways(enemyPawns)) == 0L;   // no en passant
     }
 
-    // The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-    // Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+    // The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+    // move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+    // this one.
     private static boolean forcedStep(long[] b, int side, long[] after) {
         int them = side ^ WHITE;
         boolean white = side == WHITE;
@@ -1099,9 +1100,6 @@ public final class Lock {
         long own = b[side | PAWN];
         long enemies = b[them | PAWN];
         long checking = pawnHits(king, white) & enemies;
-        if (checking == 0L) {
-            return false;
-        }
         long step = kingFrom[Long.numberOfTrailingZeros(king)] & ~own & ~pawnHits(enemies, !white) & ~kingFrom[Long.numberOfTrailingZeros(b[them | KING])];
         if (step == 0L || several(step) || (pawnHits(checking, !white) & own) != 0L) {
             return false;
@@ -1116,33 +1114,36 @@ public final class Lock {
         return true;
     }
 
-    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+    // One level: of the sides in open, those it leaves open.
+    private static int oneLevel(Census c, long gaps, long frozen, int open) {
+        if (gaps != 0L) {
+            return open & ~pairsLevel(c, gaps, Long.bitCount(gaps), frozen, open);
+        }
+        Reach s = new Reach();
+        if (!lockLevel(c, frozen, s)) {
+            return open;
+        }
+        return netLeaksTo(c, s, open);
+    }
+
+    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+    // frozen at first, then White's, then Black's.
     private static int simpleTest(long[] b, int side, int ask) {
         Census c = new Census();
         takeCensus(b, side, c);
-        long held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
         long gaps = north(c.wp) & south(c.bp) & ~(c.wp | c.bp);
-        int pairs = gaps == 0L ? 0 : Long.bitCount(gaps);
-        int open = ask;
-        Reach s = new Reach();
-        for (int i = 0; i < 3; i++) {
-            if (open == 0) {
-                break;
+        int open = oneLevel(c, gaps, 0L, ask);
+        if (open != 0) {
+            long held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
+            if ((kingFrom[Long.numberOfTrailingZeros(c.wk)] & ~held) == 0L) {
+                open = oneLevel(c, gaps, c.wk, open);
             }
-            long frozen = i == 0 ? 0L : i == 1 ? c.wk : c.bk;
-            if (frozen != 0L && (kingFrom[Long.numberOfTrailingZeros(frozen)] & ~held) != 0L) {
-                continue;
+            if (open != 0 && (kingFrom[Long.numberOfTrailingZeros(c.bk)] & ~held) == 0L) {
+                open = oneLevel(c, gaps, c.bk, open);
             }
-            if (pairs > 0) {
-                open &= ~pairsLevel(c, gaps, pairs, frozen, open);
-            } else {
-                if (lockLevel(c, frozen, s)) {
-                    open = netLeaksTo(c, s, open);
-                }
+            if ((open & askBit(side)) != 0 && (c.wb | c.bb) == 0L && materStuck(b, side)) {
+                open &= ~askBit(side);
             }
-        }
-        if ((open & askBit(side)) != 0 && (c.wb | c.bb) == 0L && materStuck(b, side)) {
-            open &= ~askBit(side);
         }
         return ask & ~open;
     }
@@ -1154,7 +1155,7 @@ public final class Lock {
         if ((b[WHITE] | b[BLACK]) != simple) {
             return rookOrQueenFree(b) ? 0 : boxedTest(b, side, castling, ask);
         }
-        if (bishops == 0L) {
+        if (bishops == 0L && (pawnHits(b[side | KING], side == WHITE) & b[(side ^ WHITE) | PAWN]) != 0L) {
             long[] after = new long[16];
             if (forcedStep(b, side, after)) {
                 return simpleTest(after, side ^ WHITE, ask);

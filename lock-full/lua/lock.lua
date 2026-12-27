@@ -961,8 +961,9 @@ local function mater_stuck(b, flagged)
   return (two & (((enemy_pawns << 1) & ~FILE_A) | ((enemy_pawns >> 1) & ~FILE_H))) == 0   -- no en passant
 end
 
--- The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
--- Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+-- The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+-- move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+-- this one.
 local function forced_step(b, side, after)
   local them = side ~ 8
   local white = side == 8
@@ -970,9 +971,6 @@ local function forced_step(b, side, after)
   local own = b[side | 1]
   local enemies = b[them | 1]
   local checking = (white and sideways(king << 8) or sideways(king >> 8)) & enemies
-  if checking == 0 then
-    return false
-  end
   local step = king_from[LSB_OF[((king & -king) * 0x022FDD63CC95386D) >> 58]] & ~own & ~(not white and sideways(enemies << 8) or sideways(enemies >> 8)) & ~king_from[lsb(b[them | 2])]
   if step == 0 or (step & (step - 1)) ~= 0 or ((not white and sideways(checking << 8) or sideways(checking >> 8)) & own) ~= 0 then
     return false
@@ -987,35 +985,37 @@ local function forced_step(b, side, after)
   return true
 end
 
--- The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+-- One level: of the sides in open, those it leaves open.
+local function one_level(c, gaps, frozen, open)
+  if gaps ~= 0 then
+    return open & ~pairs_level(c, gaps, count(gaps), frozen, open)
+  end
+  local s = {}
+  if not lock_level(c, frozen, s) then
+    return open
+  end
+  return net_leaks_to(c, s, open)
+end
+
+-- The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+-- frozen at first, then White's, then Black's.
 local function simple_test(b, side, ask)
   local c = {}
   take_census(b, side, c)
-  local t33 = (c.wp << 8) | (c.bp >> 8)
-  local held = c.wp | c.bp | ((t33 << 1) & ~FILE_A) | ((t33 >> 1) & ~FILE_H)
   local gaps = (c.wp << 8) & (c.bp >> 8) & ~(c.wp | c.bp)
-  local pairs = gaps == 0 and 0 or count(gaps)
-  local open = ask
-  local s = {}
-  for i = 0, 2 do
-    if open == 0 then
-      break
+  local open = one_level(c, gaps, 0, ask)
+  if open ~= 0 then
+    local t33 = (c.wp << 8) | (c.bp >> 8)
+    local held = c.wp | c.bp | ((t33 << 1) & ~FILE_A) | ((t33 >> 1) & ~FILE_H)
+    if (king_from[LSB_OF[((c.wk & -c.wk) * 0x022FDD63CC95386D) >> 58]] & ~held) == 0 then
+      open = one_level(c, gaps, c.wk, open)
     end
-    local frozen = i == 0 and 0 or i == 1 and c.wk or c.bk
-    if frozen ~= 0 and (king_from[LSB_OF[((frozen & -frozen) * 0x022FDD63CC95386D) >> 58]] & ~held) ~= 0 then
-      goto continue
+    if open ~= 0 and (king_from[LSB_OF[((c.bk & -c.bk) * 0x022FDD63CC95386D) >> 58]] & ~held) == 0 then
+      open = one_level(c, gaps, c.bk, open)
     end
-    if pairs > 0 then
-      open = open & ~pairs_level(c, gaps, pairs, frozen, open)
-    else
-      if lock_level(c, frozen, s) then
-        open = net_leaks_to(c, s, open)
-      end
+    if (open & (side == 8 and 1 or 2)) ~= 0 and (c.wb | c.bb) == 0 and mater_stuck(b, side) then
+      open = open & ~(side == 8 and 1 or 2)
     end
-    ::continue::
-  end
-  if (open & (side == 8 and 1 or 2)) ~= 0 and (c.wb | c.bb) == 0 and mater_stuck(b, side) then
-    open = open & ~(side == 8 and 1 or 2)
   end
   return ask & ~open
 end
@@ -1027,7 +1027,7 @@ local function lock_board(b, side, castling, ask)
   if (b[8] | b[0]) ~= simple then
     return rook_or_queen_free(b) and 0 or boxed_test(b, side, castling, ask)
   end
-  if bishops == 0 then
+  if bishops == 0 and ((side == 8 and sideways(b[side | 2] << 8) or sideways(b[side | 2] >> 8)) & b[(side ~ 8) | 1]) ~= 0 then
     local after = zeros(16)
     if forced_step(b, side, after) then
       return simple_test(after, side ~ 8, ask)

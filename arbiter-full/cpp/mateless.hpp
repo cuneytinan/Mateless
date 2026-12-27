@@ -1846,8 +1846,9 @@ inline bool mater_stuck(const U64 *b, int flagged) {
     return (two & sideways(enemy_pawns)) == 0;   // no en passant
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 inline bool forced_step(const U64 *b, int side, U64 *after) {
     int them = side ^ WHITE;
     bool white = side == WHITE;
@@ -1855,9 +1856,6 @@ inline bool forced_step(const U64 *b, int side, U64 *after) {
     U64 own = b[side | PAWN];
     U64 enemies = b[them | PAWN];
     U64 checking = pawn_hits(king, white) & enemies;
-    if (checking == 0) {
-        return false;
-    }
     U64 step = king_from[lsb(king)] & ~own & ~pawn_hits(enemies, !white) & ~king_from[lsb(b[them | KING])];
     if (step == 0 || several(step) || (pawn_hits(checking, !white) & own) != 0) {
         return false;
@@ -1872,33 +1870,36 @@ inline bool forced_step(const U64 *b, int side, U64 *after) {
     return true;
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+inline int one_level(const Census &c, U64 gaps, U64 frozen, int open) {
+    if (gaps != 0) {
+        return open & ~pairs_level(c, gaps, count(gaps), frozen, open);
+    }
+    Reach s;
+    if (!lock_level(c, frozen, s)) {
+        return open;
+    }
+    return net_leaks_to(c, s, open);
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 inline int simple_test(const U64 *b, int side, int ask) {
     Census c;
     take_census(b, side, c);
-    U64 held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
     U64 gaps = north(c.wp) & south(c.bp) & ~(c.wp | c.bp);
-    int pairs = gaps == 0 ? 0 : count(gaps);
-    int open = ask;
-    Reach s;
-    for (int i = 0; i < 3; i++) {
-        if (open == 0) {
-            break;
+    int open = one_level(c, gaps, 0, ask);
+    if (open != 0) {
+        U64 held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
+        if ((king_from[lsb(c.wk)] & ~held) == 0) {
+            open = one_level(c, gaps, c.wk, open);
         }
-        U64 frozen = i == 0 ? 0 : i == 1 ? c.wk : c.bk;
-        if (frozen != 0 && (king_from[lsb(frozen)] & ~held) != 0) {
-            continue;
+        if (open != 0 && (king_from[lsb(c.bk)] & ~held) == 0) {
+            open = one_level(c, gaps, c.bk, open);
         }
-        if (pairs > 0) {
-            open &= ~pairs_level(c, gaps, pairs, frozen, open);
-        } else {
-            if (lock_level(c, frozen, s)) {
-                open = net_leaks_to(c, s, open);
-            }
+        if ((open & ask_bit(side)) != 0 && (c.wb | c.bb) == 0 && mater_stuck(b, side)) {
+            open &= ~ask_bit(side);
         }
-    }
-    if ((open & ask_bit(side)) != 0 && (c.wb | c.bb) == 0 && mater_stuck(b, side)) {
-        open &= ~ask_bit(side);
     }
     return ask & ~open;
 }
@@ -1910,7 +1911,7 @@ inline int lock_board(const U64 *b, int side, int castling, int ask) {
     if ((b[WHITE] | b[BLACK]) != simple) {
         return rook_or_queen_free(b) ? 0 : boxed_test(b, side, castling, ask);
     }
-    if (bishops == 0) {
+    if (bishops == 0 && (pawn_hits(b[side | KING], side == WHITE) & b[(side ^ WHITE) | PAWN]) != 0) {
         U64 after[16];
         if (forced_step(b, side, after)) {
             return simple_test(after, side ^ WHITE, ask);

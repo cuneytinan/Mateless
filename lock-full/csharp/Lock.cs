@@ -386,6 +386,7 @@ public static class Lock
     }
 
     // Of the sides in ask, those whose king the net can catch.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int NetLeaksTo(ref Census c, ref Reach s, int ask)
     {
         int leaks = 0;
@@ -455,6 +456,7 @@ public static class Lock
     // The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
     // squares it can step to: those, or its own square when the rule does not apply (no step at all, a
     // pawn that can take the checking one, a bishop on the board).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong CheckSeed(ref Census c)
     {
         bool white = c.Side == WHITE;
@@ -1164,8 +1166,9 @@ public static class Lock
         return (two & Sideways(enemyPawns)) == 0;   // no en passant
     }
 
-    // The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-    // Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+    // The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+    // move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+    // this one.
     private static bool ForcedStep(Span<ulong> b, int side, Span<ulong> after)
     {
         int them = side ^ WHITE;
@@ -1174,9 +1177,6 @@ public static class Lock
         ulong own = b[side | PAWN];
         ulong enemies = b[them | PAWN];
         ulong checking = PawnHits(king, white) & enemies;
-        if (checking == 0) {
-            return false;
-        }
         ulong step = kingFrom[BitOperations.TrailingZeroCount(king)] & ~own & ~PawnHits(enemies, !white) & ~kingFrom[BitOperations.TrailingZeroCount(b[them | KING])];
         if (step == 0 || Several(step) || (PawnHits(checking, !white) & own) != 0) {
             return false;
@@ -1191,34 +1191,39 @@ public static class Lock
         return true;
     }
 
-    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+    // One level: of the sides in open, those it leaves open.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int OneLevel(ref Census c, ulong gaps, ulong frozen, int open)
+    {
+        if (gaps != 0) {
+            return open & ~PairsLevel(ref c, gaps, BitOperations.PopCount(gaps), frozen, open);
+        }
+        Reach s = new Reach();
+        if (!LockLevel(ref c, frozen, ref s)) {
+            return open;
+        }
+        return NetLeaksTo(ref c, ref s, open);
+    }
+
+    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+    // frozen at first, then White's, then Black's.
     private static int SimpleTest(Span<ulong> b, int side, int ask)
     {
         Census c = new Census();
         TakeCensus(b, side, ref c);
-        ulong held = c.Wp | c.Bp | Sideways(North(c.Wp) | South(c.Bp));
         ulong gaps = North(c.Wp) & South(c.Bp) & ~(c.Wp | c.Bp);
-        int pairs = gaps == 0 ? 0 : BitOperations.PopCount(gaps);
-        int open = ask;
-        Reach s = new Reach();
-        for (int i = 0; i < 3; i++) {
-            if (open == 0) {
-                break;
+        int open = OneLevel(ref c, gaps, 0, ask);
+        if (open != 0) {
+            ulong held = c.Wp | c.Bp | Sideways(North(c.Wp) | South(c.Bp));
+            if ((kingFrom[BitOperations.TrailingZeroCount(c.Wk)] & ~held) == 0) {
+                open = OneLevel(ref c, gaps, c.Wk, open);
             }
-            ulong frozen = i == 0 ? 0 : i == 1 ? c.Wk : c.Bk;
-            if (frozen != 0 && (kingFrom[BitOperations.TrailingZeroCount(frozen)] & ~held) != 0) {
-                continue;
+            if (open != 0 && (kingFrom[BitOperations.TrailingZeroCount(c.Bk)] & ~held) == 0) {
+                open = OneLevel(ref c, gaps, c.Bk, open);
             }
-            if (pairs > 0) {
-                open &= ~PairsLevel(ref c, gaps, pairs, frozen, open);
-            } else {
-                if (LockLevel(ref c, frozen, ref s)) {
-                    open = NetLeaksTo(ref c, ref s, open);
-                }
+            if ((open & AskBit(side)) != 0 && (c.Wb | c.Bb) == 0 && MaterStuck(b, side)) {
+                open &= ~AskBit(side);
             }
-        }
-        if ((open & AskBit(side)) != 0 && (c.Wb | c.Bb) == 0 && MaterStuck(b, side)) {
-            open &= ~AskBit(side);
         }
         return ask & ~open;
     }
@@ -1231,7 +1236,7 @@ public static class Lock
         if ((b[WHITE] | b[BLACK]) != simple) {
             return RookOrQueenFree(b) ? 0 : BoxedTest(b, side, castling, ask);
         }
-        if (bishops == 0) {
+        if (bishops == 0 && (PawnHits(b[side | KING], side == WHITE) & b[(side ^ WHITE) | PAWN]) != 0) {
             Span<ulong> after = stackalloc ulong[16];
             if (ForcedStep(b, side, after)) {
                 return SimpleTest(after, side ^ WHITE, ask);

@@ -1360,8 +1360,9 @@ def mater_stuck(b, flagged):
     return (two & (((enemy_pawns << 1) & 0xFEFEFEFEFEFEFEFE) | ((enemy_pawns >> 1) & 0x7F7F7F7F7F7F7F7F))) == 0   # no en passant
 
 
-# The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-# Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+# The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+# move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+# this one.
 def forced_step(b, side, after):
     them = side ^ WHITE
     white = side == WHITE
@@ -1369,8 +1370,6 @@ def forced_step(b, side, after):
     own = b[side | PAWN]
     enemies = b[them | PAWN]
     checking = ((((t2 := (king << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t2 >> 1) & 0x7F7F7F7F7F7F7F7F) if white else (((t3 := king >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t3 >> 1) & 0x7F7F7F7F7F7F7F7F)) & enemies
-    if checking == 0:
-        return False
     step = KING_FROM[((king & -king).bit_length() - 1)] & ~own & ~((((t2 := (enemies << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t2 >> 1) & 0x7F7F7F7F7F7F7F7F) if not white else (((t3 := enemies >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t3 >> 1) & 0x7F7F7F7F7F7F7F7F)) & ~KING_FROM[lsb(b[them | KING])]
     if step == 0 or (step & (step - 1)) != 0 or (((((t2 := (checking << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t2 >> 1) & 0x7F7F7F7F7F7F7F7F) if not white else (((t3 := checking >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t3 >> 1) & 0x7F7F7F7F7F7F7F7F)) & own) != 0:
         return False
@@ -1383,28 +1382,31 @@ def forced_step(b, side, after):
     return True
 
 
-# The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+# One level: of the sides in open, those it leaves open.
+def one_level(c, gaps, frozen, open):
+    if gaps != 0:
+        return open & ~pairs_level(c, gaps, gaps.bit_count(), frozen, open)
+    s = Reach()
+    if not lock_level(c, frozen, s):
+        return open
+    return net_leaks_to(c, s, open)
+
+
+# The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+# frozen at first, then White's, then Black's.
 def simple_test(b, side, ask):
     c = Census()
     take_census(b, side, c)
-    held = c.wp | c.bp | (((t29 := ((c.wp << 8) | (c.bp >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t29 >> 1) & 0x7F7F7F7F7F7F7F7F)
     gaps = (c.wp << 8) & (c.bp >> 8) & ~(c.wp | c.bp)
-    pairs = 0 if gaps == 0 else gaps.bit_count()
-    open = ask
-    s = Reach()
-    for i in range(3):
-        if open == 0:
-            break
-        frozen = 0 if i == 0 else c.wk if i == 1 else c.bk
-        if frozen != 0 and (KING_FROM[((frozen & -frozen).bit_length() - 1)] & ~held) != 0:
-            continue
-        if pairs > 0:
-            open &= ~pairs_level(c, gaps, pairs, frozen, open)
-        else:
-            if lock_level(c, frozen, s):
-                open = net_leaks_to(c, s, open)
-    if (open & (ASK_WHITE if side == WHITE else ASK_BLACK)) != 0 and (c.wb | c.bb) == 0 and mater_stuck(b, side):
-        open &= ~(ASK_WHITE if side == WHITE else ASK_BLACK)
+    open = one_level(c, gaps, 0, ask)
+    if open != 0:
+        held = c.wp | c.bp | (((t29 := ((c.wp << 8) | (c.bp >> 8)) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t29 >> 1) & 0x7F7F7F7F7F7F7F7F)
+        if (KING_FROM[lsb(c.wk)] & ~held) == 0:
+            open = one_level(c, gaps, c.wk, open)
+        if open != 0 and (KING_FROM[lsb(c.bk)] & ~held) == 0:
+            open = one_level(c, gaps, c.bk, open)
+        if (open & (ASK_WHITE if side == WHITE else ASK_BLACK)) != 0 and (c.wb | c.bb) == 0 and mater_stuck(b, side):
+            open &= ~(ASK_WHITE if side == WHITE else ASK_BLACK)
     return ask & ~open
 
 
@@ -1414,7 +1416,7 @@ def lock_board(b, side, castling, ask):
     simple = b[WHITE | PAWN] | b[BLACK | PAWN] | b[WHITE | KING] | b[BLACK | KING] | bishops
     if (b[WHITE] | b[BLACK]) != simple:
         return 0 if rook_or_queen_free(b) else boxed_test(b, side, castling, ask)
-    if bishops == 0:
+    if bishops == 0 and (((((t2 := (b[side | KING] << 8) & ALL) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t2 >> 1) & 0x7F7F7F7F7F7F7F7F) if side == WHITE else (((t3 := b[side | KING] >> 8) << 1) & 0xFEFEFEFEFEFEFEFE) | ((t3 >> 1) & 0x7F7F7F7F7F7F7F7F)) & b[(side ^ WHITE) | PAWN]) != 0:
         after = [0] * 16
         if forced_step(b, side, after):
             return simple_test(after, side ^ WHITE, ask)

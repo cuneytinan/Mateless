@@ -1086,8 +1086,9 @@ object Lock {
         return (two and sideways(enemyPawns)) == 0L   // no en passant
     }
 
-    // The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-    // Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+    // The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+    // move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+    // this one.
     private fun forcedStep(b: LongArray, side: Int, after: LongArray): Boolean {
         val them = side xor WHITE
         val white = side == WHITE
@@ -1095,9 +1096,6 @@ object Lock {
         val own = b[side or PAWN]
         val enemies = b[them or PAWN]
         val checking = pawnHits(king, white) and enemies
-        if (checking == 0L) {
-            return false
-        }
         val step = kingFrom[java.lang.Long.numberOfTrailingZeros(king)] and own.inv() and pawnHits(enemies, !white).inv() and kingFrom[java.lang.Long.numberOfTrailingZeros(b[them or KING])].inv()
         if (step == 0L || several(step) || (pawnHits(checking, !white) and own) != 0L) {
             return false
@@ -1112,33 +1110,36 @@ object Lock {
         return true
     }
 
-    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+    // One level: of the sides in open, those it leaves open.
+    private fun oneLevel(c: Census, gaps: Long, frozen: Long, open_: Int): Int {
+        if (gaps != 0L) {
+            return open_ and pairsLevel(c, gaps, java.lang.Long.bitCount(gaps), frozen, open_).inv()
+        }
+        val s = Reach()
+        if (!lockLevel(c, frozen, s)) {
+            return open_
+        }
+        return netLeaksTo(c, s, open_)
+    }
+
+    // The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+    // frozen at first, then White's, then Black's.
     private fun simpleTest(b: LongArray, side: Int, ask: Int): Int {
         val c = Census()
         takeCensus(b, side, c)
-        val held = c.wp or c.bp or sideways(north(c.wp) or south(c.bp))
         val gaps = north(c.wp) and south(c.bp) and (c.wp or c.bp).inv()
-        val pairs = if (gaps == 0L) 0 else java.lang.Long.bitCount(gaps)
-        var open_ = ask
-        val s = Reach()
-        for (i in 0 until 3) {
-            if (open_ == 0) {
-                break
+        var open_ = oneLevel(c, gaps, 0L, ask)
+        if (open_ != 0) {
+            val held = c.wp or c.bp or sideways(north(c.wp) or south(c.bp))
+            if ((kingFrom[java.lang.Long.numberOfTrailingZeros(c.wk)] and held.inv()) == 0L) {
+                open_ = oneLevel(c, gaps, c.wk, open_)
             }
-            val frozen = if (i == 0) 0L else if (i == 1) c.wk else c.bk
-            if (frozen != 0L && (kingFrom[java.lang.Long.numberOfTrailingZeros(frozen)] and held.inv()) != 0L) {
-                continue
+            if (open_ != 0 && (kingFrom[java.lang.Long.numberOfTrailingZeros(c.bk)] and held.inv()) == 0L) {
+                open_ = oneLevel(c, gaps, c.bk, open_)
             }
-            if (pairs > 0) {
-                open_ = open_ and pairsLevel(c, gaps, pairs, frozen, open_).inv()
-            } else {
-                if (lockLevel(c, frozen, s)) {
-                    open_ = netLeaksTo(c, s, open_)
-                }
+            if ((open_ and askBit(side)) != 0 && (c.wb or c.bb) == 0L && materStuck(b, side)) {
+                open_ = open_ and askBit(side).inv()
             }
-        }
-        if ((open_ and askBit(side)) != 0 && (c.wb or c.bb) == 0L && materStuck(b, side)) {
-            open_ = open_ and askBit(side).inv()
         }
         return ask and open_.inv()
     }
@@ -1150,7 +1151,7 @@ object Lock {
         if ((b[WHITE] or b[BLACK]) != simple) {
             return if (rookOrQueenFree(b)) 0 else boxedTest(b, side, castling, ask)
         }
-        if (bishops == 0L) {
+        if (bishops == 0L && (pawnHits(b[side or KING], side == WHITE) and b[(side xor WHITE) or PAWN]) != 0L) {
             val after = LongArray(16)
             if (forcedStep(b, side, after)) {
                 return simpleTest(after, side xor WHITE, ask)

@@ -171,7 +171,7 @@ The arbiter is Mateless's engine itself, in every language. Nothing is left out 
   a side attacks, the pins, a king's reach. JavaScript, TypeScript and Elixir count fast only in smaller
   numbers; there every set is two halves.
 - **Magic bitboards.** What a rook, bishop or queen attacks takes one multiplication and one look at a
-  table.
+  table. Large products are slow in Python and Ruby; there the same men are looked up in a hash table.
 - **One board.** Moves are made and taken back in place. The pins and the checks are found once for a
   position, so every move made up is legal and none is tried out.
 - **Exact hashing.** A position is four 64-bit numbers. The searches and the repetitions compare those,

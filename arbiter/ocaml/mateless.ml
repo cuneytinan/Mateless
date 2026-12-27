@@ -1082,7 +1082,7 @@ let[@inline] net_catches (hits : int64) (king : int64) (bishops : int64) (cone :
   ne64 (hits &&& king &&& lnot64 (sideways spare ||| north spare ||| south spare ||| two)) 0L
 
 (* Of the sides in ask, those whose king the net can catch. *)
-let net_leaks_to (c : census) (s : reach) (ask : int) : int =
+let[@inline] net_leaks_to (c : census) (s : reach) (ask : int) : int =
   let leaks = ref 0 in
   if (ask land c_ask_white) <> 0 then begin
     let hits = diagonal s.b_bish ||| sideways (south s.b_cone) in

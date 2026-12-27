@@ -758,7 +758,7 @@ INLINE bool net_catches(U64 hits, U64 king, U64 bishops, U64 cone, U64 mater, U6
     return (hits & king & ~(sideways(spare) | north(spare) | south(spare) | two)) != 0;
 }
 /* Of the sides in ask, those whose king the net can catch. */
-static int net_leaks_to(const Census *c, const Reach *s, int ask) {
+INLINE int net_leaks_to(const Census *c, const Reach *s, int ask) {
     int leaks = 0;
     if ((ask & ASK_WHITE) != 0) {
         U64 hits = diagonal(s->b_bish) | sideways(south(s->b_cone));

@@ -1124,6 +1124,7 @@ bool _netCatches(int hits, int king, int bishops, int cone, int mater, int boxed
 }
 
 // Of the sides in ask, those whose king the net can catch.
+@pragma('vm:prefer-inline')
 int _netLeaksTo(Census c, Reach s, int ask) {
   int leaks = 0;
   if ((ask & ASK_WHITE) != 0) {
@@ -1189,6 +1190,7 @@ int _stalemateGuard(int taken, int reach, int shut, int enemyKing, bool enemyBis
 // The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
 // squares it can step to: those, or its own square when the rule does not apply (no step at all, a
 // pawn that can take the checking one, a bishop on the board).
+@pragma('vm:prefer-inline')
 int _checkSeed(Census c) {
   final bool white = c.side == WHITE;
   final int king = white ? c.wk : c.bk;
@@ -1882,8 +1884,9 @@ bool _materStuck(Uint64List b, int flagged) {
   return (two & _sideways(enemyPawns)) == 0;   // no en passant
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 bool _forcedStep(Uint64List b, int side, Uint64List after) {
   final int them = side ^ WHITE;
   final bool white = side == WHITE;
@@ -1891,9 +1894,6 @@ bool _forcedStep(Uint64List b, int side, Uint64List after) {
   final int own = b[side | PAWN];
   final int enemies = b[them | PAWN];
   final int checking = _pawnHits(king, white) & enemies;
-  if (checking == 0) {
-    return false;
-  }
   final int step = _kingFrom[_lsb(king)] & ~own & ~_pawnHits(enemies, !white) & ~_kingFrom[_lsb(b[them | KING])];
   if (step == 0 || _several(step) || (_pawnHits(checking, !white) & own) != 0) {
     return false;
@@ -1908,33 +1908,37 @@ bool _forcedStep(Uint64List b, int side, Uint64List after) {
   return true;
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+@pragma('vm:prefer-inline')
+int _oneLevel(Census c, int gaps, int frozen, int open) {
+  if (gaps != 0) {
+    return open & ~_pairsLevel(c, gaps, _count(gaps), frozen, open);
+  }
+  final s = Reach();
+  if (!_lockLevel(c, frozen, s)) {
+    return open;
+  }
+  return _netLeaksTo(c, s, open);
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 int _simpleTest(Uint64List b, int side, int ask) {
   final c = Census();
   _takeCensus(b, side, c);
-  final int held = c.wp | c.bp | _sideways(_north(c.wp) | _south(c.bp));
   final int gaps = _north(c.wp) & _south(c.bp) & ~(c.wp | c.bp);
-  final int pairs = gaps == 0 ? 0 : _count(gaps);
-  int open = ask;
-  final s = Reach();
-  for (int i = 0; i < 3; i++) {
-    if (open == 0) {
-      break;
+  int open = _oneLevel(c, gaps, 0, ask);
+  if (open != 0) {
+    final int held = c.wp | c.bp | _sideways(_north(c.wp) | _south(c.bp));
+    if ((_kingFrom[_lsb(c.wk)] & ~held) == 0) {
+      open = _oneLevel(c, gaps, c.wk, open);
     }
-    final int frozen = i == 0 ? 0 : i == 1 ? c.wk : c.bk;
-    if (frozen != 0 && (_kingFrom[_lsb(frozen)] & ~held) != 0) {
-      continue;
+    if (open != 0 && (_kingFrom[_lsb(c.bk)] & ~held) == 0) {
+      open = _oneLevel(c, gaps, c.bk, open);
     }
-    if (pairs > 0) {
-      open &= ~_pairsLevel(c, gaps, pairs, frozen, open);
-    } else {
-      if (_lockLevel(c, frozen, s)) {
-        open = _netLeaksTo(c, s, open);
-      }
+    if ((open & _askBit(side)) != 0 && (c.wb | c.bb) == 0 && _materStuck(b, side)) {
+      open &= ~_askBit(side);
     }
-  }
-  if ((open & _askBit(side)) != 0 && (c.wb | c.bb) == 0 && _materStuck(b, side)) {
-    open &= ~_askBit(side);
   }
   return ask & ~open;
 }
@@ -1946,7 +1950,7 @@ int _lockBoard(Uint64List b, int side, int castling, int ask) {
   if ((b[WHITE] | b[BLACK]) != simple) {
     return _rookOrQueenFree(b) ? 0 : _boxedTest(b, side, castling, ask);
   }
-  if (bishops == 0) {
+  if (bishops == 0 && (_pawnHits(b[side | KING], side == WHITE) & b[(side ^ WHITE) | PAWN]) != 0) {
     final after = Uint64List(16);
     if (_forcedStep(b, side, after)) {
       return _simpleTest(after, side ^ WHITE, ask);

@@ -348,7 +348,7 @@ let[@inline] net_catches (hits : int64) (king : int64) (bishops : int64) (cone :
   ne64 (hits &&& king &&& lnot64 (sideways spare ||| north spare ||| south spare ||| two)) 0L
 
 (* Of the sides in ask, those whose king the net can catch. *)
-let net_leaks_to (c : census) (s : reach) (ask : int) : int =
+let[@inline] net_leaks_to (c : census) (s : reach) (ask : int) : int =
   let leaks = ref 0 in
   if (ask land c_ask_white) <> 0 then begin
     let hits = diagonal s.b_bish ||| sideways (south s.b_cone) in
@@ -409,7 +409,7 @@ let stalemate_guard (taken0 : int64) (reach : int64) (shut : int64) (enemy_king 
 (* The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
    squares it can step to: those, or its own square when the rule does not apply (no step at all, a
    pawn that can take the checking one, a bishop on the board). *)
-let check_seed (c : census) : int64 =
+let[@inline] check_seed (c : census) : int64 =
   let white = c.side = c_white in
   let king = if white then c.wk else c.bk in
   let enemy = if white then c.bk else c.wk in
@@ -1145,8 +1145,9 @@ let mater_stuck (b : words) (flagged : int) : bool =
     end
   end
 
-(* The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-   Every line goes through it, so the lock of the position after it, written to `after`, proves this one. *)
+(* The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+   move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+   this one. *)
 let forced_step (b : words) (side : int) (after : words) : bool =
   let them = side lxor c_white in
   let white = side = c_white in
@@ -1154,55 +1155,51 @@ let forced_step (b : words) (side : int) (after : words) : bool =
   let own = get b (side lor c_pawn) in
   let enemies = get b (them lor c_pawn) in
   let checking = pawn_hits king white &&& enemies in
-  if eq64 checking 0L then begin
+  let step = get king_from (lsb king) &&& lnot64 own &&& lnot64 (pawn_hits enemies (not white)) &&& lnot64 (get king_from (lsb (get b (them lor c_king)))) in
+  if eq64 step 0L || several step || ne64 (pawn_hits checking (not white) &&& own) 0L then begin
     false
   end else begin
-    let step = get king_from (lsb king) &&& lnot64 own &&& lnot64 (pawn_hits enemies (not white)) &&& lnot64 (get king_from (lsb (get b (them lor c_king)))) in
-    if eq64 step 0L || several step || ne64 (pawn_hits checking (not white) &&& own) 0L then begin
-      false
+    for i = 0 to 16 - 1 do
+      set after i (get b i)
+    done;
+    set after (side lor c_king) (step);
+    set after side ((get b side &&& lnot64 king) ||| step);
+    set after (them lor c_pawn) (enemies &&& lnot64 step);
+    set after them (get b them &&& lnot64 step);
+    true
+  end
+
+(* One level: of the sides in open, those it leaves open. *)
+let[@inline] one_level (c : census) (gaps : int64) (frozen : int64) (open_ : int) : int =
+  if ne64 gaps 0L then begin
+    open_ land lnot (pairs_level c gaps (count gaps) frozen open_)
+  end else begin
+    let s = new_reach () in
+    if not (lock_level c frozen s) then begin
+      open_
     end else begin
-      for i = 0 to 16 - 1 do
-        set after i (get b i)
-      done;
-      set after (side lor c_king) (step);
-      set after side ((get b side &&& lnot64 king) ||| step);
-      set after (them lor c_pawn) (enemies &&& lnot64 step);
-      set after them (get b them &&& lnot64 step);
-      true
+      net_leaks_to c s open_
     end
   end
 
-(* The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. *)
+(* The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+   frozen at first, then White's, then Black's. *)
 let simple_test (b : words) (side : int) (ask : int) : int =
   let c = new_census () in
   take_census b side c;
-  let held = c.wp ||| c.bp ||| sideways (north c.wp ||| south c.bp) in
   let gaps = north c.wp &&& south c.bp &&& lnot64 (c.wp ||| c.bp) in
-  let pairs = if eq64 gaps 0L then 0 else count gaps in
-  let open_ = ref ask in
-  let s = new_reach () in
-  let i_at = ref 0 in
-  let go4 = ref true in
-  while !go4 && !i_at < 3 do
-    let i = !i_at in
-    i_at := !i_at + 1;
-    if !open_ = 0 then begin
-      go4 := false
-    end else begin
-      let frozen = if i = 0 then 0L else if i = 1 then c.wk else c.bk in
-      if not (ne64 frozen 0L && ne64 (get king_from (lsb frozen) &&& lnot64 held) 0L) then begin
-        if pairs > 0 then begin
-          open_ := !open_ land lnot (pairs_level c gaps pairs frozen !open_)
-        end else begin
-          if lock_level c frozen s then begin
-            open_ := net_leaks_to c s !open_
-          end
-        end
-      end
+  let open_ = ref (one_level c gaps 0L ask) in
+  if !open_ <> 0 then begin
+    let held = c.wp ||| c.bp ||| sideways (north c.wp ||| south c.bp) in
+    if eq64 (get king_from (lsb c.wk) &&& lnot64 held) 0L then begin
+      open_ := one_level c gaps c.wk !open_
+    end;
+    if !open_ <> 0 && eq64 (get king_from (lsb c.bk) &&& lnot64 held) 0L then begin
+      open_ := one_level c gaps c.bk !open_
+    end;
+    if (!open_ land ask_bit side) <> 0 && eq64 (c.wb ||| c.bb) 0L && mater_stuck b side then begin
+      open_ := !open_ land lnot (ask_bit side)
     end
-  done;
-  if (!open_ land ask_bit side) <> 0 && eq64 (c.wb ||| c.bb) 0L && mater_stuck b side then begin
-    open_ := !open_ land lnot (ask_bit side)
   end;
   ask land lnot !open_
 
@@ -1215,7 +1212,7 @@ let lock_board (b : words) (side : int) (castling : int) (ask : int) : int =
     if ne64 (get b c_white ||| get b c_black) simple then begin
       if rook_or_queen_free b then 0 else boxed_test b side castling ask
     end else begin
-      if eq64 bishops 0L then begin
+      if eq64 bishops 0L && ne64 (pawn_hits (get b (side lor c_king)) (side = c_white) &&& get b ((side lxor c_white) lor c_pawn)) 0L then begin
         let after = words 16 in
         if forced_step b side after then begin
           raise_notrace (Return (simple_test after (side lxor c_white) ask))
@@ -1640,15 +1637,15 @@ let read_board (p : pieces) (text : Bytes.t) (n : int) : int =
   for k = 0 to 13 - 1 do
     set sets k (0L)
   done;
-  let go5 = ref true in
-  while !go5 && !i < n && byte text !i <> 32 do
+  let go4 = ref true in
+  while !go4 && !i < n && byte text !i <> 32 do
     let c = byte text !i in
     i := !i + 1;
     if c = 47 then begin
       end_ := !end_ - 8;
       sq := !end_ - 8;
       if !end_ = 0 then begin
-        go5 := false
+        go4 := false
       end
     end else begin
       let man = if c < 128 then byte fen_man c else 11 in

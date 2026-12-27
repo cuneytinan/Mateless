@@ -884,7 +884,7 @@ proc netCatches(hits: uint64, king: uint64, bishops: uint64, cone: uint64, mater
   return (hits and king and (not (sideways(spare) or north(spare) or south(spare) or two))) != 0'u64
 
 # Of the sides in ask, those whose king the net can catch.
-proc netLeaksTo(c: Census, s: Reach, ask: int): int =
+proc netLeaksTo(c: Census, s: Reach, ask: int): int {.inline.} =
   var leaks = 0
   if (ask and ASK_WHITE) != 0:
     let hits = diagonal(s.bBish) or sideways(south(s.bCone))

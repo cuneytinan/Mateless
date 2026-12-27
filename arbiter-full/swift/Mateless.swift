@@ -1159,6 +1159,7 @@ private func netCatches(_ hits: UInt64, _ king: UInt64, _ bishops: UInt64, _ con
 }
 
 // Of the sides in ask, those whose king the net can catch.
+@inline(__always)
 private func netLeaksTo(_ c: inout Census, _ s: inout Reach, _ ask: Int) -> Int {
     var leaks = 0
     if (ask & ASK_WHITE) != 0 {
@@ -1225,6 +1226,7 @@ private func stalemateGuard(_ taken0: UInt64, _ reach: UInt64, _ shut: UInt64, _
 // The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
 // squares it can step to: those, or its own square when the rule does not apply (no step at all, a
 // pawn that can take the checking one, a bishop on the board).
+@inline(__always)
 private func checkSeed(_ c: inout Census) -> UInt64 {
     let white = c.side == WHITE
     let king = white ? c.wk : c.bk
@@ -1924,8 +1926,9 @@ private func materStuck(_ b: UnsafeMutablePointer<UInt64>, _ flagged: Int) -> Bo
     return (two & sideways(enemyPawns)) == 0   // no en passant
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 private func forcedStep(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ after: UnsafeMutablePointer<UInt64>) -> Bool {
     let them = side ^ WHITE
     let white = side == WHITE
@@ -1933,9 +1936,6 @@ private func forcedStep(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ after:
     let own = b[side | PAWN]
     let enemies = b[them | PAWN]
     let checking = pawnHits(king, white) & enemies
-    if checking == 0 {
-        return false
-    }
     let step = kingFrom[king.trailingZeroBitCount] & ~own & ~pawnHits(enemies, !white) & ~kingFrom[b[them | KING].trailingZeroBitCount]
     if step == 0 || several(step) || (pawnHits(checking, !white) & own) != 0 {
         return false
@@ -1950,33 +1950,37 @@ private func forcedStep(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ after:
     return true
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+@inline(__always)
+private func oneLevel(_ c: inout Census, _ gaps: UInt64, _ frozen: UInt64, _ open: Int) -> Int {
+    if gaps != 0 {
+        return open & ~pairsLevel(&c, gaps, gaps.nonzeroBitCount, frozen, open)
+    }
+    var s = Reach()
+    if !lockLevel(&c, frozen, &s) {
+        return open
+    }
+    return netLeaksTo(&c, &s, open)
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 private func simpleTest(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ ask: Int) -> Int {
     var c = Census()
     takeCensus(b, side, &c)
-    let held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
     let gaps = north(c.wp) & south(c.bp) & ~(c.wp | c.bp)
-    let pairs = gaps == 0 ? 0 : gaps.nonzeroBitCount
-    var open = ask
-    var s = Reach()
-    for i in 0..<3 {
-        if open == 0 {
-            break
+    var open = oneLevel(&c, gaps, 0, ask)
+    if open != 0 {
+        let held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
+        if (kingFrom[c.wk.trailingZeroBitCount] & ~held) == 0 {
+            open = oneLevel(&c, gaps, c.wk, open)
         }
-        let frozen = i == 0 ? 0 : i == 1 ? c.wk : c.bk
-        if frozen != 0 && (kingFrom[frozen.trailingZeroBitCount] & ~held) != 0 {
-            continue
+        if open != 0 && (kingFrom[c.bk.trailingZeroBitCount] & ~held) == 0 {
+            open = oneLevel(&c, gaps, c.bk, open)
         }
-        if pairs > 0 {
-            open &= ~pairsLevel(&c, gaps, pairs, frozen, open)
-        } else {
-            if lockLevel(&c, frozen, &s) {
-                open = netLeaksTo(&c, &s, open)
-            }
+        if (open & askBit(side)) != 0 && (c.wb | c.bb) == 0 && materStuck(b, side) {
+            open &= ~askBit(side)
         }
-    }
-    if (open & askBit(side)) != 0 && (c.wb | c.bb) == 0 && materStuck(b, side) {
-        open &= ~askBit(side)
     }
     return ask & ~open
 }
@@ -1988,7 +1992,7 @@ private func lockBoard(_ b: UnsafeMutablePointer<UInt64>, _ side: Int, _ castlin
     if (b[WHITE] | b[BLACK]) != simple {
         return rookOrQueenFree(b) ? 0 : boxedTest(b, side, castling, ask)
     }
-    if bishops == 0 {
+    if bishops == 0 && (pawnHits(b[side | KING], side == WHITE) & b[(side ^ WHITE) | PAWN]) != 0 {
         let after = allocate(16, UInt64(0))
         defer { after.deallocate() }
         if forcedStep(b, side, after) {

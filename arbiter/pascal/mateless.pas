@@ -1717,7 +1717,7 @@ begin
   Exit((hits and king and (not (Sideways(spare) or North(spare) or South(spare) or two))) <> 0);
 end;
 
-function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer;
+function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer; inline;
 var
   leaks: Integer;
   hits: QWord;

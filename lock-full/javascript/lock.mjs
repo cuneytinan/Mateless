@@ -179,15 +179,15 @@ function rooksSee(fromLo, fromHi, occLo, occHi) {
 }
 
 function bishopFrom(sq, occLo, occHi) {
-  const t78 = bishopsSee((1 << sq) & ((sq >> 5) - 1), (1 << sq) & -(sq >> 5), occLo, occHi), t79 = high;
-  high = t79;
-  return t78;
+  const t80 = bishopsSee((1 << sq) & ((sq >> 5) - 1), (1 << sq) & -(sq >> 5), occLo, occHi), t81 = high;
+  high = t81;
+  return t80;
 }
 
 function rookFrom(sq, occLo, occHi) {
-  const t80 = rooksSee((1 << sq) & ((sq >> 5) - 1), (1 << sq) & -(sq >> 5), occLo, occHi), t81 = high;
-  high = t81;
-  return t80;
+  const t82 = rooksSee((1 << sq) & ((sq >> 5) - 1), (1 << sq) & -(sq >> 5), occLo, occHi), t83 = high;
+  high = t83;
+  return t82;
 }
 
 // Of the bishops and rooks (queens are both), those that see sq with the board occupied as occ.
@@ -195,83 +195,83 @@ function slidersOn(sq, occLo, occHi, bishopsLo, bishopsHi, rooksLo, rooksHi) {
   let seenLo = 0;
   let seenHi = 0;
   if ((bishopsLo | bishopsHi) !== 0) {
-    const t82 = bishopFrom(sq, occLo, occHi), t83 = high;
-    seenLo = t82 & bishopsLo;
-    seenHi = t83 & bishopsHi;
+    const t84 = bishopFrom(sq, occLo, occHi), t85 = high;
+    seenLo = t84 & bishopsLo;
+    seenHi = t85 & bishopsHi;
   }
   if ((rooksLo | rooksHi) !== 0) {
-    const t84 = rookFrom(sq, occLo, occHi), t85 = high;
-    seenLo |= t84 & rooksLo;
-    seenHi |= t85 & rooksHi;
+    const t86 = rookFrom(sq, occLo, occHi), t87 = high;
+    seenLo |= t86 & rooksLo;
+    seenHi |= t87 & rooksHi;
   }
   high = seenHi;
   return seenLo;
 }
 
 function snipersOn(sq, bishopsLo, bishopsHi, rooksLo, rooksHi) {
-  const t86 = slidersOn(sq, 0, 0, bishopsLo, bishopsHi, rooksLo, rooksHi), t87 = high;
-  high = t87;
-  return t86;
+  const t88 = slidersOn(sq, 0, 0, bishopsLo, bishopsHi, rooksLo, rooksHi), t89 = high;
+  high = t89;
+  return t88;
 }
 
 // The squares strictly between a and b on one line, and the whole line through them.
 function squaresBetween(a, b) {
   const slantLo = bishopFrom(a, (1 << b) & ((b >> 5) - 1), (1 << b) & -(b >> 5)), slantHi = high;
   if (((slantLo & (1 << b) & ((b >> 5) - 1)) | (slantHi & (1 << b) & -(b >> 5))) !== 0) {
-    const t90 = bishopFrom(b, (1 << a) & ((a >> 5) - 1), (1 << a) & -(a >> 5)), t91 = high;
-    high = slantHi & t91;
-    return slantLo & t90;
+    const t92 = bishopFrom(b, (1 << a) & ((a >> 5) - 1), (1 << a) & -(a >> 5)), t93 = high;
+    high = slantHi & t93;
+    return slantLo & t92;
   }
-  const t92 = rookFrom(a, (1 << b) & ((b >> 5) - 1), (1 << b) & -(b >> 5)), t93 = high;
-  const t94 = rookFrom(b, (1 << a) & ((a >> 5) - 1), (1 << a) & -(a >> 5)), t95 = high;
-  high = t93 & t95;
-  return t92 & t94;
+  const t94 = rookFrom(a, (1 << b) & ((b >> 5) - 1), (1 << b) & -(b >> 5)), t95 = high;
+  const t96 = rookFrom(b, (1 << a) & ((a >> 5) - 1), (1 << a) & -(a >> 5)), t97 = high;
+  high = t95 & t97;
+  return t94 & t96;
 }
 
 function lineThrough(a, b) {
-  let t104, t105;
+  let t106, t107;
   const slantLo = bishopFrom(a, 0, 0), slantHi = high;
   if (((slantLo & (1 << b) & ((b >> 5) - 1)) | (slantHi & (1 << b) & -(b >> 5))) !== 0) {
-    const t98 = bishopFrom(b, 0, 0), t99 = high;
-    t104 = slantLo & t98;
-    t105 = slantHi & t99;
+    const t100 = bishopFrom(b, 0, 0), t101 = high;
+    t106 = slantLo & t100;
+    t107 = slantHi & t101;
   } else {
-    const t100 = rookFrom(a, 0, 0), t101 = high;
-    const t102 = rookFrom(b, 0, 0), t103 = high;
-    t104 = t100 & t102;
-    t105 = t101 & t103;
+    const t102 = rookFrom(a, 0, 0), t103 = high;
+    const t104 = rookFrom(b, 0, 0), t105 = high;
+    t106 = t102 & t104;
+    t107 = t103 & t105;
   }
-  high = t105 | ((1 << a) & -(a >> 5)) | ((1 << b) & -(b >> 5));
-  return t104 | ((1 << a) & ((a >> 5) - 1)) | ((1 << b) & ((b >> 5) - 1));
+  high = t107 | ((1 << a) & -(a >> 5)) | ((1 << b) & -(b >> 5));
+  return t106 | ((1 << a) & ((a >> 5) - 1)) | ((1 << b) & ((b >> 5) - 1));
 }
 
 // ==== 4. Attacks ====
 
 // Every square colour `by` attacks, or defends, with the board occupied as occ.
 function attacksOf(bb, by, occLo, occHi) {
-  let t110, t111;
+  let t112, t113;
   if (by === WHITE) {
-    const t106 = (by | PAWN) << 1;
-    const t107 = bb[t106];
-    const t4Lo = t107 << 8;
-    const t4Hi = (bb[t106 | 1] << 8) | (t107 >>> 24);
-    t110 = ((t4Lo << 1) & -0x01010102) | ((t4Lo >>> 1) & 0x7f7f7f7f);
-    t111 = ((t4Hi << 1) & -0x01010102) | ((t4Hi >>> 1) & 0x7f7f7f7f);
-  } else {
     const t108 = (by | PAWN) << 1;
-    const t109 = bb[t108 | 1];
-    const t5Lo = (bb[t108] >>> 8) | (t109 << 24);
-    const t5Hi = t109 >>> 8;
-    t110 = ((t5Lo << 1) & -0x01010102) | ((t5Lo >>> 1) & 0x7f7f7f7f);
-    t111 = ((t5Hi << 1) & -0x01010102) | ((t5Hi >>> 1) & 0x7f7f7f7f);
+    const t109 = bb[t108];
+    const t4Lo = t109 << 8;
+    const t4Hi = (bb[t108 | 1] << 8) | (t109 >>> 24);
+    t112 = ((t4Lo << 1) & -0x01010102) | ((t4Lo >>> 1) & 0x7f7f7f7f);
+    t113 = ((t4Hi << 1) & -0x01010102) | ((t4Hi >>> 1) & 0x7f7f7f7f);
+  } else {
+    const t110 = (by | PAWN) << 1;
+    const t111 = bb[t110 | 1];
+    const t5Lo = (bb[t110] >>> 8) | (t111 << 24);
+    const t5Hi = t111 >>> 8;
+    t112 = ((t5Lo << 1) & -0x01010102) | ((t5Lo >>> 1) & 0x7f7f7f7f);
+    t113 = ((t5Hi << 1) & -0x01010102) | ((t5Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t112 = (by | KING) << 1;
-  const t113 = lsb(bb[t112], bb[t112 | 1]) << 1;
-  let aLo = t110 | kingFrom[t113];
-  let aHi = t111 | kingFrom[t113 | 1];
-  const t114 = (by | KNIGHT) << 1;
-  const nLo = bb[t114];
-  const nHi = bb[t114 | 1];
+  const t114 = (by | KING) << 1;
+  const t115 = lsb(bb[t114], bb[t114 | 1]) << 1;
+  let aLo = t112 | kingFrom[t115];
+  let aHi = t113 | kingFrom[t115 | 1];
+  const t116 = (by | KNIGHT) << 1;
+  const nLo = bb[t116];
+  const nHi = bb[t116 | 1];
   if ((nLo | nHi) !== 0) {
     const oneLo = ((nLo << 1) & -0x01010102) | ((nLo >>> 1) & 0x7f7f7f7f);
     const oneHi = ((nHi << 1) & -0x01010102) | ((nHi >>> 1) & 0x7f7f7f7f);
@@ -280,23 +280,23 @@ function attacksOf(bb, by, occLo, occHi) {
     aLo |= (oneLo << 16) | (oneLo >>> 16) | (oneHi << 16) | (twoLo << 8) | (twoLo >>> 8) | (twoHi << 24);
     aHi |= (oneHi << 16) | (oneLo >>> 16) | (oneHi >>> 16) | (twoHi << 8) | (twoLo >>> 24) | (twoHi >>> 8);
   }
-  const t115 = (by | ROOK) << 1;
-  const t116 = (by | QUEEN) << 1;
-  const rLo = bb[t115] | bb[t116];
-  const rHi = bb[t115 | 1] | bb[t116 | 1];
-  const t117 = (by | BISHOP) << 1;
+  const t117 = (by | ROOK) << 1;
   const t118 = (by | QUEEN) << 1;
-  const bLo = bb[t117] | bb[t118];
-  const bHi = bb[t117 | 1] | bb[t118 | 1];
+  const rLo = bb[t117] | bb[t118];
+  const rHi = bb[t117 | 1] | bb[t118 | 1];
+  const t119 = (by | BISHOP) << 1;
+  const t120 = (by | QUEEN) << 1;
+  const bLo = bb[t119] | bb[t120];
+  const bHi = bb[t119 | 1] | bb[t120 | 1];
   if ((rLo | rHi) !== 0) {
-    const t119 = rooksSee(rLo, rHi, occLo, occHi), t120 = high;
-    aLo |= t119;
-    aHi |= t120;
-  }
-  if ((bLo | bHi) !== 0) {
-    const t121 = bishopsSee(bLo, bHi, occLo, occHi), t122 = high;
+    const t121 = rooksSee(rLo, rHi, occLo, occHi), t122 = high;
     aLo |= t121;
     aHi |= t122;
+  }
+  if ((bLo | bHi) !== 0) {
+    const t123 = bishopsSee(bLo, bHi, occLo, occHi), t124 = high;
+    aLo |= t123;
+    aHi |= t124;
   }
   high = aHi;
   return aLo;
@@ -391,10 +391,10 @@ function twinSquares(bLo, bHi) {
   const darkHi = bHi & -0x55aa55ab;
   const lightLo = bLo & 0x55aa55aa;
   const lightHi = bHi & 0x55aa55aa;
-  const t127 = ((darkLo & (darkLo - 1)) | (darkLo !== 0 ? darkHi : darkHi & (darkHi - 1))) !== 0;
-  const t128 = ((lightLo & (lightLo - 1)) | (lightLo !== 0 ? lightHi : lightHi & (lightHi - 1))) !== 0;
-  high = (t127 ? 0x55aa55aa : 0) | (t128 ? -0x55aa55ab : 0);
-  return (t127 ? 0x55aa55aa : 0) | (t128 ? -0x55aa55ab : 0);
+  const t129 = ((darkLo & (darkLo - 1)) | (darkLo !== 0 ? darkHi : darkHi & (darkHi - 1))) !== 0;
+  const t130 = ((lightLo & (lightLo - 1)) | (lightLo !== 0 ? lightHi : lightHi & (lightHi - 1))) !== 0;
+  high = (t129 ? 0x55aa55aa : 0) | (t130 ? -0x55aa55ab : 0);
+  return (t129 ? 0x55aa55aa : 0) | (t130 ? -0x55aa55ab : 0);
 }
 
 function takeCensus(b, side, c) {
@@ -411,21 +411,21 @@ function takeCensus(b, side, c) {
   c.wbHi = b[29];
   c.bbLo = b[12];
   c.bbHi = b[13];
-  const t129 = twinSquares(c.wbLo, c.wbHi), t130 = high;
-  c.wTwinLo = t129;
-  c.wTwinHi = t130;
-  const t131 = twinSquares(c.bbLo, c.bbHi), t132 = high;
-  c.bTwinLo = t131;
-  c.bTwinHi = t132;
+  const t131 = twinSquares(c.wbLo, c.wbHi), t132 = high;
+  c.wTwinLo = t131;
+  c.wTwinHi = t132;
+  const t133 = twinSquares(c.bbLo, c.bbHi), t134 = high;
+  c.bTwinLo = t133;
+  c.bTwinHi = t134;
 }
 
 // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
 // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
 // where the mater's king can; twins: where the second flight rule does not count.
 function netCatches(hitsLo, hitsHi, kingLo, kingHi, bishopsLo, bishopsHi, coneLo, coneHi, materLo, materHi, boxedLo, boxedHi, twinsLo, twinsHi) {
-  const t133 = zone(materLo, materHi), t134 = high;
-  const freeLo = ~(coneLo | boxedLo | t133 | hitsLo);
-  const freeHi = ~(coneHi | boxedHi | t134 | hitsHi);
+  const t135 = zone(materLo, materHi), t136 = high;
+  const freeLo = ~(coneLo | boxedLo | t135 | hitsLo);
+  const freeHi = ~(coneHi | boxedHi | t136 | hitsHi);
   const spareLo = freeLo & ~bishopsLo;
   const spareHi = freeHi & ~bishopsHi;
   const twoLo = ((freeLo << 8) | (freeLo >>> 8) | (freeHi << 24)) & (((freeLo << 1) & -0x01010102) | ((freeLo >>> 1) & 0x7f7f7f7f)) & ~twinsLo;
@@ -470,8 +470,8 @@ function netLeaksTo(c, s, ask) {
 // `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
 // squares it can never step to; block: squares a bishop's line never crosses.
 function diagonalMeets(from, blockLo, blockHi, squaresLo, squaresHi) {
-  const t136 = bishopFrom(from, blockLo, blockHi), t137 = high;
-  return ((t136 & squaresLo) | (t137 & squaresHi)) !== 0;
+  const t138 = bishopFrom(from, blockLo, blockHi), t139 = high;
+  return ((t138 & squaresLo) | (t139 & squaresHi)) !== 0;
 }
 
 function stalemateGuard(takenLo, takenHi, reachLo, reachHi, shutLo, shutHi, enemyKingLo, enemyKingHi, enemyBishops, blockLo, blockHi) {
@@ -481,9 +481,9 @@ function stalemateGuard(takenLo, takenHi, reachLo, reachHi, shutLo, shutHi, enem
     const sq = lsb(takenLo, takenHi);
     const pawnLo = (1 << sq) & ((sq >> 5) - 1);
     const pawnHi = (1 << sq) & -(sq >> 5);
-    const t138 = sq << 1;
-    const nearLo = kingFrom[t138];
-    const nearHi = kingFrom[t138 | 1];
+    const t140 = sq << 1;
+    const nearLo = kingFrom[t140];
+    const nearHi = kingFrom[t140 | 1];
     const fromLo = nearLo & enemyKingLo;
     const fromHi = nearHi & enemyKingHi;
     let kingsLo = reachLo & ~(nearLo | pawnLo);
@@ -495,8 +495,8 @@ function stalemateGuard(takenLo, takenHi, reachLo, reachHi, shutLo, shutHi, enem
     while ((kingsLo | kingsHi) !== 0 && held) {
       const k = lsb(kingsLo, kingsHi);
       if (kingsLo !== 0) kingsLo &= kingsLo - 1; else kingsHi &= kingsHi - 1;
-      const t139 = k << 1;
-      if (((kingFrom[t139] & ~closedLo) | (kingFrom[t139 | 1] & ~closedHi)) !== 0) {
+      const t141 = k << 1;
+      if (((kingFrom[t141] & ~closedLo) | (kingFrom[t141 | 1] & ~closedHi)) !== 0) {
         held = false;
       } else if (enemyBishops && diagonalMeets(k, blockLo | pawnLo, blockHi | pawnHi, fromLo, fromHi)) {
         held = false;
@@ -515,7 +515,7 @@ function stalemateGuard(takenLo, takenHi, reachLo, reachHi, shutLo, shutHi, enem
 // squares it can step to: those, or its own square when the rule does not apply (no step at all, a
 // pawn that can take the checking one, a bishop on the board).
 function checkSeed(c) {
-  let t140, t141, t143, t144, t146, t147, t14Lo, t14Hi, t15Lo, t15Hi;
+  let t142, t143, t145, t146, t148, t149, t14Lo, t14Hi, t15Lo, t15Hi;
   const white = c.side === WHITE;
   const kingLo = white ? c.wkLo : c.bkLo;
   const kingHi = white ? c.wkHi : c.bkHi;
@@ -532,36 +532,36 @@ function checkSeed(c) {
   if (white) {
     const t10Lo = kingLo << 8;
     const t10Hi = (kingHi << 8) | (kingLo >>> 24);
-    t140 = ((t10Lo << 1) & -0x01010102) | ((t10Lo >>> 1) & 0x7f7f7f7f);
-    t141 = ((t10Hi << 1) & -0x01010102) | ((t10Hi >>> 1) & 0x7f7f7f7f);
+    t142 = ((t10Lo << 1) & -0x01010102) | ((t10Lo >>> 1) & 0x7f7f7f7f);
+    t143 = ((t10Hi << 1) & -0x01010102) | ((t10Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t11Lo = (kingLo >>> 8) | (kingHi << 24);
     const t11Hi = kingHi >>> 8;
-    t140 = ((t11Lo << 1) & -0x01010102) | ((t11Lo >>> 1) & 0x7f7f7f7f);
-    t141 = ((t11Hi << 1) & -0x01010102) | ((t11Hi >>> 1) & 0x7f7f7f7f);
+    t142 = ((t11Lo << 1) & -0x01010102) | ((t11Lo >>> 1) & 0x7f7f7f7f);
+    t143 = ((t11Hi << 1) & -0x01010102) | ((t11Hi >>> 1) & 0x7f7f7f7f);
   }
-  const checkingLo = t140 & pawnsLo;
-  const checkingHi = t141 & pawnsHi;
+  const checkingLo = t142 & pawnsLo;
+  const checkingHi = t143 & pawnsHi;
   if ((checkingLo | checkingHi) === 0) {
     high = kingHi;
     return kingLo;
   }
-  const t142 = lsb(kingLo, kingHi) << 1;
+  const t144 = lsb(kingLo, kingHi) << 1;
   if (!white) {
     const t12Lo = pawnsLo << 8;
     const t12Hi = (pawnsHi << 8) | (pawnsLo >>> 24);
-    t143 = ((t12Lo << 1) & -0x01010102) | ((t12Lo >>> 1) & 0x7f7f7f7f);
-    t144 = ((t12Hi << 1) & -0x01010102) | ((t12Hi >>> 1) & 0x7f7f7f7f);
+    t145 = ((t12Lo << 1) & -0x01010102) | ((t12Lo >>> 1) & 0x7f7f7f7f);
+    t146 = ((t12Hi << 1) & -0x01010102) | ((t12Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t13Lo = (pawnsLo >>> 8) | (pawnsHi << 24);
     const t13Hi = pawnsHi >>> 8;
-    t143 = ((t13Lo << 1) & -0x01010102) | ((t13Lo >>> 1) & 0x7f7f7f7f);
-    t144 = ((t13Hi << 1) & -0x01010102) | ((t13Hi >>> 1) & 0x7f7f7f7f);
+    t145 = ((t13Lo << 1) & -0x01010102) | ((t13Lo >>> 1) & 0x7f7f7f7f);
+    t146 = ((t13Hi << 1) & -0x01010102) | ((t13Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t145 = lsb(enemyLo, enemyHi) << 1;
-  const stepsLo = kingFrom[t142] & ~ownLo & ~t143 & ~kingFrom[t145];
-  const stepsHi = kingFrom[t142 | 1] & ~ownHi & ~t144 & ~kingFrom[t145 | 1];
-  if ((stepsLo | stepsHi) === 0 || ((!white ? (t14Lo = checkingLo << 8, t14Hi = (checkingHi << 8) | (checkingLo >>> 24), t146 = ((t14Lo << 1) & -0x01010102) | ((t14Lo >>> 1) & 0x7f7f7f7f), t147 = ((t14Hi << 1) & -0x01010102) | ((t14Hi >>> 1) & 0x7f7f7f7f)) : (t15Lo = (checkingLo >>> 8) | (checkingHi << 24), t15Hi = checkingHi >>> 8, t146 = ((t15Lo << 1) & -0x01010102) | ((t15Lo >>> 1) & 0x7f7f7f7f), t147 = ((t15Hi << 1) & -0x01010102) | ((t15Hi >>> 1) & 0x7f7f7f7f))), ((t146 & ownLo) | (t147 & ownHi)) !== 0)) {
+  const t147 = lsb(enemyLo, enemyHi) << 1;
+  const stepsLo = kingFrom[t144] & ~ownLo & ~t145 & ~kingFrom[t147];
+  const stepsHi = kingFrom[t144 | 1] & ~ownHi & ~t146 & ~kingFrom[t147 | 1];
+  if ((stepsLo | stepsHi) === 0 || ((!white ? (t14Lo = checkingLo << 8, t14Hi = (checkingHi << 8) | (checkingLo >>> 24), t148 = ((t14Lo << 1) & -0x01010102) | ((t14Lo >>> 1) & 0x7f7f7f7f), t149 = ((t14Hi << 1) & -0x01010102) | ((t14Hi >>> 1) & 0x7f7f7f7f)) : (t15Lo = (checkingLo >>> 8) | (checkingHi << 24), t15Hi = checkingHi >>> 8, t148 = ((t15Lo << 1) & -0x01010102) | ((t15Lo >>> 1) & 0x7f7f7f7f), t149 = ((t15Hi << 1) & -0x01010102) | ((t15Hi >>> 1) & 0x7f7f7f7f))), ((t148 & ownLo) | (t149 & ownHi)) !== 0)) {
     high = kingHi;
     return kingLo;
   }
@@ -573,7 +573,7 @@ function checkSeed(c) {
 // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 // structure leaks whichever side is asked about, otherwise the sets the net reads.
 function lockLevel(c, frozenLo, frozenHi, out) {
-  let t155, t156, t159, t160, t163, t164, t167, t168;
+  let t157, t158, t161, t162, t165, t166, t169, t170;
   const wpLo = c.wpLo;
   const wpHi = c.wpHi;
   const bpLo = c.bpLo;
@@ -584,56 +584,56 @@ function lockLevel(c, frozenLo, frozenHi, out) {
   const bkHi = c.bkHi;
   const whiteFrozen = frozenLo === wkLo && frozenHi === wkHi;
   const blackFrozen = frozenLo === bkLo && frozenHi === bkHi;
-  const t148 = fillNorth(wpLo, wpHi, ~((bpLo & ~wkLo) | frozenLo), ~((bpHi & ~wkHi) | frozenHi)), t149 = high;
-  const t16Lo = t148;
-  const t16Hi = t149;
-  const t150 = fillSouth(bpLo, bpHi, ~((wpLo & ~bkLo) | frozenLo), ~((wpHi & ~bkHi) | frozenHi)), t151 = high;
-  const t17Lo = t150;
-  const t17Hi = t151;
-  const t152 = ((t16Lo << 1) & -0x01010102) | ((t16Lo >>> 1) & 0x7f7f7f7f);
-  if (((t17Lo & 0x000000ff) | ((t152 << 8) & t17Lo) | (t16Hi & -0x01000000) | ((((((t16Hi << 1) & -0x01010102) | ((t16Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t152 >>> 24)) & t17Hi)) !== 0) {
+  const t150 = fillNorth(wpLo, wpHi, ~((bpLo & ~wkLo) | frozenLo), ~((bpHi & ~wkHi) | frozenHi)), t151 = high;
+  const t16Lo = t150;
+  const t16Hi = t151;
+  const t152 = fillSouth(bpLo, bpHi, ~((wpLo & ~bkLo) | frozenLo), ~((wpHi & ~bkHi) | frozenHi)), t153 = high;
+  const t17Lo = t152;
+  const t17Hi = t153;
+  const t154 = ((t16Lo << 1) & -0x01010102) | ((t16Lo >>> 1) & 0x7f7f7f7f);
+  if (((t17Lo & 0x000000ff) | ((t154 << 8) & t17Lo) | (t16Hi & -0x01000000) | ((((((t16Hi << 1) & -0x01010102) | ((t16Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t154 >>> 24)) & t17Hi)) !== 0) {
     return false;
   }
   if (whiteFrozen) {
-    const t153 = zone(wkLo, wkHi), t154 = high;
-    t155 = t153;
-    t156 = t154;
+    const t155 = zone(wkLo, wkHi), t156 = high;
+    t157 = t155;
+    t158 = t156;
   } else {
-    t155 = 0;
-    t156 = 0;
+    t157 = 0;
+    t158 = 0;
   }
-  const nearWhiteLo = t155;
-  const nearWhiteHi = t156;
+  const nearWhiteLo = t157;
+  const nearWhiteHi = t158;
   if (blackFrozen) {
-    const t157 = zone(bkLo, bkHi), t158 = high;
-    t159 = t157;
-    t160 = t158;
+    const t159 = zone(bkLo, bkHi), t160 = high;
+    t161 = t159;
+    t162 = t160;
   } else {
-    t159 = 0;
-    t160 = 0;
+    t161 = 0;
+    t162 = 0;
   }
-  const nearBlackLo = t159;
-  const nearBlackHi = t160;
+  const nearBlackLo = t161;
+  const nearBlackHi = t162;
   if ((frozenLo | frozenHi) === 0 && c.side === WHITE) {
-    const t161 = checkSeed(c), t162 = high;
-    t163 = t161;
-    t164 = t162;
+    const t163 = checkSeed(c), t164 = high;
+    t165 = t163;
+    t166 = t164;
   } else {
-    t163 = wkLo;
-    t164 = wkHi;
+    t165 = wkLo;
+    t166 = wkHi;
   }
-  const wSeedLo = t163;
-  const wSeedHi = t164;
+  const wSeedLo = t165;
+  const wSeedHi = t166;
   if ((frozenLo | frozenHi) === 0 && c.side === BLACK) {
-    const t165 = checkSeed(c), t166 = high;
-    t167 = t165;
-    t168 = t166;
+    const t167 = checkSeed(c), t168 = high;
+    t169 = t167;
+    t170 = t168;
   } else {
-    t167 = bkLo;
-    t168 = bkHi;
+    t169 = bkLo;
+    t170 = bkHi;
   }
-  const bSeedLo = t167;
-  const bSeedHi = t168;
+  const bSeedLo = t169;
+  const bSeedHi = t170;
   let wFixedLo = wpLo;
   let wFixedHi = wpHi;
   let bFixedLo = bpLo;
@@ -664,12 +664,12 @@ function lockLevel(c, frozenLo, frozenHi, out) {
     wWallHi = (wpHi & ~(bTakeHi & ~wGuardHi)) | frozenHi;
     bWallLo = (bpLo & ~(wTakeLo & ~bGuardLo)) | frozenLo;
     bWallHi = (bpHi & ~(wTakeHi & ~bGuardHi)) | frozenHi;
-    const t169 = bWallHi | wFixedHi;
-    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t169 << 24));
-    const wfHi = wFixedHi & wWallHi & (t169 >>> 8);
-    const t170 = wWallLo | bFixedLo;
-    const bfLo = bFixedLo & bWallLo & (t170 << 8);
-    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t170 >>> 24));
+    const t171 = bWallHi | wFixedHi;
+    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t171 << 24));
+    const wfHi = wFixedHi & wWallHi & (t171 >>> 8);
+    const t172 = wWallLo | bFixedLo;
+    const bfLo = bFixedLo & bWallLo & (t172 << 8);
+    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t172 >>> 24));
     if (wWallLo === wWallBeforeLo && wWallHi === wWallBeforeHi && bWallLo === bWallBeforeLo && bWallHi === bWallBeforeHi && wfLo === wFixedLo && wfHi === wFixedHi && bfLo === bFixedLo && bfHi === bFixedHi) {
       break;
     }
@@ -725,14 +725,14 @@ function lockLevel(c, frozenLo, frozenHi, out) {
     }
     const t20Lo = bTakeLo | bLo;
     const t20Hi = bTakeHi | bHi;
-    const t171 = fillSouth(t20Lo & ~bWallLo, t20Hi & ~bWallHi, ~bWallLo, ~bWallHi), t172 = high;
-    const btLo = t20Lo | (t171 >>> 8) | (t172 << 24);
-    const btHi = t20Hi | (t172 >>> 8);
+    const t173 = fillSouth(t20Lo & ~bWallLo, t20Hi & ~bWallHi, ~bWallLo, ~bWallHi), t174 = high;
+    const btLo = t20Lo | (t173 >>> 8) | (t174 << 24);
+    const btHi = t20Hi | (t174 >>> 8);
     const t21Lo = wTakeLo | wLo;
     const t21Hi = wTakeHi | wHi;
-    const t173 = fillNorth(t21Lo & ~wWallLo, t21Hi & ~wWallHi, ~wWallLo, ~wWallHi), t174 = high;
-    const wtLo = t21Lo | (t173 << 8);
-    const wtHi = t21Hi | (t174 << 8) | (t173 >>> 24);
+    const t175 = fillNorth(t21Lo & ~wWallLo, t21Hi & ~wWallHi, ~wWallLo, ~wWallHi), t176 = high;
+    const wtLo = t21Lo | (t175 << 8);
+    const wtHi = t21Hi | (t176 << 8) | (t175 >>> 24);
     const blockLo = wfLo | bfLo;
     const blockHi = wfHi | bfHi;
     const wTakenLo = wpLo & btLo & wfLo;
@@ -744,14 +744,14 @@ function lockLevel(c, frozenLo, frozenHi, out) {
     let bgLo = 0;
     let bgHi = 0;
     if ((c.wbLo | c.wbHi) === 0 && (wTakenLo | wTakenHi) !== 0 && wpLo === wfLo && wpHi === wfHi) {
-      const t175 = stalemateGuard(wTakenLo, wTakenHi, wLo, wHi, wfLo | bHitsLo, wfHi | bHitsHi, bLo, bHi, (c.bbLo | c.bbHi) !== 0, blockLo, blockHi), t176 = high;
-      wgLo = t175;
-      wgHi = t176;
+      const t177 = stalemateGuard(wTakenLo, wTakenHi, wLo, wHi, wfLo | bHitsLo, wfHi | bHitsHi, bLo, bHi, (c.bbLo | c.bbHi) !== 0, blockLo, blockHi), t178 = high;
+      wgLo = t177;
+      wgHi = t178;
     }
     if ((c.bbLo | c.bbHi) === 0 && (bTakenLo | bTakenHi) !== 0 && bpLo === bfLo && bpHi === bfHi) {
-      const t177 = stalemateGuard(bTakenLo, bTakenHi, bLo, bHi, bfLo | wHitsLo, bfHi | wHitsHi, wLo, wHi, (c.wbLo | c.wbHi) !== 0, blockLo, blockHi), t178 = high;
-      bgLo = t177;
-      bgHi = t178;
+      const t179 = stalemateGuard(bTakenLo, bTakenHi, bLo, bHi, bfLo | wHitsLo, bfHi | wHitsHi, wLo, wHi, (c.wbLo | c.wbHi) !== 0, blockLo, blockHi), t180 = high;
+      bgLo = t179;
+      bgHi = t180;
     }
     changed = wgLo !== wGuardLo || wgHi !== wGuardHi || bgLo !== bGuardLo || bgHi !== bGuardHi || wfLo !== wFixedLo || wfHi !== wFixedHi || bfLo !== bFixedLo || bfHi !== bFixedHi || wLo !== wKingLo || wHi !== wKingHi || bLo !== bKingLo || bHi !== bKingHi || btLo !== bTakeLo || btHi !== bTakeHi || wtLo !== wTakeLo || wtHi !== wTakeHi;
     wFixedLo = wfLo;
@@ -823,8 +823,8 @@ function lockLevel(c, frozenLo, frozenHi, out) {
   let wBishHi = c.wbHi;
   let bBishLo = c.bbLo;
   let bBishHi = c.bbHi;
-  const t183 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
-  if (((bConeLo & 0x000000ff) | ((t183 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t183 >>> 24)) & bConeHi)) !== 0) {
+  const t185 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
+  if (((bConeLo & 0x000000ff) | ((t185 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t185 >>> 24)) & bConeHi)) !== 0) {
     return false;
   }
   if ((wBishLo | bBishLo | wBishHi | bBishHi) !== 0) {
@@ -923,7 +923,7 @@ class Family {
 
 // lockLevel on a family, in place.
 function familyLevel(c, g, frozenLo, frozenHi) {
-  let t186, t187, t190, t191;
+  let t188, t189, t192, t193;
   const wpLo = g.wpLo;
   const wpHi = g.wpHi;
   const bpLo = g.bpLo;
@@ -937,33 +937,33 @@ function familyLevel(c, g, frozenLo, frozenHi) {
   const whiteFrozen = frozenLo === wkLo && frozenHi === wkHi;
   const blackFrozen = frozenLo === bkLo && frozenHi === bkHi;
   if (whiteFrozen) {
-    const t184 = zone(wkLo, wkHi), t185 = high;
-    t186 = t184;
-    t187 = t185;
+    const t186 = zone(wkLo, wkHi), t187 = high;
+    t188 = t186;
+    t189 = t187;
   } else {
-    t186 = 0;
-    t187 = 0;
+    t188 = 0;
+    t189 = 0;
   }
-  const nearWhiteLo = t186;
-  const nearWhiteHi = t187;
+  const nearWhiteLo = t188;
+  const nearWhiteHi = t189;
   if (blackFrozen) {
-    const t188 = zone(bkLo, bkHi), t189 = high;
-    t190 = t188;
-    t191 = t189;
+    const t190 = zone(bkLo, bkHi), t191 = high;
+    t192 = t190;
+    t193 = t191;
   } else {
-    t190 = 0;
-    t191 = 0;
+    t192 = 0;
+    t193 = 0;
   }
-  const nearBlackLo = t190;
-  const nearBlackHi = t191;
-  const t192 = fillNorth(wpLo, wpHi, ~((bpLo & ~g.wTakeLo) | wallLo), ~((bpHi & ~g.wTakeHi) | wallHi)), t193 = high;
-  const t26Lo = t192;
-  const t26Hi = t193;
-  const t194 = fillSouth(bpLo, bpHi, ~((wpLo & ~g.bTakeLo) | wallLo), ~((wpHi & ~g.bTakeHi) | wallHi)), t195 = high;
-  const t27Lo = t194;
-  const t27Hi = t195;
-  const t196 = ((t26Lo << 1) & -0x01010102) | ((t26Lo >>> 1) & 0x7f7f7f7f);
-  if (((t27Lo & 0x000000ff) | ((t196 << 8) & t27Lo) | (t26Hi & -0x01000000) | ((((((t26Hi << 1) & -0x01010102) | ((t26Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t196 >>> 24)) & t27Hi)) !== 0) {
+  const nearBlackLo = t192;
+  const nearBlackHi = t193;
+  const t194 = fillNorth(wpLo, wpHi, ~((bpLo & ~g.wTakeLo) | wallLo), ~((bpHi & ~g.wTakeHi) | wallHi)), t195 = high;
+  const t26Lo = t194;
+  const t26Hi = t195;
+  const t196 = fillSouth(bpLo, bpHi, ~((wpLo & ~g.bTakeLo) | wallLo), ~((wpHi & ~g.bTakeHi) | wallHi)), t197 = high;
+  const t27Lo = t196;
+  const t27Hi = t197;
+  const t198 = ((t26Lo << 1) & -0x01010102) | ((t26Lo >>> 1) & 0x7f7f7f7f);
+  if (((t27Lo & 0x000000ff) | ((t198 << 8) & t27Lo) | (t26Hi & -0x01000000) | ((((((t26Hi << 1) & -0x01010102) | ((t26Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t198 >>> 24)) & t27Hi)) !== 0) {
     return false;
   }
   let wFixedLo = wpLo;
@@ -992,12 +992,12 @@ function familyLevel(c, g, frozenLo, frozenHi) {
     wWallHi = (wpHi & ~bTakeHi) | wallHi;
     bWallLo = (bpLo & ~wTakeLo) | wallLo;
     bWallHi = (bpHi & ~wTakeHi) | wallHi;
-    const t197 = bWallHi | wFixedHi;
-    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t197 << 24));
-    const wfHi = wFixedHi & wWallHi & (t197 >>> 8);
-    const t198 = wWallLo | bFixedLo;
-    const bfLo = bFixedLo & bWallLo & (t198 << 8);
-    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t198 >>> 24));
+    const t199 = bWallHi | wFixedHi;
+    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t199 << 24));
+    const wfHi = wFixedHi & wWallHi & (t199 >>> 8);
+    const t200 = wWallLo | bFixedLo;
+    const bfLo = bFixedLo & bWallLo & (t200 << 8);
+    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t200 >>> 24));
     if (wWallLo === wWallBeforeLo && wWallHi === wWallBeforeHi && bWallLo === bWallBeforeLo && bWallHi === bWallBeforeHi && wfLo === wFixedLo && wfHi === wFixedHi && bfLo === bFixedLo && bfHi === bFixedHi) {
       break;
     }
@@ -1049,14 +1049,14 @@ function familyLevel(c, g, frozenLo, frozenHi) {
     }
     const t30Lo = bTakeLo | bLo;
     const t30Hi = bTakeHi | bHi;
-    const t199 = fillSouth(t30Lo & ~bWallLo, t30Hi & ~bWallHi, ~bWallLo, ~bWallHi), t200 = high;
-    const btLo = t30Lo | (t199 >>> 8) | (t200 << 24);
-    const btHi = t30Hi | (t200 >>> 8);
+    const t201 = fillSouth(t30Lo & ~bWallLo, t30Hi & ~bWallHi, ~bWallLo, ~bWallHi), t202 = high;
+    const btLo = t30Lo | (t201 >>> 8) | (t202 << 24);
+    const btHi = t30Hi | (t202 >>> 8);
     const t31Lo = wTakeLo | wLo;
     const t31Hi = wTakeHi | wHi;
-    const t201 = fillNorth(t31Lo & ~wWallLo, t31Hi & ~wWallHi, ~wWallLo, ~wWallHi), t202 = high;
-    const wtLo = t31Lo | (t201 << 8);
-    const wtHi = t31Hi | (t202 << 8) | (t201 >>> 24);
+    const t203 = fillNorth(t31Lo & ~wWallLo, t31Hi & ~wWallHi, ~wWallLo, ~wWallHi), t204 = high;
+    const wtLo = t31Lo | (t203 << 8);
+    const wtHi = t31Hi | (t204 << 8) | (t203 >>> 24);
     changed = wfLo !== wFixedLo || wfHi !== wFixedHi || bfLo !== bFixedLo || bfHi !== bFixedHi || wLo !== wKingLo || wHi !== wKingHi || bLo !== bKingLo || bHi !== bKingHi || btLo !== bTakeLo || btHi !== bTakeHi || wtLo !== wTakeLo || wtHi !== wTakeHi;
     wFixedLo = wfLo;
     wFixedHi = wfHi;
@@ -1077,8 +1077,8 @@ function familyLevel(c, g, frozenLo, frozenHi) {
   let wBishHi = g.wBishHi;
   let bBishLo = g.bBishLo;
   let bBishHi = g.bBishHi;
-  const t207 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
-  if (((bConeLo & 0x000000ff) | ((t207 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t207 >>> 24)) & bConeHi)) !== 0) {
+  const t209 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
+  if (((bConeLo & 0x000000ff) | ((t209 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t209 >>> 24)) & bConeHi)) !== 0) {
     return false;
   }
   if ((wBishLo | bBishLo | wBishHi | bBishHi) !== 0) {
@@ -1177,12 +1177,12 @@ const FAMILIES_PROVE_SETS = new Int32Array(324);
 const FAMILIES_PROVE_GAP = new Int32Array(6);
 const FAMILIES_PROVE_G = new Family();
 function familiesProve(c, first, gapsLo, gapsHi, k, frozenLo, frozenHi, ask) {
-  let t214, t215;
+  let t216, t217;
   for (let i = 0; i < k; i++) {
-    const t208 = i << 1;
-    const t209 = lsb(gapsLo, gapsHi);
-    FAMILIES_PROVE_GAP[t208] = (1 << t209) & ((t209 >> 5) - 1);
-    FAMILIES_PROVE_GAP[t208 | 1] = (1 << t209) & -(t209 >> 5);
+    const t210 = i << 1;
+    const t211 = lsb(gapsLo, gapsHi);
+    FAMILIES_PROVE_GAP[t210] = (1 << t211) & ((t211 >> 5) - 1);
+    FAMILIES_PROVE_GAP[t210 | 1] = (1 << t211) & -(t211 >> 5);
     if (gapsLo !== 0) gapsLo &= gapsLo - 1; else gapsHi &= gapsHi - 1;
   }
   FAMILIES_PROVE_SETS[0] = first.wKingLo;
@@ -1225,83 +1225,83 @@ function familiesProve(c, first, gapsLo, gapsHi, k, frozenLo, frozenHi, ask) {
     for (let i = 0; i < k; i++) {
       const state = rest % 3;
       if (state === 1) {
-        const t210 = i << 1;
-        const t211 = FAMILIES_PROVE_GAP[t210 | 1];
-        t214 = (FAMILIES_PROVE_GAP[t210] >>> 8) | (t211 << 24);
-        t215 = t211 >>> 8;
-      } else {
         const t212 = i << 1;
-        const t213 = FAMILIES_PROVE_GAP[t212];
-        t214 = t213 << 8;
-        t215 = (FAMILIES_PROVE_GAP[t212 | 1] << 8) | (t213 >>> 24);
+        const t213 = FAMILIES_PROVE_GAP[t212 | 1];
+        t216 = (FAMILIES_PROVE_GAP[t212] >>> 8) | (t213 << 24);
+        t217 = t213 >>> 8;
+      } else {
+        const t214 = i << 1;
+        const t215 = FAMILIES_PROVE_GAP[t214];
+        t216 = t215 << 8;
+        t217 = (FAMILIES_PROVE_GAP[t214 | 1] << 8) | (t215 >>> 24);
       }
-      const pawnLo = t214;
-      const pawnHi = t215;
+      const pawnLo = t216;
+      const pawnHi = t217;
       rest = Math.trunc(rest / 3);
       if (state === 0) {
-        const t216 = i << 1;
-        FAMILIES_PROVE_G.wallLo |= FAMILIES_PROVE_GAP[t216];
-        FAMILIES_PROVE_G.wallHi |= FAMILIES_PROVE_GAP[t216 | 1];
-        const t217 = i << 1;
-        const t218 = FAMILIES_PROVE_GAP[t217 | 1];
+        const t218 = i << 1;
+        FAMILIES_PROVE_G.wallLo |= FAMILIES_PROVE_GAP[t218];
+        FAMILIES_PROVE_G.wallHi |= FAMILIES_PROVE_GAP[t218 | 1];
         const t219 = i << 1;
-        const t220 = FAMILIES_PROVE_GAP[t219];
-        heldLo |= (FAMILIES_PROVE_GAP[t217] >>> 8) | (t218 << 24) | (t220 << 8);
-        heldHi |= (t218 >>> 8) | (FAMILIES_PROVE_GAP[t219 | 1] << 8) | (t220 >>> 24);
+        const t220 = FAMILIES_PROVE_GAP[t219 | 1];
+        const t221 = i << 1;
+        const t222 = FAMILIES_PROVE_GAP[t221];
+        heldLo |= (FAMILIES_PROVE_GAP[t219] >>> 8) | (t220 << 24) | (t222 << 8);
+        heldHi |= (t220 >>> 8) | (FAMILIES_PROVE_GAP[t221 | 1] << 8) | (t222 >>> 24);
         continue;
       }
       if (state === 1) {
-        const t221 = i << 1;
-        FAMILIES_PROVE_G.wpLo = (FAMILIES_PROVE_G.wpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t221];
-        FAMILIES_PROVE_G.wpHi = (FAMILIES_PROVE_G.wpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t221 | 1];
+        const t223 = i << 1;
+        FAMILIES_PROVE_G.wpLo = (FAMILIES_PROVE_G.wpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t223];
+        FAMILIES_PROVE_G.wpHi = (FAMILIES_PROVE_G.wpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t223 | 1];
       } else {
-        const t222 = i << 1;
-        FAMILIES_PROVE_G.bpLo = (FAMILIES_PROVE_G.bpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t222];
-        FAMILIES_PROVE_G.bpHi = (FAMILIES_PROVE_G.bpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t222 | 1];
+        const t224 = i << 1;
+        FAMILIES_PROVE_G.bpLo = (FAMILIES_PROVE_G.bpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t224];
+        FAMILIES_PROVE_G.bpHi = (FAMILIES_PROVE_G.bpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t224 | 1];
       }
       const from = 6 * (f - state * POWER_OF_3[i]);
-      const t223 = from << 1;
-      const t224 = i << 1;
-      FAMILIES_PROVE_G.wKingLo |= FAMILIES_PROVE_SETS[t223] & ~FAMILIES_PROVE_GAP[t224];
-      FAMILIES_PROVE_G.wKingHi |= FAMILIES_PROVE_SETS[t223 | 1] & ~FAMILIES_PROVE_GAP[t224 | 1];
-      const t225 = (from + 1) << 1;
+      const t225 = from << 1;
       const t226 = i << 1;
-      FAMILIES_PROVE_G.bKingLo |= FAMILIES_PROVE_SETS[t225] & ~FAMILIES_PROVE_GAP[t226];
-      FAMILIES_PROVE_G.bKingHi |= FAMILIES_PROVE_SETS[t225 | 1] & ~FAMILIES_PROVE_GAP[t226 | 1];
-      const t227 = (from + 2) << 1;
-      FAMILIES_PROVE_G.wTakeLo |= FAMILIES_PROVE_SETS[t227];
-      FAMILIES_PROVE_G.wTakeHi |= FAMILIES_PROVE_SETS[t227 | 1];
-      const t228 = (from + 3) << 1;
-      FAMILIES_PROVE_G.bTakeLo |= FAMILIES_PROVE_SETS[t228];
-      FAMILIES_PROVE_G.bTakeHi |= FAMILIES_PROVE_SETS[t228 | 1];
-      const t229 = (from + 4) << 1;
-      const t230 = i << 1;
-      FAMILIES_PROVE_G.wBishLo |= FAMILIES_PROVE_SETS[t229] & ~FAMILIES_PROVE_GAP[t230];
-      FAMILIES_PROVE_G.wBishHi |= FAMILIES_PROVE_SETS[t229 | 1] & ~FAMILIES_PROVE_GAP[t230 | 1];
-      const t231 = (from + 5) << 1;
+      FAMILIES_PROVE_G.wKingLo |= FAMILIES_PROVE_SETS[t225] & ~FAMILIES_PROVE_GAP[t226];
+      FAMILIES_PROVE_G.wKingHi |= FAMILIES_PROVE_SETS[t225 | 1] & ~FAMILIES_PROVE_GAP[t226 | 1];
+      const t227 = (from + 1) << 1;
+      const t228 = i << 1;
+      FAMILIES_PROVE_G.bKingLo |= FAMILIES_PROVE_SETS[t227] & ~FAMILIES_PROVE_GAP[t228];
+      FAMILIES_PROVE_G.bKingHi |= FAMILIES_PROVE_SETS[t227 | 1] & ~FAMILIES_PROVE_GAP[t228 | 1];
+      const t229 = (from + 2) << 1;
+      FAMILIES_PROVE_G.wTakeLo |= FAMILIES_PROVE_SETS[t229];
+      FAMILIES_PROVE_G.wTakeHi |= FAMILIES_PROVE_SETS[t229 | 1];
+      const t230 = (from + 3) << 1;
+      FAMILIES_PROVE_G.bTakeLo |= FAMILIES_PROVE_SETS[t230];
+      FAMILIES_PROVE_G.bTakeHi |= FAMILIES_PROVE_SETS[t230 | 1];
+      const t231 = (from + 4) << 1;
       const t232 = i << 1;
-      FAMILIES_PROVE_G.bBishLo |= FAMILIES_PROVE_SETS[t231] & ~FAMILIES_PROVE_GAP[t232];
-      FAMILIES_PROVE_G.bBishHi |= FAMILIES_PROVE_SETS[t231 | 1] & ~FAMILIES_PROVE_GAP[t232 | 1];
+      FAMILIES_PROVE_G.wBishLo |= FAMILIES_PROVE_SETS[t231] & ~FAMILIES_PROVE_GAP[t232];
+      FAMILIES_PROVE_G.wBishHi |= FAMILIES_PROVE_SETS[t231 | 1] & ~FAMILIES_PROVE_GAP[t232 | 1];
+      const t233 = (from + 5) << 1;
+      const t234 = i << 1;
+      FAMILIES_PROVE_G.bBishLo |= FAMILIES_PROVE_SETS[t233] & ~FAMILIES_PROVE_GAP[t234];
+      FAMILIES_PROVE_G.bBishHi |= FAMILIES_PROVE_SETS[t233 | 1] & ~FAMILIES_PROVE_GAP[t234 | 1];
     }
     ask = familyProves(c, FAMILIES_PROVE_G, frozenLo, frozenHi, heldLo, heldHi, ask);
-    const t233 = (6 * f) << 1;
-    FAMILIES_PROVE_SETS[t233] = FAMILIES_PROVE_G.wKingLo;
-    FAMILIES_PROVE_SETS[t233 | 1] = FAMILIES_PROVE_G.wKingHi;
-    const t234 = (6 * f + 1) << 1;
-    FAMILIES_PROVE_SETS[t234] = FAMILIES_PROVE_G.bKingLo;
-    FAMILIES_PROVE_SETS[t234 | 1] = FAMILIES_PROVE_G.bKingHi;
-    const t235 = (6 * f + 2) << 1;
-    FAMILIES_PROVE_SETS[t235] = FAMILIES_PROVE_G.wTakeLo;
-    FAMILIES_PROVE_SETS[t235 | 1] = FAMILIES_PROVE_G.wTakeHi;
-    const t236 = (6 * f + 3) << 1;
-    FAMILIES_PROVE_SETS[t236] = FAMILIES_PROVE_G.bTakeLo;
-    FAMILIES_PROVE_SETS[t236 | 1] = FAMILIES_PROVE_G.bTakeHi;
-    const t237 = (6 * f + 4) << 1;
-    FAMILIES_PROVE_SETS[t237] = FAMILIES_PROVE_G.wBishLo;
-    FAMILIES_PROVE_SETS[t237 | 1] = FAMILIES_PROVE_G.wBishHi;
-    const t238 = (6 * f + 5) << 1;
-    FAMILIES_PROVE_SETS[t238] = FAMILIES_PROVE_G.bBishLo;
-    FAMILIES_PROVE_SETS[t238 | 1] = FAMILIES_PROVE_G.bBishHi;
+    const t235 = (6 * f) << 1;
+    FAMILIES_PROVE_SETS[t235] = FAMILIES_PROVE_G.wKingLo;
+    FAMILIES_PROVE_SETS[t235 | 1] = FAMILIES_PROVE_G.wKingHi;
+    const t236 = (6 * f + 1) << 1;
+    FAMILIES_PROVE_SETS[t236] = FAMILIES_PROVE_G.bKingLo;
+    FAMILIES_PROVE_SETS[t236 | 1] = FAMILIES_PROVE_G.bKingHi;
+    const t237 = (6 * f + 2) << 1;
+    FAMILIES_PROVE_SETS[t237] = FAMILIES_PROVE_G.wTakeLo;
+    FAMILIES_PROVE_SETS[t237 | 1] = FAMILIES_PROVE_G.wTakeHi;
+    const t238 = (6 * f + 3) << 1;
+    FAMILIES_PROVE_SETS[t238] = FAMILIES_PROVE_G.bTakeLo;
+    FAMILIES_PROVE_SETS[t238 | 1] = FAMILIES_PROVE_G.bTakeHi;
+    const t239 = (6 * f + 4) << 1;
+    FAMILIES_PROVE_SETS[t239] = FAMILIES_PROVE_G.wBishLo;
+    FAMILIES_PROVE_SETS[t239 | 1] = FAMILIES_PROVE_G.wBishHi;
+    const t240 = (6 * f + 5) << 1;
+    FAMILIES_PROVE_SETS[t240] = FAMILIES_PROVE_G.bBishLo;
+    FAMILIES_PROVE_SETS[t240 | 1] = FAMILIES_PROVE_G.bBishHi;
   }
   return ask;
 }
@@ -1394,14 +1394,14 @@ function boxedSteps(knightsLo, knightsHi, rooksLo, rooksHi, queensLo, queensHi, 
     return 0;
   }
   while ((knightsLo | knightsHi) !== 0) {
-    const t239 = lsb(knightsLo, knightsHi) << 1;
-    stepsLo |= knightFrom[t239];
-    stepsHi |= knightFrom[t239 | 1];
+    const t241 = lsb(knightsLo, knightsHi) << 1;
+    stepsLo |= knightFrom[t241];
+    stepsHi |= knightFrom[t241 | 1];
     if (knightsLo !== 0) knightsLo &= knightsLo - 1; else knightsHi &= knightsHi - 1;
   }
-  const t240 = ((stepsLo & ~ownLo) | (stepsHi & ~ownHi)) !== 0;
-  high = t240 ? 0 : stepsHi;
-  return t240 ? 0 : stepsLo;
+  const t242 = ((stepsLo & ~ownLo) | (stepsHi & ~ownHi)) !== 0;
+  high = t242 ? 0 : stepsHi;
+  return t242 ? 0 : stepsLo;
 }
 
 // Of the bishops b, those that can never move and never be taken: every diagonal neighbour held for good,
@@ -1417,9 +1417,9 @@ function stillBishops(bLo, bHi, heldLo, heldHi, enemyReachLo, enemyReachHi) {
     lastLo = stillLo;
     lastHi = stillHi;
     while ((mLo | mHi) !== 0) {
-      const t241 = lsb(mLo, mHi);
-      const oneLo = (1 << t241) & ((t241 >> 5) - 1);
-      const oneHi = (1 << t241) & -(t241 >> 5);
+      const t243 = lsb(mLo, mHi);
+      const oneLo = (1 << t243) & ((t243 >> 5) - 1);
+      const oneHi = (1 << t243) & -(t243 >> 5);
       if (mLo !== 0) mLo &= mLo - 1; else mHi &= mHi - 1;
       const t35Lo = (oneLo << 8) | (oneLo >>> 8) | (oneHi << 24);
       const t35Hi = (oneHi << 8) | (oneLo >>> 24) | (oneHi >>> 8);
@@ -1435,7 +1435,7 @@ function stillBishops(bLo, bHi, heldLo, heldHi, enemyReachLo, enemyReachHi) {
 
 // One level with boxed men: the bishops are in the cycle, as they decide which men stay boxed.
 function boxedLevel(c, x, frozenLo, frozenHi, out) {
-  let t244, t245, t248, t249;
+  let t246, t247, t250, t251;
   const wpLo = c.wpLo;
   const wpHi = c.wpHi;
   const bpLo = c.bpLo;
@@ -1451,25 +1451,25 @@ function boxedLevel(c, x, frozenLo, frozenHi, out) {
   const whiteFrozen = frozenLo === wkLo && frozenHi === wkHi;
   const blackFrozen = frozenLo === bkLo && frozenHi === bkHi;
   if (whiteFrozen) {
-    const t242 = zone(wkLo, wkHi), t243 = high;
-    t244 = t242;
-    t245 = t243;
+    const t244 = zone(wkLo, wkHi), t245 = high;
+    t246 = t244;
+    t247 = t245;
   } else {
-    t244 = 0;
-    t245 = 0;
+    t246 = 0;
+    t247 = 0;
   }
-  const nearWhiteLo = t244;
-  const nearWhiteHi = t245;
+  const nearWhiteLo = t246;
+  const nearWhiteHi = t247;
   if (blackFrozen) {
-    const t246 = zone(bkLo, bkHi), t247 = high;
-    t248 = t246;
-    t249 = t247;
+    const t248 = zone(bkLo, bkHi), t249 = high;
+    t250 = t248;
+    t251 = t249;
   } else {
-    t248 = 0;
-    t249 = 0;
+    t250 = 0;
+    t251 = 0;
   }
-  const nearBlackLo = t248;
-  const nearBlackHi = t249;
+  const nearBlackLo = t250;
+  const nearBlackHi = t251;
   let wConeLo = wpLo;
   let wConeHi = wpHi;
   let bConeLo = bpLo;
@@ -1502,12 +1502,12 @@ function boxedLevel(c, x, frozenLo, frozenHi, out) {
     const wWallHi = (wpHi & ~bTakeHi) | wallsHi;
     const bWallLo = (bpLo & ~wTakeLo) | wallsLo;
     const bWallHi = (bpHi & ~wTakeHi) | wallsHi;
-    const t250 = bWallHi | wFixedHi;
-    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t250 << 24));
-    const wfHi = wFixedHi & wWallHi & (t250 >>> 8);
-    const t251 = wWallLo | bFixedLo;
-    const bfLo = bFixedLo & bWallLo & (t251 << 8);
-    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t251 >>> 24));
+    const t252 = bWallHi | wFixedHi;
+    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t252 << 24));
+    const wfHi = wFixedHi & wWallHi & (t252 >>> 8);
+    const t253 = wWallLo | bFixedLo;
+    const bfLo = bFixedLo & bWallLo & (t253 << 8);
+    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t253 >>> 24));
     const wcLo = fillNorth(wConeLo, wConeHi, ~bWallLo, ~bWallHi), wcHi = high;
     const bcLo = fillSouth(bConeLo, bConeHi, ~wWallLo, ~wWallHi), bcHi = high;
     const wStillLo = stillBishops(c.wbLo, c.wbHi, wfLo | wBoxedLo, wfHi | wBoxedHi, bKingLo | bBishLo, bKingHi | bBishHi), wStillHi = high;
@@ -1590,14 +1590,14 @@ function boxedLevel(c, x, frozenLo, frozenHi, out) {
     }
     const t38Lo = bTakeLo | bLo;
     const t38Hi = bTakeHi | bHi;
-    const t260 = fillSouth(t38Lo & ~bWallLo, t38Hi & ~bWallHi, ~bWallLo, ~bWallHi), t261 = high;
-    const btLo = t38Lo | (t260 >>> 8) | (t261 << 24);
-    const btHi = t38Hi | (t261 >>> 8);
+    const t262 = fillSouth(t38Lo & ~bWallLo, t38Hi & ~bWallHi, ~bWallLo, ~bWallHi), t263 = high;
+    const btLo = t38Lo | (t262 >>> 8) | (t263 << 24);
+    const btHi = t38Hi | (t263 >>> 8);
     const t39Lo = wTakeLo | wLo;
     const t39Hi = wTakeHi | wHi;
-    const t262 = fillNorth(t39Lo & ~wWallLo, t39Hi & ~wWallHi, ~wWallLo, ~wWallHi), t263 = high;
-    const wtLo = t39Lo | (t262 << 8);
-    const wtHi = t39Hi | (t263 << 8) | (t262 >>> 24);
+    const t264 = fillNorth(t39Lo & ~wWallLo, t39Hi & ~wWallHi, ~wWallLo, ~wWallHi), t265 = high;
+    const wtLo = t39Lo | (t264 << 8);
+    const wtHi = t39Hi | (t265 << 8) | (t264 >>> 24);
     changed = wcLo !== wConeLo || wcHi !== wConeHi || bcLo !== bConeLo || bcHi !== bConeHi || wfLo !== wFixedLo || wfHi !== wFixedHi || bfLo !== bFixedLo || bfHi !== bFixedHi || wLo !== wKingLo || wHi !== wKingHi || bLo !== bKingLo || bHi !== bKingHi || wbLo !== wBishLo || wbHi !== wBishHi || bbLo !== bBishLo || bbHi !== bBishHi || btLo !== bTakeLo || btHi !== bTakeHi || wtLo !== wTakeLo || wtHi !== wTakeHi;
     wConeLo = wcLo;
     wConeHi = wcHi;
@@ -1624,13 +1624,13 @@ function boxedLevel(c, x, frozenLo, frozenHi, out) {
   const wLastHi = wxHi & ~(bKingHi | bBishHi);
   const bLastLo = bxLo & ~(wKingLo | wBishLo);
   const bLastHi = bxHi & ~(wKingHi | wBishHi);
-  const t264 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
-  if (((bConeLo & 0x000000ff) | ((t264 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t264 >>> 24)) & bConeHi)) !== 0) {
+  const t266 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
+  if (((bConeLo & 0x000000ff) | ((t266 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t266 >>> 24)) & bConeHi)) !== 0) {
     return false;
   }
-  const t265 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);   // a pawn can take one
-  const t266 = ((bConeHi << 1) & -0x01010102) | ((bConeHi >>> 1) & 0x7f7f7f7f);
-  if ((((t265 << 8) & bxLo) | ((((((bConeLo << 1) & -0x01010102) | ((bConeLo >>> 1) & 0x7f7f7f7f)) >>> 8) | (t266 << 24)) & wxLo) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t265 >>> 24)) & bxHi) | ((t266 >>> 8) & wxHi)) !== 0) {
+  const t267 = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);   // a pawn can take one
+  const t268 = ((bConeHi << 1) & -0x01010102) | ((bConeHi >>> 1) & 0x7f7f7f7f);
+  if ((((t267 << 8) & bxLo) | ((((((bConeLo << 1) & -0x01010102) | ((bConeLo >>> 1) & 0x7f7f7f7f)) >>> 8) | (t268 << 24)) & wxLo) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t267 >>> 24)) & bxHi) | ((t268 >>> 8) & wxHi)) !== 0) {
     return false;
   }
   if ((whiteFrozen && (wKingLo !== wkLo || wKingHi !== wkHi)) || (blackFrozen && (bKingLo !== bkLo || bKingHi !== bkHi))) {
@@ -1644,14 +1644,14 @@ function boxedLevel(c, x, frozenLo, frozenHi, out) {
     return false;
   }
   // does every step square stay held?
-  const t267 = stillBishops(c.wbLo, c.wbHi, wFixedLo | wLastLo, wFixedHi | wLastHi, bKingLo | bBishLo, bKingHi | bBishHi), t268 = high;
-  const t269 = whiteFrozen && x.wkHolds;
-  const wHeldLo = wFixedLo | wLastLo | t267 | (t269 ? wkLo : 0);
-  const wHeldHi = wFixedHi | wLastHi | t268 | (t269 ? wkHi : 0);
-  const t270 = stillBishops(c.bbLo, c.bbHi, bFixedLo | bLastLo, bFixedHi | bLastHi, wKingLo | wBishLo, wKingHi | wBishHi), t271 = high;
-  const t272 = blackFrozen && x.bkHolds;
-  const bHeldLo = bFixedLo | bLastLo | t270 | (t272 ? bkLo : 0);
-  const bHeldHi = bFixedHi | bLastHi | t271 | (t272 ? bkHi : 0);
+  const t269 = stillBishops(c.wbLo, c.wbHi, wFixedLo | wLastLo, wFixedHi | wLastHi, bKingLo | bBishLo, bKingHi | bBishHi), t270 = high;
+  const t271 = whiteFrozen && x.wkHolds;
+  const wHeldLo = wFixedLo | wLastLo | t269 | (t271 ? wkLo : 0);
+  const wHeldHi = wFixedHi | wLastHi | t270 | (t271 ? wkHi : 0);
+  const t272 = stillBishops(c.bbLo, c.bbHi, bFixedLo | bLastLo, bFixedHi | bLastHi, wKingLo | wBishLo, wKingHi | wBishHi), t273 = high;
+  const t274 = blackFrozen && x.bkHolds;
+  const bHeldLo = bFixedLo | bLastLo | t272 | (t274 ? bkLo : 0);
+  const bHeldHi = bFixedHi | bLastHi | t273 | (t274 ? bkHi : 0);
   if (((x.wStepsLo & ~wHeldLo) | (x.bStepsLo & ~bHeldLo) | (x.wStepsHi & ~wHeldHi) | (x.bStepsHi & ~bHeldHi)) !== 0) {
     return false;
   }
@@ -1686,7 +1686,7 @@ const BOXED_TEST_X = new Boxes();
 const BOXED_TEST_C = new Census();
 const BOXED_TEST_S = new Reach();
 function boxedTest(b, side, castling, ask) {
-  let t273, t274, t280, t281, t282, t283, t284;
+  let t275, t276, t282, t283, t284, t285, t286;
   const wkLo = b[20];
   const wkHi = b[21];
   const bkLo = b[4];
@@ -1699,17 +1699,17 @@ function boxedTest(b, side, castling, ask) {
   BOXED_TEST_X.bxHi = b[9] | b[11] | b[7];
   // A frozen king may hold a step only without a castling right left, and not where a castling leaves
   // it beside its rook (the tests are not asked after a castling).
-  BOXED_TEST_X.wkHolds = (castling & 3) === 0 && (t273 = wkLo & 4, ((b[26] & (((wkLo & 0x00000040) >>> 1) | (t273 << 1))) | (b[27] & (t273 >>> 31))) === 0);
-  BOXED_TEST_X.bkHolds = (castling & 12) === 0 && (t274 = bkHi & 0x40000000, ((b[10] & (t274 << 31)) | (b[11] & ((t274 >>> 1) | ((bkHi & 0x04000000) << 1)))) === 0);
-  const t275 = boxedSteps(b[24], b[25], b[26], b[27], b[22], b[23], b[16] & ~(BOXED_TEST_X.wkHolds ? noneLo : wkLo), b[17] & ~(BOXED_TEST_X.wkHolds ? noneHi : wkHi)), t276 = high;
-  BOXED_TEST_X.wStepsLo = t275;
-  BOXED_TEST_X.wStepsHi = t276;
+  BOXED_TEST_X.wkHolds = (castling & 3) === 0 && (t275 = wkLo & 4, ((b[26] & (((wkLo & 0x00000040) >>> 1) | (t275 << 1))) | (b[27] & (t275 >>> 31))) === 0);
+  BOXED_TEST_X.bkHolds = (castling & 12) === 0 && (t276 = bkHi & 0x40000000, ((b[10] & (t276 << 31)) | (b[11] & ((t276 >>> 1) | ((bkHi & 0x04000000) << 1)))) === 0);
+  const t277 = boxedSteps(b[24], b[25], b[26], b[27], b[22], b[23], b[16] & ~(BOXED_TEST_X.wkHolds ? noneLo : wkLo), b[17] & ~(BOXED_TEST_X.wkHolds ? noneHi : wkHi)), t278 = high;
+  BOXED_TEST_X.wStepsLo = t277;
+  BOXED_TEST_X.wStepsHi = t278;
   if ((BOXED_TEST_X.wxLo | BOXED_TEST_X.wxHi) !== 0 && (BOXED_TEST_X.wStepsLo | BOXED_TEST_X.wStepsHi) === 0) {
     return 0;
   }
-  const t277 = boxedSteps(b[8], b[9], b[10], b[11], b[6], b[7], b[0] & ~(BOXED_TEST_X.bkHolds ? noneLo : bkLo), b[1] & ~(BOXED_TEST_X.bkHolds ? noneHi : bkHi)), t278 = high;
-  BOXED_TEST_X.bStepsLo = t277;
-  BOXED_TEST_X.bStepsHi = t278;
+  const t279 = boxedSteps(b[8], b[9], b[10], b[11], b[6], b[7], b[0] & ~(BOXED_TEST_X.bkHolds ? noneLo : bkLo), b[1] & ~(BOXED_TEST_X.bkHolds ? noneHi : bkHi)), t280 = high;
+  BOXED_TEST_X.bStepsLo = t279;
+  BOXED_TEST_X.bStepsHi = t280;
   if ((BOXED_TEST_X.bxLo | BOXED_TEST_X.bxHi) !== 0 && (BOXED_TEST_X.bStepsLo | BOXED_TEST_X.bStepsHi) === 0) {
     return 0;
   }
@@ -1724,25 +1724,25 @@ function boxedTest(b, side, castling, ask) {
       break;
     }
     if (i === 0) {
-      t280 = 0;
-      t281 = 0;
+      t282 = 0;
+      t283 = 0;
     } else {
-      const t279 = i === 1;
-      t280 = t279 ? wkLo : bkLo;
-      t281 = t279 ? wkHi : bkHi;
+      const t281 = i === 1;
+      t282 = t281 ? wkLo : bkLo;
+      t283 = t281 ? wkHi : bkHi;
     }
-    const frozenLo = t280;
-    const frozenHi = t281;
+    const frozenLo = t282;
+    const frozenHi = t283;
     if (i === 1) {
-      t282 = BOXED_TEST_X.wxLo | BOXED_TEST_C.wbLo;
-      t283 = BOXED_TEST_X.wxHi | BOXED_TEST_C.wbHi;
+      t284 = BOXED_TEST_X.wxLo | BOXED_TEST_C.wbLo;
+      t285 = BOXED_TEST_X.wxHi | BOXED_TEST_C.wbHi;
     } else {
-      t282 = BOXED_TEST_X.bxLo | BOXED_TEST_C.bbLo;
-      t283 = BOXED_TEST_X.bxHi | BOXED_TEST_C.bbHi;
+      t284 = BOXED_TEST_X.bxLo | BOXED_TEST_C.bbLo;
+      t285 = BOXED_TEST_X.bxHi | BOXED_TEST_C.bbHi;
     }
-    const ownLo = t282;
-    const ownHi = t283;
-    if ((frozenLo | frozenHi) !== 0 && (t284 = lsb(frozenLo, frozenHi) << 1, ((kingFrom[t284] & ~(heldLo | ownLo)) | (kingFrom[t284 | 1] & ~(heldHi | ownHi))) !== 0)) {
+    const ownLo = t284;
+    const ownHi = t285;
+    if ((frozenLo | frozenHi) !== 0 && (t286 = lsb(frozenLo, frozenHi) << 1, ((kingFrom[t286] & ~(heldLo | ownLo)) | (kingFrom[t286 | 1] & ~(heldHi | ownHi))) !== 0)) {
       continue;
     }
     if (boxedLevel(BOXED_TEST_C, BOXED_TEST_X, frozenLo, frozenHi, BOXED_TEST_S)) {
@@ -1755,94 +1755,94 @@ function boxedTest(b, side, castling, ask) {
 // The stuck mater: with the side asked about to move, whatever it plays, the mater (kings and pawns only) has
 // no legal move at its next turn. Then the game ends there, and not with the mate of the side asked about.
 function materStuck(b, flagged) {
-  let t289, t290, t291, t292, t293, t294, t295, t296, t299, t300, t304, t305, t310, t311, t312, t313;
+  let t291, t292, t293, t294, t295, t296, t297, t298, t301, t302, t306, t307, t312, t313, t314, t315;
   const mater = flagged ^ WHITE;
   const white = flagged === WHITE;
-  const t285 = (flagged | PAWN) << 1;
-  const pawnsLo = b[t285];
-  const pawnsHi = b[t285 | 1];
-  const t286 = (flagged | KING) << 1;
-  const kingLo = b[t286];
-  const kingHi = b[t286 | 1];
-  const t287 = (mater | PAWN) << 1;
-  const enemyPawnsLo = b[t287];
-  const enemyPawnsHi = b[t287 | 1];
-  const t288 = (mater | KING) << 1;
-  const enemyKingLo = b[t288];
-  const enemyKingHi = b[t288 | 1];
+  const t287 = (flagged | PAWN) << 1;
+  const pawnsLo = b[t287];
+  const pawnsHi = b[t287 | 1];
+  const t288 = (flagged | KING) << 1;
+  const kingLo = b[t288];
+  const kingHi = b[t288 | 1];
+  const t289 = (mater | PAWN) << 1;
+  const enemyPawnsLo = b[t289];
+  const enemyPawnsHi = b[t289 | 1];
+  const t290 = (mater | KING) << 1;
+  const enemyKingLo = b[t290];
+  const enemyKingHi = b[t290 | 1];
   const occLo = pawnsLo | kingLo | enemyPawnsLo | enemyKingLo;
   const occHi = pawnsHi | kingHi | enemyPawnsHi | enemyKingHi;
   if (white) {
-    t289 = pawnsLo << 8;
-    t290 = (pawnsHi << 8) | (pawnsLo >>> 24);
+    t291 = pawnsLo << 8;
+    t292 = (pawnsHi << 8) | (pawnsLo >>> 24);
   } else {
-    t289 = (pawnsLo >>> 8) | (pawnsHi << 24);
-    t290 = pawnsHi >>> 8;
+    t291 = (pawnsLo >>> 8) | (pawnsHi << 24);
+    t292 = pawnsHi >>> 8;
   }
-  const upLo = t289;
-  const upHi = t290;
+  const upLo = t291;
+  const upHi = t292;
   if (!white) {
-    t291 = enemyPawnsLo << 8;
-    t292 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
+    t293 = enemyPawnsLo << 8;
+    t294 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
   } else {
-    t291 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
-    t292 = enemyPawnsHi >>> 8;
+    t293 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
+    t294 = enemyPawnsHi >>> 8;
   }
-  const enemyUpLo = t291;
-  const enemyUpHi = t292;
+  const enemyUpLo = t293;
+  const enemyUpHi = t294;
   if (((enemyUpLo & ~occLo) | (enemyUpHi & ~occHi)) !== 0 && ((upLo & ~occLo) | (upHi & ~occHi)) !== 0) {
     return false;
   }
   if (white) {
     const t43Lo = pawnsLo << 8;
     const t43Hi = (pawnsHi << 8) | (pawnsLo >>> 24);
-    t293 = ((t43Lo << 1) & -0x01010102) | ((t43Lo >>> 1) & 0x7f7f7f7f);
-    t294 = ((t43Hi << 1) & -0x01010102) | ((t43Hi >>> 1) & 0x7f7f7f7f);
+    t295 = ((t43Lo << 1) & -0x01010102) | ((t43Lo >>> 1) & 0x7f7f7f7f);
+    t296 = ((t43Hi << 1) & -0x01010102) | ((t43Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t44Lo = (pawnsLo >>> 8) | (pawnsHi << 24);
     const t44Hi = pawnsHi >>> 8;
-    t293 = ((t44Lo << 1) & -0x01010102) | ((t44Lo >>> 1) & 0x7f7f7f7f);
-    t294 = ((t44Hi << 1) & -0x01010102) | ((t44Hi >>> 1) & 0x7f7f7f7f);
+    t295 = ((t44Lo << 1) & -0x01010102) | ((t44Lo >>> 1) & 0x7f7f7f7f);
+    t296 = ((t44Hi << 1) & -0x01010102) | ((t44Hi >>> 1) & 0x7f7f7f7f);
   }
-  const hitsLo = t293;
-  const hitsHi = t294;
+  const hitsLo = t295;
+  const hitsHi = t296;
   if (!white) {
     const t45Lo = enemyPawnsLo << 8;
     const t45Hi = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
-    t295 = ((t45Lo << 1) & -0x01010102) | ((t45Lo >>> 1) & 0x7f7f7f7f);
-    t296 = ((t45Hi << 1) & -0x01010102) | ((t45Hi >>> 1) & 0x7f7f7f7f);
+    t297 = ((t45Lo << 1) & -0x01010102) | ((t45Lo >>> 1) & 0x7f7f7f7f);
+    t298 = ((t45Hi << 1) & -0x01010102) | ((t45Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t46Lo = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
     const t46Hi = enemyPawnsHi >>> 8;
-    t295 = ((t46Lo << 1) & -0x01010102) | ((t46Lo >>> 1) & 0x7f7f7f7f);
-    t296 = ((t46Hi << 1) & -0x01010102) | ((t46Hi >>> 1) & 0x7f7f7f7f);
+    t297 = ((t46Lo << 1) & -0x01010102) | ((t46Lo >>> 1) & 0x7f7f7f7f);
+    t298 = ((t46Hi << 1) & -0x01010102) | ((t46Hi >>> 1) & 0x7f7f7f7f);
   }
-  const enemyHitsLo = t295;
-  const enemyHitsHi = t296;
+  const enemyHitsLo = t297;
+  const enemyHitsHi = t298;
   if (((hitsLo & (enemyPawnsLo | enemyKingLo)) | (hitsHi & (enemyPawnsHi | enemyKingHi))) !== 0) {
     return false;   // a capture is left
   }
   const oneLo = upLo & ~occLo;
   const oneHi = upHi & ~occHi;
   if (white) {
-    const t297 = oneLo & 0x00ff0000;
-    t299 = t297 << 8;
-    t300 = t297 >>> 24;
+    const t299 = oneLo & 0x00ff0000;
+    t301 = t299 << 8;
+    t302 = t299 >>> 24;
   } else {
-    const t298 = oneHi & 0x0000ff00;
-    t299 = t298 << 24;
-    t300 = t298 >>> 8;
+    const t300 = oneHi & 0x0000ff00;
+    t301 = t300 << 24;
+    t302 = t300 >>> 8;
   }
-  const twoLo = t299 & ~occLo;
-  const twoHi = t300 & ~occHi;
+  const twoLo = t301 & ~occLo;
+  const twoHi = t302 & ~occHi;
   const pushesLo = oneLo | twoLo;
   const pushesHi = oneHi | twoHi;
-  const t301 = lsb(enemyKingLo, enemyKingHi) << 1;
-  const nearLo = kingFrom[t301];
-  const nearHi = kingFrom[t301 | 1];
-  const t302 = lsb(kingLo, kingHi) << 1;
-  const stepsLo = kingFrom[t302] & ~pawnsLo & ~enemyHitsLo & ~nearLo;
-  const stepsHi = kingFrom[t302 | 1] & ~pawnsHi & ~enemyHitsHi & ~nearHi;
+  const t303 = lsb(enemyKingLo, enemyKingHi) << 1;
+  const nearLo = kingFrom[t303];
+  const nearHi = kingFrom[t303 | 1];
+  const t304 = lsb(kingLo, kingHi) << 1;
+  const stepsLo = kingFrom[t304] & ~pawnsLo & ~enemyHitsLo & ~nearLo;
+  const stepsHi = kingFrom[t304 | 1] & ~pawnsHi & ~enemyHitsHi & ~nearHi;
   const check = ((kingLo & enemyHitsLo) | (kingHi & enemyHitsHi)) !== 0;
   if (check && (stepsLo | stepsHi) === 0) {
     return false;   // mated now
@@ -1852,53 +1852,53 @@ function materStuck(b, flagged) {
     return true;   // stalemate now
   }
   if (stays) {   // next to the king wherever it goes
-    const t303 = lsb(kingLo, kingHi) << 1;
-    t304 = kingFrom[t303];
-    t305 = kingFrom[t303 | 1];
+    const t305 = lsb(kingLo, kingHi) << 1;
+    t306 = kingFrom[t305];
+    t307 = kingFrom[t305 | 1];
   } else {
-    t304 = -1;
-    t305 = -1;
+    t306 = -1;
+    t307 = -1;
   }
-  let coveredLo = t304;
-  let coveredHi = t305;
+  let coveredLo = t306;
+  let coveredHi = t307;
   let mLo = stepsLo;
   let mHi = stepsHi;
   while ((mLo | mHi) !== 0) {
-    const t306 = lsb(mLo, mHi) << 1;
-    coveredLo &= kingFrom[t306];
-    coveredHi &= kingFrom[t306 | 1];
+    const t308 = lsb(mLo, mHi) << 1;
+    coveredLo &= kingFrom[t308];
+    coveredHi &= kingFrom[t308 | 1];
     if (mLo !== 0) mLo &= mLo - 1; else mHi &= mHi - 1;
   }
-  const t307 = (stepsLo | stepsHi) === 0;   // a pawn may be freed
-  if (((enemyUpLo & ~(pawnsLo | enemyPawnsLo | enemyKingLo | (t307 ? kingLo : 0))) | (enemyUpHi & ~(pawnsHi | enemyPawnsHi | enemyKingHi | (t307 ? kingHi : 0)))) !== 0) {
+  const t309 = (stepsLo | stepsHi) === 0;   // a pawn may be freed
+  if (((enemyUpLo & ~(pawnsLo | enemyPawnsLo | enemyKingLo | (t309 ? kingLo : 0))) | (enemyUpHi & ~(pawnsHi | enemyPawnsHi | enemyKingHi | (t309 ? kingHi : 0)))) !== 0) {
     return false;
   }
   if (((enemyHitsLo & pawnsLo) | (enemyHitsHi & pawnsHi)) !== 0) {
     return false;   // or take one
   }
   if (!white) {   // these pawns keep their attacks
-    const t308 = upLo & occLo;
-    t310 = t308 << 8;
-    t311 = ((upHi & occHi) << 8) | (t308 >>> 24);
+    const t310 = upLo & occLo;
+    t312 = t310 << 8;
+    t313 = ((upHi & occHi) << 8) | (t310 >>> 24);
   } else {
-    const t309 = upHi & occHi;
-    t310 = ((upLo & occLo) >>> 8) | (t309 << 24);
-    t311 = t309 >>> 8;
+    const t311 = upHi & occHi;
+    t312 = ((upLo & occLo) >>> 8) | (t311 << 24);
+    t313 = t311 >>> 8;
   }
-  const blockedLo = pawnsLo & t310;
-  const blockedHi = pawnsHi & t311;
+  const blockedLo = pawnsLo & t312;
+  const blockedHi = pawnsHi & t313;
   if (white) {
     const t47Lo = blockedLo << 8;
     const t47Hi = (blockedHi << 8) | (blockedLo >>> 24);
-    t312 = ((t47Lo << 1) & -0x01010102) | ((t47Lo >>> 1) & 0x7f7f7f7f);
-    t313 = ((t47Hi << 1) & -0x01010102) | ((t47Hi >>> 1) & 0x7f7f7f7f);
+    t314 = ((t47Lo << 1) & -0x01010102) | ((t47Lo >>> 1) & 0x7f7f7f7f);
+    t315 = ((t47Hi << 1) & -0x01010102) | ((t47Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t48Lo = (blockedLo >>> 8) | (blockedHi << 24);
     const t48Hi = blockedHi >>> 8;
-    t312 = ((t48Lo << 1) & -0x01010102) | ((t48Lo >>> 1) & 0x7f7f7f7f);
-    t313 = ((t48Hi << 1) & -0x01010102) | ((t48Hi >>> 1) & 0x7f7f7f7f);
+    t314 = ((t48Lo << 1) & -0x01010102) | ((t48Lo >>> 1) & 0x7f7f7f7f);
+    t315 = ((t48Hi << 1) & -0x01010102) | ((t48Hi >>> 1) & 0x7f7f7f7f);
   }
-  if (((nearLo & ~(enemyPawnsLo | t312 | coveredLo)) | (nearHi & ~(enemyPawnsHi | t313 | coveredHi))) !== 0) {
+  if (((nearLo & ~(enemyPawnsLo | t314 | coveredLo)) | (nearHi & ~(enemyPawnsHi | t315 | coveredHi))) !== 0) {
     return false;
   }
   if (((pushesLo & (enemyHitsLo | nearLo)) | (pushesHi & (enemyHitsHi | nearHi))) !== 0) {
@@ -1908,120 +1908,113 @@ function materStuck(b, flagged) {
   return ((twoLo & (((enemyPawnsLo << 1) & -0x01010102) | ((enemyPawnsLo >>> 1) & 0x7f7f7f7f))) | (twoHi & (((enemyPawnsHi << 1) & -0x01010102) | ((enemyPawnsHi >>> 1) & 0x7f7f7f7f)))) === 0;
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 function forcedStep(b, side, after) {
-  let t317, t318, t320, t321, t324, t325, t53Lo, t53Hi, t54Lo, t54Hi;
+  let t319, t320, t322, t323, t326, t327, t53Lo, t53Hi, t54Lo, t54Hi;
   const them = side ^ WHITE;
   const white = side === WHITE;
-  const t314 = (side | KING) << 1;
-  const kingLo = b[t314];
-  const kingHi = b[t314 | 1];
-  const t315 = (side | PAWN) << 1;
-  const ownLo = b[t315];
-  const ownHi = b[t315 | 1];
-  const t316 = (them | PAWN) << 1;
-  const enemiesLo = b[t316];
-  const enemiesHi = b[t316 | 1];
+  const t316 = (side | KING) << 1;
+  const kingLo = b[t316];
+  const kingHi = b[t316 | 1];
+  const t317 = (side | PAWN) << 1;
+  const ownLo = b[t317];
+  const ownHi = b[t317 | 1];
+  const t318 = (them | PAWN) << 1;
+  const enemiesLo = b[t318];
+  const enemiesHi = b[t318 | 1];
   if (white) {
     const t49Lo = kingLo << 8;
     const t49Hi = (kingHi << 8) | (kingLo >>> 24);
-    t317 = ((t49Lo << 1) & -0x01010102) | ((t49Lo >>> 1) & 0x7f7f7f7f);
-    t318 = ((t49Hi << 1) & -0x01010102) | ((t49Hi >>> 1) & 0x7f7f7f7f);
+    t319 = ((t49Lo << 1) & -0x01010102) | ((t49Lo >>> 1) & 0x7f7f7f7f);
+    t320 = ((t49Hi << 1) & -0x01010102) | ((t49Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t50Lo = (kingLo >>> 8) | (kingHi << 24);
     const t50Hi = kingHi >>> 8;
-    t317 = ((t50Lo << 1) & -0x01010102) | ((t50Lo >>> 1) & 0x7f7f7f7f);
-    t318 = ((t50Hi << 1) & -0x01010102) | ((t50Hi >>> 1) & 0x7f7f7f7f);
+    t319 = ((t50Lo << 1) & -0x01010102) | ((t50Lo >>> 1) & 0x7f7f7f7f);
+    t320 = ((t50Hi << 1) & -0x01010102) | ((t50Hi >>> 1) & 0x7f7f7f7f);
   }
-  const checkingLo = t317 & enemiesLo;
-  const checkingHi = t318 & enemiesHi;
-  if ((checkingLo | checkingHi) === 0) {
-    return false;
-  }
-  const t319 = lsb(kingLo, kingHi) << 1;
+  const checkingLo = t319 & enemiesLo;
+  const checkingHi = t320 & enemiesHi;
+  const t321 = lsb(kingLo, kingHi) << 1;
   if (!white) {
     const t51Lo = enemiesLo << 8;
     const t51Hi = (enemiesHi << 8) | (enemiesLo >>> 24);
-    t320 = ((t51Lo << 1) & -0x01010102) | ((t51Lo >>> 1) & 0x7f7f7f7f);
-    t321 = ((t51Hi << 1) & -0x01010102) | ((t51Hi >>> 1) & 0x7f7f7f7f);
+    t322 = ((t51Lo << 1) & -0x01010102) | ((t51Lo >>> 1) & 0x7f7f7f7f);
+    t323 = ((t51Hi << 1) & -0x01010102) | ((t51Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t52Lo = (enemiesLo >>> 8) | (enemiesHi << 24);
     const t52Hi = enemiesHi >>> 8;
-    t320 = ((t52Lo << 1) & -0x01010102) | ((t52Lo >>> 1) & 0x7f7f7f7f);
-    t321 = ((t52Hi << 1) & -0x01010102) | ((t52Hi >>> 1) & 0x7f7f7f7f);
+    t322 = ((t52Lo << 1) & -0x01010102) | ((t52Lo >>> 1) & 0x7f7f7f7f);
+    t323 = ((t52Hi << 1) & -0x01010102) | ((t52Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t322 = (them | KING) << 1;
-  const t323 = lsb(b[t322], b[t322 | 1]) << 1;
-  const stepLo = kingFrom[t319] & ~ownLo & ~t320 & ~kingFrom[t323];
-  const stepHi = kingFrom[t319 | 1] & ~ownHi & ~t321 & ~kingFrom[t323 | 1];
-  if ((stepLo | stepHi) === 0 || ((stepLo & (stepLo - 1)) | (stepLo !== 0 ? stepHi : stepHi & (stepHi - 1))) !== 0 || ((!white ? (t53Lo = checkingLo << 8, t53Hi = (checkingHi << 8) | (checkingLo >>> 24), t324 = ((t53Lo << 1) & -0x01010102) | ((t53Lo >>> 1) & 0x7f7f7f7f), t325 = ((t53Hi << 1) & -0x01010102) | ((t53Hi >>> 1) & 0x7f7f7f7f)) : (t54Lo = (checkingLo >>> 8) | (checkingHi << 24), t54Hi = checkingHi >>> 8, t324 = ((t54Lo << 1) & -0x01010102) | ((t54Lo >>> 1) & 0x7f7f7f7f), t325 = ((t54Hi << 1) & -0x01010102) | ((t54Hi >>> 1) & 0x7f7f7f7f))), ((t324 & ownLo) | (t325 & ownHi)) !== 0)) {
+  const t324 = (them | KING) << 1;
+  const t325 = lsb(b[t324], b[t324 | 1]) << 1;
+  const stepLo = kingFrom[t321] & ~ownLo & ~t322 & ~kingFrom[t325];
+  const stepHi = kingFrom[t321 | 1] & ~ownHi & ~t323 & ~kingFrom[t325 | 1];
+  if ((stepLo | stepHi) === 0 || ((stepLo & (stepLo - 1)) | (stepLo !== 0 ? stepHi : stepHi & (stepHi - 1))) !== 0 || ((!white ? (t53Lo = checkingLo << 8, t53Hi = (checkingHi << 8) | (checkingLo >>> 24), t326 = ((t53Lo << 1) & -0x01010102) | ((t53Lo >>> 1) & 0x7f7f7f7f), t327 = ((t53Hi << 1) & -0x01010102) | ((t53Hi >>> 1) & 0x7f7f7f7f)) : (t54Lo = (checkingLo >>> 8) | (checkingHi << 24), t54Hi = checkingHi >>> 8, t326 = ((t54Lo << 1) & -0x01010102) | ((t54Lo >>> 1) & 0x7f7f7f7f), t327 = ((t54Hi << 1) & -0x01010102) | ((t54Hi >>> 1) & 0x7f7f7f7f))), ((t326 & ownLo) | (t327 & ownHi)) !== 0)) {
     return false;
   }
   for (let i = 0; i < 16; i++) {
-    const t326 = i << 1;
-    const t327 = i << 1;
-    after[t326] = b[t327];
-    after[t326 | 1] = b[t327 | 1];
+    const t328 = i << 1;
+    const t329 = i << 1;
+    after[t328] = b[t329];
+    after[t328 | 1] = b[t329 | 1];
   }
-  const t328 = (side | KING) << 1;
-  after[t328] = stepLo;
-  after[t328 | 1] = stepHi;
-  const t329 = side << 1;
-  const t330 = side << 1;
-  after[t329] = (b[t330] & ~kingLo) | stepLo;
-  after[t329 | 1] = (b[t330 | 1] & ~kingHi) | stepHi;
-  const t331 = (them | PAWN) << 1;
-  after[t331] = enemiesLo & ~stepLo;
-  after[t331 | 1] = enemiesHi & ~stepHi;
-  const t332 = them << 1;
-  const t333 = them << 1;
-  after[t332] = b[t333] & ~stepLo;
-  after[t332 | 1] = b[t333 | 1] & ~stepHi;
+  const t330 = (side | KING) << 1;
+  after[t330] = stepLo;
+  after[t330 | 1] = stepHi;
+  const t331 = side << 1;
+  const t332 = side << 1;
+  after[t331] = (b[t332] & ~kingLo) | stepLo;
+  after[t331 | 1] = (b[t332 | 1] & ~kingHi) | stepHi;
+  const t333 = (them | PAWN) << 1;
+  after[t333] = enemiesLo & ~stepLo;
+  after[t333 | 1] = enemiesHi & ~stepHi;
+  const t334 = them << 1;
+  const t335 = them << 1;
+  after[t334] = b[t335] & ~stepLo;
+  after[t334 | 1] = b[t335 | 1] & ~stepHi;
   return true;
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+const ONE_LEVEL_S = new Reach();
+function oneLevel(c, gapsLo, gapsHi, frozenLo, frozenHi, open) {
+  if ((gapsLo | gapsHi) !== 0) {
+    return open & ~pairsLevel(c, gapsLo, gapsHi, count(gapsLo, gapsHi), frozenLo, frozenHi, open);
+  }
+  if (!lockLevel(c, frozenLo, frozenHi, ONE_LEVEL_S)) {
+    return open;
+  }
+  return netLeaksTo(c, ONE_LEVEL_S, open);
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 const SIMPLE_TEST_C = new Census();
-const SIMPLE_TEST_S = new Reach();
 function simpleTest(b, side, ask) {
-  let t335, t336, t337;
+  let t337;
   takeCensus(b, side, SIMPLE_TEST_C);
-  const t55Lo = (SIMPLE_TEST_C.wpLo << 8) | (SIMPLE_TEST_C.bpLo >>> 8) | (SIMPLE_TEST_C.bpHi << 24);
-  const t55Hi = (SIMPLE_TEST_C.wpHi << 8) | (SIMPLE_TEST_C.wpLo >>> 24) | (SIMPLE_TEST_C.bpHi >>> 8);
-  const heldLo = SIMPLE_TEST_C.wpLo | SIMPLE_TEST_C.bpLo | ((t55Lo << 1) & -0x01010102) | ((t55Lo >>> 1) & 0x7f7f7f7f);
-  const heldHi = SIMPLE_TEST_C.wpHi | SIMPLE_TEST_C.bpHi | ((t55Hi << 1) & -0x01010102) | ((t55Hi >>> 1) & 0x7f7f7f7f);
   const gapsLo = (SIMPLE_TEST_C.wpLo << 8) & ((SIMPLE_TEST_C.bpLo >>> 8) | (SIMPLE_TEST_C.bpHi << 24)) & ~(SIMPLE_TEST_C.wpLo | SIMPLE_TEST_C.bpLo);
   const gapsHi = ((SIMPLE_TEST_C.wpHi << 8) | (SIMPLE_TEST_C.wpLo >>> 24)) & (SIMPLE_TEST_C.bpHi >>> 8) & ~(SIMPLE_TEST_C.wpHi | SIMPLE_TEST_C.bpHi);
-  const pairs = (gapsLo | gapsHi) === 0 ? 0 : count(gapsLo, gapsHi);
-  let open = ask;
-  for (let i = 0; i < 3; i++) {
-    if (open === 0) {
-      break;
+  let open = oneLevel(SIMPLE_TEST_C, gapsLo, gapsHi, 0, 0, ask);
+  if (open !== 0) {
+    const t55Lo = (SIMPLE_TEST_C.wpLo << 8) | (SIMPLE_TEST_C.bpLo >>> 8) | (SIMPLE_TEST_C.bpHi << 24);
+    const t55Hi = (SIMPLE_TEST_C.wpHi << 8) | (SIMPLE_TEST_C.wpLo >>> 24) | (SIMPLE_TEST_C.bpHi >>> 8);
+    const heldLo = SIMPLE_TEST_C.wpLo | SIMPLE_TEST_C.bpLo | ((t55Lo << 1) & -0x01010102) | ((t55Lo >>> 1) & 0x7f7f7f7f);
+    const heldHi = SIMPLE_TEST_C.wpHi | SIMPLE_TEST_C.bpHi | ((t55Hi << 1) & -0x01010102) | ((t55Hi >>> 1) & 0x7f7f7f7f);
+    const t336 = lsb(SIMPLE_TEST_C.wkLo, SIMPLE_TEST_C.wkHi) << 1;
+    if (((kingFrom[t336] & ~heldLo) | (kingFrom[t336 | 1] & ~heldHi)) === 0) {
+      open = oneLevel(SIMPLE_TEST_C, gapsLo, gapsHi, SIMPLE_TEST_C.wkLo, SIMPLE_TEST_C.wkHi, open);
     }
-    if (i === 0) {
-      t335 = 0;
-      t336 = 0;
-    } else {
-      const t334 = i === 1;
-      t335 = t334 ? SIMPLE_TEST_C.wkLo : SIMPLE_TEST_C.bkLo;
-      t336 = t334 ? SIMPLE_TEST_C.wkHi : SIMPLE_TEST_C.bkHi;
+    if (open !== 0 && (t337 = lsb(SIMPLE_TEST_C.bkLo, SIMPLE_TEST_C.bkHi) << 1, ((kingFrom[t337] & ~heldLo) | (kingFrom[t337 | 1] & ~heldHi)) === 0)) {
+      open = oneLevel(SIMPLE_TEST_C, gapsLo, gapsHi, SIMPLE_TEST_C.bkLo, SIMPLE_TEST_C.bkHi, open);
     }
-    const frozenLo = t335;
-    const frozenHi = t336;
-    if ((frozenLo | frozenHi) !== 0 && (t337 = lsb(frozenLo, frozenHi) << 1, ((kingFrom[t337] & ~heldLo) | (kingFrom[t337 | 1] & ~heldHi)) !== 0)) {
-      continue;
+    if ((open & (side === WHITE ? ASK_WHITE : ASK_BLACK)) !== 0 && (SIMPLE_TEST_C.wbLo | SIMPLE_TEST_C.bbLo | SIMPLE_TEST_C.wbHi | SIMPLE_TEST_C.bbHi) === 0 && materStuck(b, side)) {
+      open &= ~(side === WHITE ? ASK_WHITE : ASK_BLACK);
     }
-    if (pairs > 0) {
-      open &= ~pairsLevel(SIMPLE_TEST_C, gapsLo, gapsHi, pairs, frozenLo, frozenHi, open);
-    } else {
-      if (lockLevel(SIMPLE_TEST_C, frozenLo, frozenHi, SIMPLE_TEST_S)) {
-        open = netLeaksTo(SIMPLE_TEST_C, SIMPLE_TEST_S, open);
-      }
-    }
-  }
-  if ((open & (side === WHITE ? ASK_WHITE : ASK_BLACK)) !== 0 && (SIMPLE_TEST_C.wbLo | SIMPLE_TEST_C.bbLo | SIMPLE_TEST_C.wbHi | SIMPLE_TEST_C.bbHi) === 0 && materStuck(b, side)) {
-    open &= ~(side === WHITE ? ASK_WHITE : ASK_BLACK);
   }
   return ask & ~open;
 }
@@ -2029,6 +2022,7 @@ function simpleTest(b, side, ask) {
 // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
 const LOCK_BOARD_AFTER = new Int32Array(32);
 function lockBoard(b, side, castling, ask) {
+  let t342, t343, t338, t339, t56Lo, t56Hi, t340, t341, t57Lo, t57Hi, t344;
   const bishopsLo = b[28] | b[12];
   const bishopsHi = b[29] | b[13];
   const simpleLo = b[18] | b[2] | b[20] | b[4] | bishopsLo;
@@ -2036,7 +2030,7 @@ function lockBoard(b, side, castling, ask) {
   if ((b[16] | b[0]) !== simpleLo || (b[17] | b[1]) !== simpleHi) {
     return rookOrQueenFree(b) ? 0 : boxedTest(b, side, castling, ask);
   }
-  if ((bishopsLo | bishopsHi) === 0) {
+  if ((bishopsLo | bishopsHi) === 0 && ((side === WHITE ? (t338 = (side | KING) << 1, t339 = b[t338], t56Lo = t339 << 8, t56Hi = (b[t338 | 1] << 8) | (t339 >>> 24), t342 = ((t56Lo << 1) & -0x01010102) | ((t56Lo >>> 1) & 0x7f7f7f7f), t343 = ((t56Hi << 1) & -0x01010102) | ((t56Hi >>> 1) & 0x7f7f7f7f)) : (t340 = (side | KING) << 1, t341 = b[t340 | 1], t57Lo = (b[t340] >>> 8) | (t341 << 24), t57Hi = t341 >>> 8, t342 = ((t57Lo << 1) & -0x01010102) | ((t57Lo >>> 1) & 0x7f7f7f7f), t343 = ((t57Hi << 1) & -0x01010102) | ((t57Hi >>> 1) & 0x7f7f7f7f))), t344 = ((side ^ WHITE) | PAWN) << 1, ((t342 & b[t344]) | (t343 & b[t344 | 1])) !== 0)) {
     if (forcedStep(b, side, LOCK_BOARD_AFTER)) {
       return simpleTest(LOCK_BOARD_AFTER, side ^ WHITE, ask);
     }
@@ -2055,74 +2049,74 @@ function lockBoard(b, side, castling, ask) {
 // behind a double step just made (64: none). An en passant capture counts even where a pin along
 // the rank forbids it, so "none" is always right.
 function canMove(b, mover, enPassant) {
-  let t342, t343, t348, t349, t357, t358, t363, t364, t365, t366, t369, t370, t371, t372, t375, t376, t378;
-  let t379;
+  let t349, t350, t355, t356, t364, t365, t370, t371, t372, t373, t376, t377, t378, t379, t382, t383, t385;
+  let t386;
   const other = mover ^ WHITE;
   const white = mover === WHITE;
-  const t338 = (mover | PAWN) << 1;
-  let pawnsLo = b[t338];
-  let pawnsHi = b[t338 | 1];
-  const t339 = (mover | KING) << 1;
-  const kingLo = b[t339];
-  const kingHi = b[t339 | 1];
+  const t345 = (mover | PAWN) << 1;
+  let pawnsLo = b[t345];
+  let pawnsHi = b[t345 | 1];
+  const t346 = (mover | KING) << 1;
+  const kingLo = b[t346];
+  const kingHi = b[t346 | 1];
   const occLo = b[16] | b[0];
   const occHi = b[17] | b[1];
   const k = lsb(kingLo, kingHi);
-  const t340 = k << 1;
-  const t341 = mover << 1;
-  const stepsLo = kingFrom[t340] & ~b[t341];
-  const stepsHi = kingFrom[t340 | 1] & ~b[t341 | 1];
-  if ((stepsLo | stepsHi) !== 0 && (t342 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t343 = high, ((stepsLo & ~t342) | (stepsHi & ~t343)) !== 0)) {
+  const t347 = k << 1;
+  const t348 = mover << 1;
+  const stepsLo = kingFrom[t347] & ~b[t348];
+  const stepsHi = kingFrom[t347 | 1] & ~b[t348 | 1];
+  if ((stepsLo | stepsHi) !== 0 && (t349 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t350 = high, ((stepsLo & ~t349) | (stepsHi & ~t350)) !== 0)) {
     return true;
   }
   if ((pawnsLo | pawnsHi) === 0) {
     return false;
   }
-  const t344 = (other | BISHOP) << 1;
-  const t345 = (other | QUEEN) << 1;
-  const bishopsLo = b[t344] | b[t345];
-  const bishopsHi = b[t344 | 1] | b[t345 | 1];
-  const t346 = (other | ROOK) << 1;
-  const t347 = (other | QUEEN) << 1;
-  const rooksLo = b[t346] | b[t347];
-  const rooksHi = b[t346 | 1] | b[t347 | 1];
+  const t351 = (other | BISHOP) << 1;
+  const t352 = (other | QUEEN) << 1;
+  const bishopsLo = b[t351] | b[t352];
+  const bishopsHi = b[t351 | 1] | b[t352 | 1];
+  const t353 = (other | ROOK) << 1;
+  const t354 = (other | QUEEN) << 1;
+  const rooksLo = b[t353] | b[t354];
+  const rooksHi = b[t353 | 1] | b[t354 | 1];
   if (white) {
-    const t56Lo = kingLo << 8;
-    const t56Hi = (kingHi << 8) | (kingLo >>> 24);
-    t348 = ((t56Lo << 1) & -0x01010102) | ((t56Lo >>> 1) & 0x7f7f7f7f);
-    t349 = ((t56Hi << 1) & -0x01010102) | ((t56Hi >>> 1) & 0x7f7f7f7f);
+    const t58Lo = kingLo << 8;
+    const t58Hi = (kingHi << 8) | (kingLo >>> 24);
+    t355 = ((t58Lo << 1) & -0x01010102) | ((t58Lo >>> 1) & 0x7f7f7f7f);
+    t356 = ((t58Hi << 1) & -0x01010102) | ((t58Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t57Lo = (kingLo >>> 8) | (kingHi << 24);
-    const t57Hi = kingHi >>> 8;
-    t348 = ((t57Lo << 1) & -0x01010102) | ((t57Lo >>> 1) & 0x7f7f7f7f);
-    t349 = ((t57Hi << 1) & -0x01010102) | ((t57Hi >>> 1) & 0x7f7f7f7f);
+    const t59Lo = (kingLo >>> 8) | (kingHi << 24);
+    const t59Hi = kingHi >>> 8;
+    t355 = ((t59Lo << 1) & -0x01010102) | ((t59Lo >>> 1) & 0x7f7f7f7f);
+    t356 = ((t59Hi << 1) & -0x01010102) | ((t59Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t350 = (other | PAWN) << 1;
-  const t351 = k << 1;
-  const t352 = (other | KNIGHT) << 1;
-  const t353 = slidersOn(k, occLo, occHi, bishopsLo, bishopsHi, rooksLo, rooksHi), t354 = high;
-  const checkingLo = (t348 & b[t350]) | (knightFrom[t351] & b[t352]) | t353;
-  const checkingHi = (t349 & b[t350 | 1]) | (knightFrom[t351 | 1] & b[t352 | 1]) | t354;
+  const t357 = (other | PAWN) << 1;
+  const t358 = k << 1;
+  const t359 = (other | KNIGHT) << 1;
+  const t360 = slidersOn(k, occLo, occHi, bishopsLo, bishopsHi, rooksLo, rooksHi), t361 = high;
+  const checkingLo = (t355 & b[t357]) | (knightFrom[t358] & b[t359]) | t360;
+  const checkingHi = (t356 & b[t357 | 1]) | (knightFrom[t358 | 1] & b[t359 | 1]) | t361;
   if (((checkingLo & (checkingLo - 1)) | (checkingLo !== 0 ? checkingHi : checkingHi & (checkingHi - 1))) !== 0) {
     return false;
   }
   if ((checkingLo | checkingHi) === 0) {
-    t357 = -1;
-    t358 = -1;
+    t364 = -1;
+    t365 = -1;
   } else {
-    const t355 = squaresBetween(k, lsb(checkingLo, checkingHi)), t356 = high;
-    t357 = t355 | checkingLo;
-    t358 = t356 | checkingHi;
+    const t362 = squaresBetween(k, lsb(checkingLo, checkingHi)), t363 = high;
+    t364 = t362 | checkingLo;
+    t365 = t363 | checkingHi;
   }
-  const evadeLo = t357;
-  const evadeHi = t358;
+  const evadeLo = t364;
+  const evadeHi = t365;
   let pinnedLo = 0;
   let pinnedHi = 0;
   let snipersLo = snipersOn(k, bishopsLo, bishopsHi, rooksLo, rooksHi), snipersHi = high;
   while ((snipersLo | snipersHi) !== 0) {
-    const t361 = squaresBetween(k, lsb(snipersLo, snipersHi)), t362 = high;
-    const onLineLo = t361 & occLo;
-    const onLineHi = t362 & occHi;
+    const t368 = squaresBetween(k, lsb(snipersLo, snipersHi)), t369 = high;
+    const onLineLo = t368 & occLo;
+    const onLineHi = t369 & occHi;
     if (snipersLo !== 0) snipersLo &= snipersLo - 1; else snipersHi &= snipersHi - 1;
     if ((onLineLo | onLineHi) !== 0 && !(((onLineLo & (onLineLo - 1)) | (onLineLo !== 0 ? onLineHi : onLineHi & (onLineHi - 1))) !== 0)) {
       pinnedLo |= onLineLo & pawnsLo;
@@ -2130,70 +2124,70 @@ function canMove(b, mover, enPassant) {
     }
   }
   if (enPassant < 64) {
-    t363 = (1 << enPassant) & ((enPassant >> 5) - 1);
-    t364 = (1 << enPassant) & -(enPassant >> 5);
+    t370 = (1 << enPassant) & ((enPassant >> 5) - 1);
+    t371 = (1 << enPassant) & -(enPassant >> 5);
   } else {
-    t363 = 0;
-    t364 = 0;
+    t370 = 0;
+    t371 = 0;
   }
-  const passantLo = t363;
-  const passantHi = t364;
+  const passantLo = t370;
+  const passantHi = t371;
   while ((pawnsLo | pawnsHi) !== 0) {
     const from = lsb(pawnsLo, pawnsHi);
     const pawnLo = (1 << from) & ((from >> 5) - 1);
     const pawnHi = (1 << from) & -(from >> 5);
     if (white) {
-      t365 = pawnLo << 8;
-      t366 = (pawnHi << 8) | (pawnLo >>> 24);
+      t372 = pawnLo << 8;
+      t373 = (pawnHi << 8) | (pawnLo >>> 24);
     } else {
-      t365 = (pawnLo >>> 8) | (pawnHi << 24);
-      t366 = pawnHi >>> 8;
+      t372 = (pawnLo >>> 8) | (pawnHi << 24);
+      t373 = pawnHi >>> 8;
     }
-    const oneLo = t365 & ~occLo;
-    const oneHi = t366 & ~occHi;
+    const oneLo = t372 & ~occLo;
+    const oneHi = t373 & ~occHi;
     if (white) {
-      const t367 = oneLo & 0x00ff0000;
-      t369 = t367 << 8;
-      t370 = t367 >>> 24;
+      const t374 = oneLo & 0x00ff0000;
+      t376 = t374 << 8;
+      t377 = t374 >>> 24;
     } else {
-      const t368 = oneHi & 0x0000ff00;
-      t369 = t368 << 24;
-      t370 = t368 >>> 8;
+      const t375 = oneHi & 0x0000ff00;
+      t376 = t375 << 24;
+      t377 = t375 >>> 8;
     }
-    const twoLo = t369 & ~occLo;
-    const twoHi = t370 & ~occHi;
+    const twoLo = t376 & ~occLo;
+    const twoHi = t377 & ~occHi;
     if (white) {
-      const t58Lo = pawnLo << 8;
-      const t58Hi = (pawnHi << 8) | (pawnLo >>> 24);
-      t371 = ((t58Lo << 1) & -0x01010102) | ((t58Lo >>> 1) & 0x7f7f7f7f);
-      t372 = ((t58Hi << 1) & -0x01010102) | ((t58Hi >>> 1) & 0x7f7f7f7f);
+      const t60Lo = pawnLo << 8;
+      const t60Hi = (pawnHi << 8) | (pawnLo >>> 24);
+      t378 = ((t60Lo << 1) & -0x01010102) | ((t60Lo >>> 1) & 0x7f7f7f7f);
+      t379 = ((t60Hi << 1) & -0x01010102) | ((t60Hi >>> 1) & 0x7f7f7f7f);
     } else {
-      const t59Lo = (pawnLo >>> 8) | (pawnHi << 24);
-      const t59Hi = pawnHi >>> 8;
-      t371 = ((t59Lo << 1) & -0x01010102) | ((t59Lo >>> 1) & 0x7f7f7f7f);
-      t372 = ((t59Hi << 1) & -0x01010102) | ((t59Hi >>> 1) & 0x7f7f7f7f);
+      const t61Lo = (pawnLo >>> 8) | (pawnHi << 24);
+      const t61Hi = pawnHi >>> 8;
+      t378 = ((t61Lo << 1) & -0x01010102) | ((t61Lo >>> 1) & 0x7f7f7f7f);
+      t379 = ((t61Hi << 1) & -0x01010102) | ((t61Hi >>> 1) & 0x7f7f7f7f);
     }
-    const hitsLo = t371;
-    const hitsHi = t372;
+    const hitsLo = t378;
+    const hitsHi = t379;
     if (((pinnedLo & pawnLo) | (pinnedHi & pawnHi)) !== 0) {
-      const t373 = lineThrough(k, from), t374 = high;
-      t375 = t373;
-      t376 = t374;
+      const t380 = lineThrough(k, from), t381 = high;
+      t382 = t380;
+      t383 = t381;
     } else {
-      t375 = -1;
-      t376 = -1;
+      t382 = -1;
+      t383 = -1;
     }
-    const lineLo = t375;
-    const lineHi = t376;
+    const lineLo = t382;
+    const lineHi = t383;
     const captureLo = hitsLo & passantLo & lineLo;
     const captureHi = hitsHi & passantHi & lineHi;
     if (pawnsLo !== 0) pawnsLo &= pawnsLo - 1; else pawnsHi &= pawnsHi - 1;
-    const t377 = other << 1;
-    if ((((oneLo | twoLo | (hitsLo & b[t377])) & lineLo & evadeLo) | ((oneHi | twoHi | (hitsHi & b[t377 | 1])) & lineHi & evadeHi)) !== 0) {
+    const t384 = other << 1;
+    if ((((oneLo | twoLo | (hitsLo & b[t384])) & lineLo & evadeLo) | ((oneHi | twoHi | (hitsHi & b[t384 | 1])) & lineHi & evadeHi)) !== 0) {
       return true;
     }
     // an en passant capture answers the check of the pawn it takes too
-    if ((captureLo | captureHi) !== 0 && ((checkingLo | checkingHi) === 0 || ((!white ? (t378 = captureLo << 8, t379 = (captureHi << 8) | (captureLo >>> 24)) : (t378 = (captureLo >>> 8) | (captureHi << 24), t379 = captureHi >>> 8)), ((t378 & checkingLo) | (evadeLo & captureLo) | (t379 & checkingHi) | (evadeHi & captureHi)) !== 0))) {
+    if ((captureLo | captureHi) !== 0 && ((checkingLo | checkingHi) === 0 || ((!white ? (t385 = captureLo << 8, t386 = (captureHi << 8) | (captureLo >>> 24)) : (t385 = (captureLo >>> 8) | (captureHi << 24), t386 = captureHi >>> 8)), ((t385 & checkingLo) | (evadeLo & captureLo) | (t386 & checkingHi) | (evadeHi & captureHi)) !== 0))) {
       return true;
     }
   }
@@ -2204,52 +2198,52 @@ function canMove(b, mover, enPassant) {
 // a legal move? With quiet, a move that gives check counts as one that leaves it a move.
 const LEAVES_A_MOVE_AFTER = new Int32Array(32);
 function leavesAMove(b, side, from, to, kind, now, two, enPassant, quiet) {
-  let t380, t381, t383, t384, t392, t393, t394;
+  let t387, t388, t390, t391, t399, t400, t401;
   const mater = side ^ WHITE;
   const tLo = (1 << to) & ((to >> 5) - 1);
   const tHi = (1 << to) & -(to >> 5);
   if (enPassant) {
     if (mater === WHITE) {
-      t380 = tLo << 8;
-      t381 = (tHi << 8) | (tLo >>> 24);
+      t387 = tLo << 8;
+      t388 = (tHi << 8) | (tLo >>> 24);
     } else {
-      t380 = (tLo >>> 8) | (tHi << 24);
-      t381 = tHi >>> 8;
+      t387 = (tLo >>> 8) | (tHi << 24);
+      t388 = tHi >>> 8;
     }
-    t383 = t380;
-    t384 = t381;
+    t390 = t387;
+    t391 = t388;
   } else {
-    const t382 = mater << 1;
-    t383 = tLo & b[t382];
-    t384 = tHi & b[t382 | 1];
+    const t389 = mater << 1;
+    t390 = tLo & b[t389];
+    t391 = tHi & b[t389 | 1];
   }
-  const takenLo = t383;
-  const takenHi = t384;
+  const takenLo = t390;
+  const takenHi = t391;
   for (let i = 0; i < 16; i++) {
-    const t385 = i << 1;
-    const t386 = i << 1;
-    LEAVES_A_MOVE_AFTER[t385] = b[t386];
-    LEAVES_A_MOVE_AFTER[t385 | 1] = b[t386 | 1];
+    const t392 = i << 1;
+    const t393 = i << 1;
+    LEAVES_A_MOVE_AFTER[t392] = b[t393];
+    LEAVES_A_MOVE_AFTER[t392 | 1] = b[t393 | 1];
   }
-  const t387 = (side | kind) << 1;
-  LEAVES_A_MOVE_AFTER[t387] ^= (1 << from) & ((from >> 5) - 1);
-  LEAVES_A_MOVE_AFTER[t387 | 1] ^= (1 << from) & -(from >> 5);
-  const t388 = side << 1;
-  LEAVES_A_MOVE_AFTER[t388] ^= ((1 << from) & ((from >> 5) - 1)) | tLo;
-  LEAVES_A_MOVE_AFTER[t388 | 1] ^= ((1 << from) & -(from >> 5)) | tHi;
-  const t389 = (mater | PAWN) << 1;
-  LEAVES_A_MOVE_AFTER[t389] &= ~takenLo;
-  LEAVES_A_MOVE_AFTER[t389 | 1] &= ~takenHi;
-  const t390 = mater << 1;
-  LEAVES_A_MOVE_AFTER[t390] &= ~takenLo;
-  LEAVES_A_MOVE_AFTER[t390 | 1] &= ~takenHi;
-  const t391 = (side | now) << 1;
-  LEAVES_A_MOVE_AFTER[t391] |= tLo;
-  LEAVES_A_MOVE_AFTER[t391 | 1] |= tHi;
+  const t394 = (side | kind) << 1;
+  LEAVES_A_MOVE_AFTER[t394] ^= (1 << from) & ((from >> 5) - 1);
+  LEAVES_A_MOVE_AFTER[t394 | 1] ^= (1 << from) & -(from >> 5);
+  const t395 = side << 1;
+  LEAVES_A_MOVE_AFTER[t395] ^= ((1 << from) & ((from >> 5) - 1)) | tLo;
+  LEAVES_A_MOVE_AFTER[t395 | 1] ^= ((1 << from) & -(from >> 5)) | tHi;
+  const t396 = (mater | PAWN) << 1;
+  LEAVES_A_MOVE_AFTER[t396] &= ~takenLo;
+  LEAVES_A_MOVE_AFTER[t396 | 1] &= ~takenHi;
+  const t397 = mater << 1;
+  LEAVES_A_MOVE_AFTER[t397] &= ~takenLo;
+  LEAVES_A_MOVE_AFTER[t397 | 1] &= ~takenHi;
+  const t398 = (side | now) << 1;
+  LEAVES_A_MOVE_AFTER[t398] |= tLo;
+  LEAVES_A_MOVE_AFTER[t398 | 1] |= tHi;
   if (canMove(LEAVES_A_MOVE_AFTER, mater, two ? (from + to) >> 1 : 64)) {
     return true;
   }
-  return quiet && (t392 = attacksOf(LEAVES_A_MOVE_AFTER, side, LEAVES_A_MOVE_AFTER[16] | LEAVES_A_MOVE_AFTER[0], LEAVES_A_MOVE_AFTER[17] | LEAVES_A_MOVE_AFTER[1]), t393 = high, t394 = (mater | KING) << 1, ((t392 & LEAVES_A_MOVE_AFTER[t394]) | (t393 & LEAVES_A_MOVE_AFTER[t394 | 1])) !== 0);
+  return quiet && (t399 = attacksOf(LEAVES_A_MOVE_AFTER, side, LEAVES_A_MOVE_AFTER[16] | LEAVES_A_MOVE_AFTER[0], LEAVES_A_MOVE_AFTER[17] | LEAVES_A_MOVE_AFTER[1]), t400 = high, t401 = (mater | KING) << 1, ((t399 & LEAVES_A_MOVE_AFTER[t401]) | (t400 & LEAVES_A_MOVE_AFTER[t401 | 1])) !== 0);
 }
 
 // Does every legal move of `side`, to move, leave the other side (a king and pawns only) without one? With
@@ -2259,60 +2253,60 @@ const PIECE_KINDS = Uint8Array.of(
   KNIGHT, BISHOP, ROOK, QUEEN
 );
 function everyMoveSticks(b, side, castling, enPassant, quiet, noneIsRight) {
-  let t400, t401, t402, t403, t63Lo, t63Hi, t62Lo, t62Hi, t404, t405, t406, t407, t416, t417, t419, t420, t423;
-  let t424, t427, t428, t429, t430, t433, t434;
+  let t407, t408, t409, t410, t65Lo, t65Hi, t64Lo, t64Hi, t411, t412, t413, t414, t423, t424, t426, t427, t430;
+  let t431, t434, t435, t436, t437, t440, t441;
   const mater = side ^ WHITE;
   const white = side === WHITE;
-  const t395 = (mater | PAWN) << 1;
-  const enemyPawnsLo = b[t395];
-  const enemyPawnsHi = b[t395 | 1];
-  const t396 = (mater | KING) << 1;
-  const enemyKingLo = b[t396];
-  const enemyKingHi = b[t396 | 1];
-  const t397 = side << 1;
-  const ownLo = b[t397];
-  const ownHi = b[t397 | 1];
-  const t398 = (side | KING) << 1;
-  const kingLo = b[t398];
-  const kingHi = b[t398 | 1];
+  const t402 = (mater | PAWN) << 1;
+  const enemyPawnsLo = b[t402];
+  const enemyPawnsHi = b[t402 | 1];
+  const t403 = (mater | KING) << 1;
+  const enemyKingLo = b[t403];
+  const enemyKingHi = b[t403 | 1];
+  const t404 = side << 1;
+  const ownLo = b[t404];
+  const ownHi = b[t404 | 1];
+  const t405 = (side | KING) << 1;
+  const kingLo = b[t405];
+  const kingHi = b[t405 | 1];
   const occLo = b[16] | b[0];
   const occHi = b[17] | b[1];
-  const t399 = mater << 1;
-  if (b[t399] !== (enemyPawnsLo | enemyKingLo) || b[t399 | 1] !== (enemyPawnsHi | enemyKingHi)) {
+  const t406 = mater << 1;
+  if (b[t406] !== (enemyPawnsLo | enemyKingLo) || b[t406 | 1] !== (enemyPawnsHi | enemyKingHi)) {
     return false;
   }
   if ((castling & (white ? 3 : 12)) !== 0) {
     return false;
   }
   if (!white) {
-    const t60Lo = enemyPawnsLo << 8;
-    const t60Hi = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
-    t400 = ((t60Lo << 1) & -0x01010102) | ((t60Lo >>> 1) & 0x7f7f7f7f);
-    t401 = ((t60Hi << 1) & -0x01010102) | ((t60Hi >>> 1) & 0x7f7f7f7f);
+    const t62Lo = enemyPawnsLo << 8;
+    const t62Hi = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
+    t407 = ((t62Lo << 1) & -0x01010102) | ((t62Lo >>> 1) & 0x7f7f7f7f);
+    t408 = ((t62Hi << 1) & -0x01010102) | ((t62Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t61Lo = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
-    const t61Hi = enemyPawnsHi >>> 8;
-    t400 = ((t61Lo << 1) & -0x01010102) | ((t61Lo >>> 1) & 0x7f7f7f7f);
-    t401 = ((t61Hi << 1) & -0x01010102) | ((t61Hi >>> 1) & 0x7f7f7f7f);
+    const t63Lo = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
+    const t63Hi = enemyPawnsHi >>> 8;
+    t407 = ((t63Lo << 1) & -0x01010102) | ((t63Lo >>> 1) & 0x7f7f7f7f);
+    t408 = ((t63Hi << 1) & -0x01010102) | ((t63Hi >>> 1) & 0x7f7f7f7f);
   }
-  const enemyHitsLo = t400;
-  const enemyHitsHi = t401;
-  if (!quiet && ((!white ? (t402 = enemyPawnsLo << 8, t403 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24)) : (t402 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24), t403 = enemyPawnsHi >>> 8)), t62Lo = t402 & ~occLo, t62Hi = t403 & ~occHi, ((t62Lo & (t62Lo - 1)) | (t62Lo !== 0 ? t62Hi : t62Hi & (t62Hi - 1))) !== 0 || (t63Lo = enemyHitsLo & ownLo, t63Hi = enemyHitsHi & ownHi, ((t63Lo & (t63Lo - 1)) | (t63Lo !== 0 ? t63Hi : t63Hi & (t63Hi - 1))) !== 0))) {
+  const enemyHitsLo = t407;
+  const enemyHitsHi = t408;
+  if (!quiet && ((!white ? (t409 = enemyPawnsLo << 8, t410 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24)) : (t409 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24), t410 = enemyPawnsHi >>> 8)), t64Lo = t409 & ~occLo, t64Hi = t410 & ~occHi, ((t64Lo & (t64Lo - 1)) | (t64Lo !== 0 ? t64Hi : t64Hi & (t64Hi - 1))) !== 0 || (t65Lo = enemyHitsLo & ownLo, t65Hi = enemyHitsHi & ownHi, ((t65Lo & (t65Lo - 1)) | (t65Lo !== 0 ? t65Hi : t65Hi & (t65Hi - 1))) !== 0))) {
     return false;
   }
   if (white) {
-    const t64Lo = kingLo << 8;
-    const t64Hi = (kingHi << 8) | (kingLo >>> 24);
-    t404 = ((t64Lo << 1) & -0x01010102) | ((t64Lo >>> 1) & 0x7f7f7f7f);
-    t405 = ((t64Hi << 1) & -0x01010102) | ((t64Hi >>> 1) & 0x7f7f7f7f);
+    const t66Lo = kingLo << 8;
+    const t66Hi = (kingHi << 8) | (kingLo >>> 24);
+    t411 = ((t66Lo << 1) & -0x01010102) | ((t66Lo >>> 1) & 0x7f7f7f7f);
+    t412 = ((t66Hi << 1) & -0x01010102) | ((t66Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t65Lo = (kingLo >>> 8) | (kingHi << 24);
-    const t65Hi = kingHi >>> 8;
-    t404 = ((t65Lo << 1) & -0x01010102) | ((t65Lo >>> 1) & 0x7f7f7f7f);
-    t405 = ((t65Hi << 1) & -0x01010102) | ((t65Hi >>> 1) & 0x7f7f7f7f);
+    const t67Lo = (kingLo >>> 8) | (kingHi << 24);
+    const t67Hi = kingHi >>> 8;
+    t411 = ((t67Lo << 1) & -0x01010102) | ((t67Lo >>> 1) & 0x7f7f7f7f);
+    t412 = ((t67Hi << 1) & -0x01010102) | ((t67Hi >>> 1) & 0x7f7f7f7f);
   }
-  const checkingLo = t404 & enemyPawnsLo;
-  const checkingHi = t405 & enemyPawnsHi;
+  const checkingLo = t411 & enemyPawnsLo;
+  const checkingHi = t412 & enemyPawnsHi;
   const check = (checkingLo | checkingHi) !== 0;
   const twice = ((checkingLo & (checkingLo - 1)) | (checkingLo !== 0 ? checkingHi : checkingHi & (checkingHi - 1))) !== 0;
   let any = false;
@@ -2320,19 +2314,19 @@ function everyMoveSticks(b, side, castling, enPassant, quiet, noneIsRight) {
     return false;
   }
   if (!check) {   // in check: the king's steps, and taking the checking pawn
-    t406 = -1;
-    t407 = -1;
+    t413 = -1;
+    t414 = -1;
   } else {
-    t406 = twice ? 0 : checkingLo;
-    t407 = twice ? 0 : checkingHi;
+    t413 = twice ? 0 : checkingLo;
+    t414 = twice ? 0 : checkingHi;
   }
-  const allowedLo = t406;
-  const allowedHi = t407;
+  const allowedLo = t413;
+  const allowedHi = t414;
   const k = lsb(kingLo, kingHi);
-  const t408 = k << 1;
-  const t409 = lsb(enemyKingLo, enemyKingHi) << 1;
-  let targetsLo = kingFrom[t408] & ~ownLo & ~enemyHitsLo & ~kingFrom[t409];
-  let targetsHi = kingFrom[t408 | 1] & ~ownHi & ~enemyHitsHi & ~kingFrom[t409 | 1];
+  const t415 = k << 1;
+  const t416 = lsb(enemyKingLo, enemyKingHi) << 1;
+  let targetsLo = kingFrom[t415] & ~ownLo & ~enemyHitsLo & ~kingFrom[t416];
+  let targetsHi = kingFrom[t415 | 1] & ~ownHi & ~enemyHitsHi & ~kingFrom[t416 | 1];
   while ((targetsLo | targetsHi) !== 0) {
     any = true;
     if (leavesAMove(b, side, k, lsb(targetsLo, targetsHi), KING, KING, false, false, quiet)) {
@@ -2342,28 +2336,28 @@ function everyMoveSticks(b, side, castling, enPassant, quiet, noneIsRight) {
   }
   for (let i = 0; i < 4; i++) {
     const kind = PIECE_KINDS[i];
-    const t410 = (side | kind) << 1;
-    let piecesLo = b[t410];
-    let piecesHi = b[t410 | 1];
+    const t417 = (side | kind) << 1;
+    let piecesLo = b[t417];
+    let piecesHi = b[t417 | 1];
     while ((piecesLo | piecesHi) !== 0) {
       const from = lsb(piecesLo, piecesHi);
       if (piecesLo !== 0) piecesLo &= piecesLo - 1; else piecesHi &= piecesHi - 1;
       targetsLo = 0;
       targetsHi = 0;
       if (kind === KNIGHT) {
-        const t411 = from << 1;
-        targetsLo = knightFrom[t411];
-        targetsHi = knightFrom[t411 | 1];
+        const t418 = from << 1;
+        targetsLo = knightFrom[t418];
+        targetsHi = knightFrom[t418 | 1];
       }
       if (kind === BISHOP || kind === QUEEN) {
-        const t412 = bishopFrom(from, occLo, occHi), t413 = high;
-        targetsLo |= t412;
-        targetsHi |= t413;
+        const t419 = bishopFrom(from, occLo, occHi), t420 = high;
+        targetsLo |= t419;
+        targetsHi |= t420;
       }
       if (kind === ROOK || kind === QUEEN) {
-        const t414 = rookFrom(from, occLo, occHi), t415 = high;
-        targetsLo |= t414;
-        targetsHi |= t415;
+        const t421 = rookFrom(from, occLo, occHi), t422 = high;
+        targetsLo |= t421;
+        targetsHi |= t422;
       }
       targetsLo &= ~ownLo & allowedLo;
       targetsHi &= ~ownHi & allowedHi;
@@ -2377,71 +2371,71 @@ function everyMoveSticks(b, side, castling, enPassant, quiet, noneIsRight) {
     }
   }
   if (enPassant === NO_SQUARE) {
-    t416 = 0;
-    t417 = 0;
+    t423 = 0;
+    t424 = 0;
   } else {
-    t416 = (1 << enPassant) & ((enPassant >> 5) - 1);
-    t417 = (1 << enPassant) & -(enPassant >> 5);
+    t423 = (1 << enPassant) & ((enPassant >> 5) - 1);
+    t424 = (1 << enPassant) & -(enPassant >> 5);
   }
-  let passantLo = t416;
-  let passantHi = t417;
-  const t418 = (side | PAWN) << 1;
-  let pawnsLo = b[t418];
-  let pawnsHi = b[t418 | 1];
-  if (check && (twice || ((!white ? (t419 = passantLo << 8, t420 = (passantHi << 8) | (passantLo >>> 24)) : (t419 = (passantLo >>> 8) | (passantHi << 24), t420 = passantHi >>> 8)), ((t419 & checkingLo) | (t420 & checkingHi)) === 0))) {
+  let passantLo = t423;
+  let passantHi = t424;
+  const t425 = (side | PAWN) << 1;
+  let pawnsLo = b[t425];
+  let pawnsHi = b[t425 | 1];
+  if (check && (twice || ((!white ? (t426 = passantLo << 8, t427 = (passantHi << 8) | (passantLo >>> 24)) : (t426 = (passantLo >>> 8) | (passantHi << 24), t427 = passantHi >>> 8)), ((t426 & checkingLo) | (t427 & checkingHi)) === 0))) {
     passantLo = 0;
     passantHi = 0;
   }
   while ((pawnsLo | pawnsHi) !== 0) {
     const from = lsb(pawnsLo, pawnsHi);
     if (white) {
-      const t421 = (1 << from) & ((from >> 5) - 1);
-      const t66Lo = t421 << 8;
-      const t66Hi = (((1 << from) & -(from >> 5)) << 8) | (t421 >>> 24);
-      t423 = ((t66Lo << 1) & -0x01010102) | ((t66Lo >>> 1) & 0x7f7f7f7f);
-      t424 = ((t66Hi << 1) & -0x01010102) | ((t66Hi >>> 1) & 0x7f7f7f7f);
+      const t428 = (1 << from) & ((from >> 5) - 1);
+      const t68Lo = t428 << 8;
+      const t68Hi = (((1 << from) & -(from >> 5)) << 8) | (t428 >>> 24);
+      t430 = ((t68Lo << 1) & -0x01010102) | ((t68Lo >>> 1) & 0x7f7f7f7f);
+      t431 = ((t68Hi << 1) & -0x01010102) | ((t68Hi >>> 1) & 0x7f7f7f7f);
     } else {
-      const t422 = (1 << from) & -(from >> 5);
-      const t67Lo = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t422 << 24);
-      const t67Hi = t422 >>> 8;
-      t423 = ((t67Lo << 1) & -0x01010102) | ((t67Lo >>> 1) & 0x7f7f7f7f);
-      t424 = ((t67Hi << 1) & -0x01010102) | ((t67Hi >>> 1) & 0x7f7f7f7f);
+      const t429 = (1 << from) & -(from >> 5);
+      const t69Lo = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t429 << 24);
+      const t69Hi = t429 >>> 8;
+      t430 = ((t69Lo << 1) & -0x01010102) | ((t69Lo >>> 1) & 0x7f7f7f7f);
+      t431 = ((t69Hi << 1) & -0x01010102) | ((t69Hi >>> 1) & 0x7f7f7f7f);
     }
-    const hitsLo = t423;
-    const hitsHi = t424;
+    const hitsLo = t430;
+    const hitsHi = t431;
     if (check) {
-      t429 = 0;
-      t430 = 0;
+      t436 = 0;
+      t437 = 0;
     } else {
       if (white) {
-        const t425 = (1 << from) & ((from >> 5) - 1);
-        t427 = t425 << 8;
-        t428 = (((1 << from) & -(from >> 5)) << 8) | (t425 >>> 24);
+        const t432 = (1 << from) & ((from >> 5) - 1);
+        t434 = t432 << 8;
+        t435 = (((1 << from) & -(from >> 5)) << 8) | (t432 >>> 24);
       } else {
-        const t426 = (1 << from) & -(from >> 5);
-        t427 = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t426 << 24);
-        t428 = t426 >>> 8;
+        const t433 = (1 << from) & -(from >> 5);
+        t434 = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t433 << 24);
+        t435 = t433 >>> 8;
       }
-      t429 = t427 & ~occLo;
-      t430 = t428 & ~occHi;
+      t436 = t434 & ~occLo;
+      t437 = t435 & ~occHi;
     }
-    const oneLo = t429;
-    const oneHi = t430;
+    const oneLo = t436;
+    const oneHi = t437;
     if (white) {
-      const t431 = oneLo & 0x00ff0000;
-      t433 = t431 << 8;
-      t434 = t431 >>> 24;
+      const t438 = oneLo & 0x00ff0000;
+      t440 = t438 << 8;
+      t441 = t438 >>> 24;
     } else {
-      const t432 = oneHi & 0x0000ff00;
-      t433 = t432 << 24;
-      t434 = t432 >>> 8;
+      const t439 = oneHi & 0x0000ff00;
+      t440 = t439 << 24;
+      t441 = t439 >>> 8;
     }
-    const twoLo = t433 & ~occLo;
-    const twoHi = t434 & ~occHi;
+    const twoLo = t440 & ~occLo;
+    const twoHi = t441 & ~occHi;
     if (pawnsLo !== 0) pawnsLo &= pawnsLo - 1; else pawnsHi &= pawnsHi - 1;
-    const t435 = mater << 1;
-    targetsLo = oneLo | twoLo | (hitsLo & b[t435] & allowedLo) | (hitsLo & passantLo);
-    targetsHi = oneHi | twoHi | (hitsHi & b[t435 | 1] & allowedHi) | (hitsHi & passantHi);
+    const t442 = mater << 1;
+    targetsLo = oneLo | twoLo | (hitsLo & b[t442] & allowedLo) | (hitsLo & passantLo);
+    targetsHi = oneHi | twoHi | (hitsHi & b[t442 | 1] & allowedHi) | (hitsHi & passantHi);
     while ((targetsLo | targetsHi) !== 0) {
       const to = lsb(targetsLo, targetsHi);
       any = true;
@@ -2463,27 +2457,27 @@ function everyMoveSticks(b, side, castling, enPassant, quiet, noneIsRight) {
 // The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
 // has none or more than one.
 function onlyMove(b, side) {
-  let t446, t447, t455, t456, t461, t462, t465, t466, t467, t468;
+  let t453, t454, t462, t463, t468, t469, t472, t473, t474, t475;
   const other = side ^ WHITE;
   let move = -1;
   const white = side === WHITE;
-  const t436 = (side | PAWN) << 1;
-  let pawnsLo = b[t436];
-  let pawnsHi = b[t436 | 1];
-  const t437 = (side | KING) << 1;
-  const kingLo = b[t437];
-  const kingHi = b[t437 | 1];
+  const t443 = (side | PAWN) << 1;
+  let pawnsLo = b[t443];
+  let pawnsHi = b[t443 | 1];
+  const t444 = (side | KING) << 1;
+  const kingLo = b[t444];
+  const kingHi = b[t444 | 1];
   const occLo = b[16] | b[0];
   const occHi = b[17] | b[1];
   const k = lsb(kingLo, kingHi);
-  const t438 = k << 1;
-  const t439 = side << 1;
-  let stepsLo = kingFrom[t438] & ~b[t439];
-  let stepsHi = kingFrom[t438 | 1] & ~b[t439 | 1];
+  const t445 = k << 1;
+  const t446 = side << 1;
+  let stepsLo = kingFrom[t445] & ~b[t446];
+  let stepsHi = kingFrom[t445 | 1] & ~b[t446 | 1];
   if ((stepsLo | stepsHi) !== 0) {
-    const t440 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t441 = high;
-    stepsLo &= ~t440;
-    stepsHi &= ~t441;
+    const t447 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t448 = high;
+    stepsLo &= ~t447;
+    stepsHi &= ~t448;
   }
   if (((stepsLo & (stepsLo - 1)) | (stepsLo !== 0 ? stepsHi : stepsHi & (stepsHi - 1))) !== 0) {
     return -1;
@@ -2491,51 +2485,51 @@ function onlyMove(b, side) {
   if ((stepsLo | stepsHi) !== 0) {
     move = k | (lsb(stepsLo, stepsHi) << 6);
   }
-  const t442 = (other | BISHOP) << 1;
-  const t443 = (other | QUEEN) << 1;
-  const bishopsLo = b[t442] | b[t443];
-  const bishopsHi = b[t442 | 1] | b[t443 | 1];
-  const t444 = (other | ROOK) << 1;
-  const t445 = (other | QUEEN) << 1;
-  const rooksLo = b[t444] | b[t445];
-  const rooksHi = b[t444 | 1] | b[t445 | 1];
+  const t449 = (other | BISHOP) << 1;
+  const t450 = (other | QUEEN) << 1;
+  const bishopsLo = b[t449] | b[t450];
+  const bishopsHi = b[t449 | 1] | b[t450 | 1];
+  const t451 = (other | ROOK) << 1;
+  const t452 = (other | QUEEN) << 1;
+  const rooksLo = b[t451] | b[t452];
+  const rooksHi = b[t451 | 1] | b[t452 | 1];
   if (white) {
-    const t68Lo = kingLo << 8;
-    const t68Hi = (kingHi << 8) | (kingLo >>> 24);
-    t446 = ((t68Lo << 1) & -0x01010102) | ((t68Lo >>> 1) & 0x7f7f7f7f);
-    t447 = ((t68Hi << 1) & -0x01010102) | ((t68Hi >>> 1) & 0x7f7f7f7f);
+    const t70Lo = kingLo << 8;
+    const t70Hi = (kingHi << 8) | (kingLo >>> 24);
+    t453 = ((t70Lo << 1) & -0x01010102) | ((t70Lo >>> 1) & 0x7f7f7f7f);
+    t454 = ((t70Hi << 1) & -0x01010102) | ((t70Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t69Lo = (kingLo >>> 8) | (kingHi << 24);
-    const t69Hi = kingHi >>> 8;
-    t446 = ((t69Lo << 1) & -0x01010102) | ((t69Lo >>> 1) & 0x7f7f7f7f);
-    t447 = ((t69Hi << 1) & -0x01010102) | ((t69Hi >>> 1) & 0x7f7f7f7f);
+    const t71Lo = (kingLo >>> 8) | (kingHi << 24);
+    const t71Hi = kingHi >>> 8;
+    t453 = ((t71Lo << 1) & -0x01010102) | ((t71Lo >>> 1) & 0x7f7f7f7f);
+    t454 = ((t71Hi << 1) & -0x01010102) | ((t71Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t448 = (other | PAWN) << 1;
-  const t449 = k << 1;
-  const t450 = (other | KNIGHT) << 1;
-  const t451 = slidersOn(k, occLo, occHi, bishopsLo, bishopsHi, rooksLo, rooksHi), t452 = high;
-  const checkingLo = (t446 & b[t448]) | (knightFrom[t449] & b[t450]) | t451;
-  const checkingHi = (t447 & b[t448 | 1]) | (knightFrom[t449 | 1] & b[t450 | 1]) | t452;
+  const t455 = (other | PAWN) << 1;
+  const t456 = k << 1;
+  const t457 = (other | KNIGHT) << 1;
+  const t458 = slidersOn(k, occLo, occHi, bishopsLo, bishopsHi, rooksLo, rooksHi), t459 = high;
+  const checkingLo = (t453 & b[t455]) | (knightFrom[t456] & b[t457]) | t458;
+  const checkingHi = (t454 & b[t455 | 1]) | (knightFrom[t456 | 1] & b[t457 | 1]) | t459;
   if (((checkingLo & (checkingLo - 1)) | (checkingLo !== 0 ? checkingHi : checkingHi & (checkingHi - 1))) !== 0) {
     return move;
   }
   if ((checkingLo | checkingHi) === 0) {
-    t455 = -1;
-    t456 = -1;
+    t462 = -1;
+    t463 = -1;
   } else {
-    const t453 = squaresBetween(k, lsb(checkingLo, checkingHi)), t454 = high;
-    t455 = t453 | checkingLo;
-    t456 = t454 | checkingHi;
+    const t460 = squaresBetween(k, lsb(checkingLo, checkingHi)), t461 = high;
+    t462 = t460 | checkingLo;
+    t463 = t461 | checkingHi;
   }
-  const evadeLo = t455;
-  const evadeHi = t456;
+  const evadeLo = t462;
+  const evadeHi = t463;
   let pinnedLo = 0;
   let pinnedHi = 0;
   let snipersLo = snipersOn(k, bishopsLo, bishopsHi, rooksLo, rooksHi), snipersHi = high;
   while ((snipersLo | snipersHi) !== 0) {
-    const t459 = squaresBetween(k, lsb(snipersLo, snipersHi)), t460 = high;
-    const onLineLo = t459 & occLo;
-    const onLineHi = t460 & occHi;
+    const t466 = squaresBetween(k, lsb(snipersLo, snipersHi)), t467 = high;
+    const onLineLo = t466 & occLo;
+    const onLineHi = t467 & occHi;
     if (snipersLo !== 0) snipersLo &= snipersLo - 1; else snipersHi &= snipersHi - 1;
     if ((onLineLo | onLineHi) !== 0 && !(((onLineLo & (onLineLo - 1)) | (onLineLo !== 0 ? onLineHi : onLineHi & (onLineHi - 1))) !== 0)) {
       pinnedLo |= onLineLo & pawnsLo;
@@ -2547,44 +2541,44 @@ function onlyMove(b, side) {
     const pawnLo = (1 << from) & ((from >> 5) - 1);
     const pawnHi = (1 << from) & -(from >> 5);
     if (white) {
-      t461 = pawnLo << 8;
-      t462 = (pawnHi << 8) | (pawnLo >>> 24);
+      t468 = pawnLo << 8;
+      t469 = (pawnHi << 8) | (pawnLo >>> 24);
     } else {
-      t461 = (pawnLo >>> 8) | (pawnHi << 24);
-      t462 = pawnHi >>> 8;
+      t468 = (pawnLo >>> 8) | (pawnHi << 24);
+      t469 = pawnHi >>> 8;
     }
-    const oneLo = t461 & ~occLo;
-    const oneHi = t462 & ~occHi;
+    const oneLo = t468 & ~occLo;
+    const oneHi = t469 & ~occHi;
     if (white) {
-      const t463 = oneLo & 0x00ff0000;
-      t465 = t463 << 8;
-      t466 = t463 >>> 24;
+      const t470 = oneLo & 0x00ff0000;
+      t472 = t470 << 8;
+      t473 = t470 >>> 24;
     } else {
-      const t464 = oneHi & 0x0000ff00;
-      t465 = t464 << 24;
-      t466 = t464 >>> 8;
+      const t471 = oneHi & 0x0000ff00;
+      t472 = t471 << 24;
+      t473 = t471 >>> 8;
     }
-    const twoLo = t465 & ~occLo;
-    const twoHi = t466 & ~occHi;
+    const twoLo = t472 & ~occLo;
+    const twoHi = t473 & ~occHi;
     if (white) {
-      const t70Lo = pawnLo << 8;
-      const t70Hi = (pawnHi << 8) | (pawnLo >>> 24);
-      t467 = ((t70Lo << 1) & -0x01010102) | ((t70Lo >>> 1) & 0x7f7f7f7f);
-      t468 = ((t70Hi << 1) & -0x01010102) | ((t70Hi >>> 1) & 0x7f7f7f7f);
+      const t72Lo = pawnLo << 8;
+      const t72Hi = (pawnHi << 8) | (pawnLo >>> 24);
+      t474 = ((t72Lo << 1) & -0x01010102) | ((t72Lo >>> 1) & 0x7f7f7f7f);
+      t475 = ((t72Hi << 1) & -0x01010102) | ((t72Hi >>> 1) & 0x7f7f7f7f);
     } else {
-      const t71Lo = (pawnLo >>> 8) | (pawnHi << 24);
-      const t71Hi = pawnHi >>> 8;
-      t467 = ((t71Lo << 1) & -0x01010102) | ((t71Lo >>> 1) & 0x7f7f7f7f);
-      t468 = ((t71Hi << 1) & -0x01010102) | ((t71Hi >>> 1) & 0x7f7f7f7f);
+      const t73Lo = (pawnLo >>> 8) | (pawnHi << 24);
+      const t73Hi = pawnHi >>> 8;
+      t474 = ((t73Lo << 1) & -0x01010102) | ((t73Lo >>> 1) & 0x7f7f7f7f);
+      t475 = ((t73Hi << 1) & -0x01010102) | ((t73Hi >>> 1) & 0x7f7f7f7f);
     }
-    const t469 = other << 1;
-    let targetsLo = (oneLo | twoLo | (t467 & b[t469])) & evadeLo;
-    let targetsHi = (oneHi | twoHi | (t468 & b[t469 | 1])) & evadeHi;
+    const t476 = other << 1;
+    let targetsLo = (oneLo | twoLo | (t474 & b[t476])) & evadeLo;
+    let targetsHi = (oneHi | twoHi | (t475 & b[t476 | 1])) & evadeHi;
     if (pawnsLo !== 0) pawnsLo &= pawnsLo - 1; else pawnsHi &= pawnsHi - 1;
     if (((pinnedLo & pawnLo) | (pinnedHi & pawnHi)) !== 0) {
-      const t470 = lineThrough(k, from), t471 = high;
-      targetsLo &= t470;
-      targetsHi &= t471;
+      const t477 = lineThrough(k, from), t478 = high;
+      targetsLo &= t477;
+      targetsHi &= t478;
     }
     if ((targetsLo | targetsHi) === 0) {
       continue;
@@ -2603,16 +2597,16 @@ function onlyMove(b, side) {
 const STALEMATED_ON_AFTER = new Int32Array(32);
 function stalematedOn(b, side, castling, flagged) {
   const mater = flagged ^ WHITE;
-  const t472 = flagged << 1;
-  const t473 = (flagged | PAWN) << 1;
-  const t474 = (flagged | KING) << 1;
-  if (b[t472] !== (b[t473] | b[t474]) || b[t472 | 1] !== (b[t473 | 1] | b[t474 | 1])) {
+  const t479 = flagged << 1;
+  const t480 = (flagged | PAWN) << 1;
+  const t481 = (flagged | KING) << 1;
+  if (b[t479] !== (b[t480] | b[t481]) || b[t479 | 1] !== (b[t480 | 1] | b[t481 | 1])) {
     return false;
   }
-  const t475 = (mater | KNIGHT) << 1;
-  const t476 = (mater | ROOK) << 1;
-  const t477 = (mater | QUEEN) << 1;
-  if ((b[t475] | b[t476] | b[t477] | b[t475 | 1] | b[t476 | 1] | b[t477 | 1]) !== 0) {
+  const t482 = (mater | KNIGHT) << 1;
+  const t483 = (mater | ROOK) << 1;
+  const t484 = (mater | QUEEN) << 1;
+  if ((b[t482] | b[t483] | b[t484] | b[t482 | 1] | b[t483 | 1] | b[t484 | 1]) !== 0) {
     return false;
   }
   if (side === mater) {
@@ -2629,29 +2623,29 @@ function stalematedOn(b, side, castling, flagged) {
   const tLo = (1 << to) & ((to >> 5) - 1);
   const tHi = (1 << to) & -(to >> 5);
   for (let i = 0; i < 16; i++) {
-    const t478 = i << 1;
-    const t479 = i << 1;
-    STALEMATED_ON_AFTER[t478] = b[t479];
-    STALEMATED_ON_AFTER[t478 | 1] = b[t479 | 1];
+    const t485 = i << 1;
+    const t486 = i << 1;
+    STALEMATED_ON_AFTER[t485] = b[t486];
+    STALEMATED_ON_AFTER[t485 | 1] = b[t486 | 1];
   }
-  const t480 = (mater | PAWN) << 1;
-  STALEMATED_ON_AFTER[t480] &= ~tLo;
-  STALEMATED_ON_AFTER[t480 | 1] &= ~tHi;
-  const t481 = (mater | BISHOP) << 1;
-  STALEMATED_ON_AFTER[t481] &= ~tLo;
-  STALEMATED_ON_AFTER[t481 | 1] &= ~tHi;
-  const t482 = mater << 1;
-  STALEMATED_ON_AFTER[t482] &= ~tLo;
-  STALEMATED_ON_AFTER[t482 | 1] &= ~tHi;
-  const t483 = (flagged | KING) << 1;
-  const t484 = (flagged | (((b[t483] & fLo) | (b[t483 | 1] & fHi)) !== 0 ? KING : PAWN)) << 1;
-  STALEMATED_ON_AFTER[t484] ^= fLo | tLo;
-  STALEMATED_ON_AFTER[t484 | 1] ^= fHi | tHi;
-  const t485 = flagged << 1;
-  STALEMATED_ON_AFTER[t485] ^= fLo | tLo;
-  STALEMATED_ON_AFTER[t485 | 1] ^= fHi | tHi;
-  const t486 = (flagged | PAWN) << 1;
-  const two = ((b[t486] & fLo) | (b[t486 | 1] & fHi)) !== 0 && (to === from + 16 || from === to + 16);
+  const t487 = (mater | PAWN) << 1;
+  STALEMATED_ON_AFTER[t487] &= ~tLo;
+  STALEMATED_ON_AFTER[t487 | 1] &= ~tHi;
+  const t488 = (mater | BISHOP) << 1;
+  STALEMATED_ON_AFTER[t488] &= ~tLo;
+  STALEMATED_ON_AFTER[t488 | 1] &= ~tHi;
+  const t489 = mater << 1;
+  STALEMATED_ON_AFTER[t489] &= ~tLo;
+  STALEMATED_ON_AFTER[t489 | 1] &= ~tHi;
+  const t490 = (flagged | KING) << 1;
+  const t491 = (flagged | (((b[t490] & fLo) | (b[t490 | 1] & fHi)) !== 0 ? KING : PAWN)) << 1;
+  STALEMATED_ON_AFTER[t491] ^= fLo | tLo;
+  STALEMATED_ON_AFTER[t491 | 1] ^= fHi | tHi;
+  const t492 = flagged << 1;
+  STALEMATED_ON_AFTER[t492] ^= fLo | tLo;
+  STALEMATED_ON_AFTER[t492 | 1] ^= fHi | tHi;
+  const t493 = (flagged | PAWN) << 1;
+  const two = ((b[t493] & fLo) | (b[t493 | 1] & fHi)) !== 0 && (to === from + 16 || from === to + 16);
   return everyMoveSticks(STALEMATED_ON_AFTER, mater, castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
 }
 
@@ -2662,8 +2656,8 @@ function kingsStand(p) {
   if ((p.whiteKingLo | p.whiteKingHi) === 0 || (p.blackKingLo | p.blackKingHi) === 0 || ((p.whiteKingLo & (p.whiteKingLo - 1)) | (p.whiteKingLo !== 0 ? p.whiteKingHi : p.whiteKingHi & (p.whiteKingHi - 1))) !== 0 || ((p.blackKingLo & (p.blackKingLo - 1)) | (p.blackKingLo !== 0 ? p.blackKingHi : p.blackKingHi & (p.blackKingHi - 1))) !== 0) {
     return false;
   }
-  const t487 = zone(p.whiteKingLo, p.whiteKingHi), t488 = high;
-  return ((t487 & p.blackKingLo) | (t488 & p.blackKingHi)) === 0;
+  const t494 = zone(p.whiteKingLo, p.whiteKingHi), t495 = high;
+  return ((t494 & p.blackKingLo) | (t495 & p.blackKingHi)) === 0;
 }
 
 // The bitboards by colour and kind; [WHITE] and [BLACK]: all men of a side.
@@ -2755,25 +2749,25 @@ function nextField(text, n, i) {
 
 // A letter of the castling field: does it name a right whose king and rook stand in place?
 function rightStands(p, c, white) {
-  let t489, t490, t491, t492;
+  let t496, t497, t498, t499;
   if (white) {
-    t489 = p.whiteKingLo & 0x000000ff;
-    t490 = 0;
+    t496 = p.whiteKingLo & 0x000000ff;
+    t497 = 0;
   } else {
-    t489 = 0;
-    t490 = p.blackKingHi & -0x01000000;
+    t496 = 0;
+    t497 = p.blackKingHi & -0x01000000;
   }
-  const kingLo = t489;
-  const kingHi = t490;
+  const kingLo = t496;
+  const kingHi = t497;
   if (white) {
-    t491 = p.whiteRooksLo & 0x000000ff;
-    t492 = 0;
+    t498 = p.whiteRooksLo & 0x000000ff;
+    t499 = 0;
   } else {
-    t491 = 0;
-    t492 = p.blackRooksHi & -0x01000000;
+    t498 = 0;
+    t499 = p.blackRooksHi & -0x01000000;
   }
-  let rooksLo = t491;
-  let rooksHi = t492;
+  let rooksLo = t498;
+  let rooksHi = t499;
   if ((kingLo | kingHi) === 0) {
     return false;
   }
@@ -2812,9 +2806,9 @@ function readBoard(p, text, n) {
   let sq = 56;
   let end = 64;
   for (let k = 0; k < 13; k++) {
-    const t493 = k << 1;
-    READ_BOARD_SETS[t493] = 0;
-    READ_BOARD_SETS[t493 | 1] = 0;
+    const t500 = k << 1;
+    READ_BOARD_SETS[t500] = 0;
+    READ_BOARD_SETS[t500 | 1] = 0;
   }
   while (i < n && text[i] !== 32) {
     const c = text[i];
@@ -2829,9 +2823,9 @@ function readBoard(p, text, n) {
     }
     const man = c < 128 ? FEN_MAN[c] : 11;
     if (sq < end) {
-      const t494 = (man & 15) << 1;
-      READ_BOARD_SETS[t494] |= (1 << sq) & ((sq >> 5) - 1);
-      READ_BOARD_SETS[t494 | 1] |= (1 << sq) & -(sq >> 5);
+      const t501 = (man & 15) << 1;
+      READ_BOARD_SETS[t501] |= (1 << sq) & ((sq >> 5) - 1);
+      READ_BOARD_SETS[t501 | 1] |= (1 << sq) & -(sq >> 5);
     }
     sq += (man >> 4) + 1;
   }
@@ -2865,7 +2859,7 @@ function readBoard(p, text, n) {
 // The fields after them, from i on: whose move it is, the castling rights and the en passant square, which counts only if
 // a pawn can capture onto it.
 function readFields(p, text, n, from) {
-  let t496, t497;
+  let t503, t504;
   const white = from >= n || text[from] !== 98;
   let i = nextField(text, n, from);
   p.whiteToMove = white;
@@ -2888,21 +2882,21 @@ function readFields(p, text, n, from) {
   if (targetFile < 0 || targetFile > 7 || targetRank < 0 || targetRank > 7) {
     return;
   }
-  const t495 = 8 * targetRank + targetFile;
-  const targetLo = (1 << t495) & ((t495 >> 5) - 1);
-  const targetHi = (1 << t495) & -(t495 >> 5);
+  const t502 = 8 * targetRank + targetFile;
+  const targetLo = (1 << t502) & ((t502 >> 5) - 1);
+  const targetHi = (1 << t502) & -(t502 >> 5);
   if (white) {
-    const t72Lo = (targetLo >>> 8) | (targetHi << 24);
-    const t72Hi = targetHi >>> 8;
-    t496 = (((t72Lo << 1) & -0x01010102) | ((t72Lo >>> 1) & 0x7f7f7f7f)) & p.whitePawnsLo;
-    t497 = (((t72Hi << 1) & -0x01010102) | ((t72Hi >>> 1) & 0x7f7f7f7f)) & p.whitePawnsHi;
+    const t74Lo = (targetLo >>> 8) | (targetHi << 24);
+    const t74Hi = targetHi >>> 8;
+    t503 = (((t74Lo << 1) & -0x01010102) | ((t74Lo >>> 1) & 0x7f7f7f7f)) & p.whitePawnsLo;
+    t504 = (((t74Hi << 1) & -0x01010102) | ((t74Hi >>> 1) & 0x7f7f7f7f)) & p.whitePawnsHi;
   } else {
-    const t73Lo = targetLo << 8;
-    const t73Hi = (targetHi << 8) | (targetLo >>> 24);
-    t496 = (((t73Lo << 1) & -0x01010102) | ((t73Lo >>> 1) & 0x7f7f7f7f)) & p.blackPawnsLo;
-    t497 = (((t73Hi << 1) & -0x01010102) | ((t73Hi >>> 1) & 0x7f7f7f7f)) & p.blackPawnsHi;
+    const t75Lo = targetLo << 8;
+    const t75Hi = (targetHi << 8) | (targetLo >>> 24);
+    t503 = (((t75Lo << 1) & -0x01010102) | ((t75Lo >>> 1) & 0x7f7f7f7f)) & p.blackPawnsLo;
+    t504 = (((t75Hi << 1) & -0x01010102) | ((t75Hi >>> 1) & 0x7f7f7f7f)) & p.blackPawnsHi;
   }
-  p.enPassant = (t496 | t497) !== 0;
+  p.enPassant = (t503 | t504) !== 0;
 }
 
 function readPieces(p, text, n) {

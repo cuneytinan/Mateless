@@ -354,7 +354,7 @@ flags.neverMates(E.WHITE) && flags.neverMates(E.BLACK);   // true: ölü pozisyo
 './mateless.mjs'` ya da `import Mateless from './mateless.mjs'`). Kaynak modüller
 (`./src/index.js`) aynı cevapları veriyor ama V8'de ~%10–30 yavaş.
 
-**WebAssembly.** Rust çevirisi `mateless.wasm` olarak derlendi (136 KB); bağımlılıksız köprüsü
+**WebAssembly.** Rust çevirisi `mateless.wasm` olarak derlendi (119 KB); bağımlılıksız köprüsü
 `mateless-wasm.js`. Merdivenin tamamını (statik testler, Domino, iki ispat, bir oyunun bayrakları,
 perft) ve bütün bir oyunu (`W.Game`: aynı seçenekler, sonuçlar ve iddialar, legal hamleler, FEN)
 veriyor, `mateless.js` ile düğüm sayısına kadar aynı cevaplarla (`test/game_check.js` ikisini yan

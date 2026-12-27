@@ -1117,6 +1117,7 @@ private func netCatches(_ hits: UInt64, _ king: UInt64, _ bishops: UInt64, _ con
 }
 
 // Of the sides in ask, those whose king the net can catch.
+@inline(__always)
 private func netLeaksTo(_ c: inout Census, _ s: inout Reach, _ ask: Int) -> Int {
     var leaks = 0
     if (ask & ASK_WHITE) != 0 {

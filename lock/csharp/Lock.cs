@@ -175,6 +175,7 @@ public static class Lock
     }
 
     // Of the sides in ask, those whose king the net can catch.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int NetLeaksTo(ref Census c, ref Reach s, int ask)
     {
         int leaks = 0;

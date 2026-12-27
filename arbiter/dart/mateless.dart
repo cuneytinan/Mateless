@@ -1092,6 +1092,7 @@ bool _netCatches(int hits, int king, int bishops, int cone, int mater, int boxed
 }
 
 // Of the sides in ask, those whose king the net can catch.
+@pragma('vm:prefer-inline')
 int _netLeaksTo(Census c, Reach s, int ask) {
   int leaks = 0;
   if ((ask & ASK_WHITE) != 0) {

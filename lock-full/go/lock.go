@@ -1244,8 +1244,9 @@ func materStuck(b []uint64, flagged int) bool {
 	return (two & sideways(enemyPawns)) == 0 // no en passant
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 func forcedStep(b []uint64, side int, after []uint64) bool {
 	them := side ^ WHITE
 	white := side == WHITE
@@ -1253,9 +1254,6 @@ func forcedStep(b []uint64, side int, after []uint64) bool {
 	own := b[side|PAWN]
 	enemies := b[them|PAWN]
 	checking := pawnHits(king, white) & enemies
-	if checking == 0 {
-		return false
-	}
 	step := kingFrom[bits.TrailingZeros64(king)] & ^own & ^pawnHits(enemies, !white) & ^kingFrom[bits.TrailingZeros64(b[them|KING])]
 	if step == 0 || several(step) || (pawnHits(checking, !white)&own) != 0 {
 		return false
@@ -1270,45 +1268,36 @@ func forcedStep(b []uint64, side int, after []uint64) bool {
 	return true
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+func oneLevel(c *Census, gaps uint64, frozen uint64, open int) int {
+	if gaps != 0 {
+		return open & ^pairsLevel(c, gaps, bits.OnesCount64(gaps), frozen, open)
+	}
+	var s Reach
+	if !lockLevel(c, frozen, &s) {
+		return open
+	}
+	return netLeaksTo(c, &s, open)
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 func simpleTest(b []uint64, side int, ask int) int {
 	var c Census
 	takeCensus(b, side, &c)
-	held := c.Wp | c.Bp | sideways(north(c.Wp)|south(c.Bp))
 	gaps := north(c.Wp) & south(c.Bp) & ^(c.Wp | c.Bp)
-	var pairs int
-	if gaps == 0 {
-		pairs = 0
-	} else {
-		pairs = bits.OnesCount64(gaps)
-	}
-	open := ask
-	var s Reach
-	for i := 0; i < 3; i++ {
-		if open == 0 {
-			break
+	open := oneLevel(&c, gaps, 0, ask)
+	if open != 0 {
+		held := c.Wp | c.Bp | sideways(north(c.Wp)|south(c.Bp))
+		if (kingFrom[bits.TrailingZeros64(c.Wk)] & ^held) == 0 {
+			open = oneLevel(&c, gaps, c.Wk, open)
 		}
-		var frozen uint64
-		if i == 0 {
-			frozen = 0
-		} else if i == 1 {
-			frozen = c.Wk
-		} else {
-			frozen = c.Bk
+		if open != 0 && (kingFrom[bits.TrailingZeros64(c.Bk)] & ^held) == 0 {
+			open = oneLevel(&c, gaps, c.Bk, open)
 		}
-		if frozen != 0 && (kingFrom[bits.TrailingZeros64(frozen)] & ^held) != 0 {
-			continue
+		if (open&askBit(side)) != 0 && (c.Wb|c.Bb) == 0 && materStuck(b, side) {
+			open &^= askBit(side)
 		}
-		if pairs > 0 {
-			open &^= pairsLevel(&c, gaps, pairs, frozen, open)
-		} else {
-			if lockLevel(&c, frozen, &s) {
-				open = netLeaksTo(&c, &s, open)
-			}
-		}
-	}
-	if (open&askBit(side)) != 0 && (c.Wb|c.Bb) == 0 && materStuck(b, side) {
-		open &^= askBit(side)
 	}
 	return ask & ^open
 }
@@ -1323,7 +1312,7 @@ func lockBoard(b []uint64, side int, castling int, ask int) int {
 		}
 		return boxedTest(b, side, castling, ask)
 	}
-	if bishops == 0 {
+	if bishops == 0 && (pawnHits(b[side|KING], side == WHITE)&b[(side^WHITE)|PAWN]) != 0 {
 		var after [16]uint64
 		if forcedStep(b, side, after[:]) {
 			return simpleTest(after[:], side^WHITE, ask)

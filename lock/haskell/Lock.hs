@@ -227,6 +227,7 @@ netLeaksTo c s ask =
         else leaks1
       else leaks1 in
   leaks3
+{-# INLINE netLeaksTo #-}
 
 -- Can a pawn promote, or a pawn capture a pawn?
 pawnsBreak :: Word64 -> Word64 -> Bool

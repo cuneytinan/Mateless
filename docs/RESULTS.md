@@ -21,13 +21,13 @@ the short games of the arbiters' tests:
 | | before | after | before | after |
 | reading a FEN | 5.8 µs | 2.0 µs | 0.64 µs | 0.25 µs |
 | the lock detector on a lock, both sides | 242 ns | 176 ns | 66 ns | 59 ns |
-| the full version's | 467 ns | 320 ns | 104 ns | 104 ns |
+| the full version's | 467 ns | 320 ns | 100 ns | 93 ns |
 | a FEN read and one side proven | 6.3 µs | 2.9 µs | 1.35 µs | 0.56 µs |
 | a move of a game | 2.2 µs | 1.4 µs | 0.58 µs | 0.35 µs |
 | the full version's | 9.3 µs | 7.7 µs | 5.9 µs | 5.2 µs |
 
 In WebAssembly a FEN read and one side proven takes 1.4 µs instead of 2.6, and the modules are smaller
-(119 KB instead of 133, the full version's 198 instead of 242). The search and the moves cost what they did.
+(119 KB instead of 133, the full version's 202 instead of 242). The search and the moves cost what they did.
 
 No answer changed, and no node count: both versions were compared with the ones before on 10 million
 changed FENs in Rust and 5.5 million in JavaScript, the locks and a sample of the proofs in them, and on

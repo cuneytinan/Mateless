@@ -505,7 +505,7 @@ begin
   Exit((hits and king and (not (Sideways(spare) or North(spare) or South(spare) or two))) <> 0);
 end;
 
-function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer;
+function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer; inline;
 var
   leaks: Integer;
   hits: QWord;
@@ -578,7 +578,7 @@ begin
   Exit(guard);
 end;
 
-function CheckSeed(constref c: TCensus): QWord;
+function CheckSeed(constref c: TCensus): QWord; inline;
 var
   white: Boolean;
   king, enemy, own, pawns, checking, steps: QWord;
@@ -1406,8 +1406,9 @@ begin
   Exit((two and Sideways(enemyPawns)) = 0);  { no en passant }
 end;
 
-{ The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-  Every line goes through it, so the lock of the position after it, written to `after`, proves this one. }
+{ The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+  move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+  this one. }
 function ForcedStep(b: PQWord; side: Integer; after: PQWord): Boolean;
 var
   them, i: Integer;
@@ -1420,10 +1421,6 @@ begin
   own := b[side or cPawn];
   enemies := b[them or cPawn];
   checking := PawnHits(king, white) and enemies;
-  if checking = 0 then
-  begin
-    Exit(False);
-  end;
   step := gKingFrom[Integer(BsfQWord(king))] and (not own) and (not PawnHits(enemies, not white)) and (not gKingFrom[Integer(BsfQWord(b[them or cKing]))]);
   if (step = 0) or Several(step) or ((PawnHits(checking, not white) and own) <> 0) then
   begin
@@ -1440,63 +1437,48 @@ begin
   Exit(True);
 end;
 
-{ The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. }
+{ One level: of the sides in open, those it leaves open. }
+function OneLevel(constref c: TCensus; gaps: QWord; frozen: QWord; open: Integer): Integer; inline;
+var
+  s: TReach;
+begin
+  if gaps <> 0 then
+  begin
+    Exit(open and (not PairsLevel(c, gaps, Integer(PopCnt(gaps)), frozen, open)));
+  end;
+  if not LockLevel(c, frozen, s) then
+  begin
+    Exit(open);
+  end;
+  Exit(NetLeaksTo(c, s, open));
+end;
+
+{ The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+  frozen at first, then White's, then Black's. }
 function SimpleTest(b: PQWord; side: Integer; ask: Integer): Integer;
 var
   c: TCensus;
-  held, gaps, frozen: QWord;
-  pairs, open, i: Integer;
-  s: TReach;
+  gaps, held: QWord;
+  open: Integer;
 begin
   TakeCensus(b, side, c);
-  held := c.Wp or c.Bp or Sideways(North(c.Wp) or South(c.Bp));
   gaps := North(c.Wp) and South(c.Bp) and (not (c.Wp or c.Bp));
-  if gaps = 0 then
+  open := OneLevel(c, gaps, 0, ask);
+  if open <> 0 then
   begin
-    pairs := 0;
-  end
-  else
-  begin
-    pairs := Integer(PopCnt(gaps));
-  end;
-  open := ask;
-  for i := 0 to 3 - 1 do
-  begin
-    if open = 0 then
+    held := c.Wp or c.Bp or Sideways(North(c.Wp) or South(c.Bp));
+    if (gKingFrom[Integer(BsfQWord(c.Wk))] and (not held)) = 0 then
     begin
-      Break;
+      open := OneLevel(c, gaps, c.Wk, open);
     end;
-    if i = 0 then
+    if (open <> 0) and ((gKingFrom[Integer(BsfQWord(c.Bk))] and (not held)) = 0) then
     begin
-      frozen := 0;
-    end
-    else if i = 1 then
-    begin
-      frozen := c.Wk;
-    end
-    else
-    begin
-      frozen := c.Bk;
+      open := OneLevel(c, gaps, c.Bk, open);
     end;
-    if (frozen <> 0) and ((gKingFrom[Integer(BsfQWord(frozen))] and (not held)) <> 0) then
+    if ((open and AskBit(side)) <> 0) and ((c.Wb or c.Bb) = 0) and MaterStuck(b, side) then
     begin
-      Continue;
+      open := open and (not AskBit(side));
     end;
-    if pairs > 0 then
-    begin
-      open := open and (not PairsLevel(c, gaps, pairs, frozen, open));
-    end
-    else
-    begin
-      if LockLevel(c, frozen, s) then
-      begin
-        open := NetLeaksTo(c, s, open);
-      end;
-    end;
-  end;
-  if ((open and AskBit(side)) <> 0) and ((c.Wb or c.Bb) = 0) and MaterStuck(b, side) then
-  begin
-    open := open and (not AskBit(side));
   end;
   Exit(ask and (not open));
 end;
@@ -1517,7 +1499,7 @@ begin
     end;
     Exit(BoxedTest(b, side, castling, ask));
   end;
-  if bishops = 0 then
+  if (bishops = 0) and ((PawnHits(b[side or cKing], side = cWhite) and b[(side xor cWhite) or cPawn]) <> 0) then
   begin
     if ForcedStep(b, side, @after[0]) then
     begin

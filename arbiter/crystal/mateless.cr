@@ -1080,6 +1080,7 @@ module Mateless
   end
 
   # Of the sides in ask, those whose king the net can catch.
+  @[AlwaysInline]
   def self.net_leaks_to(c : Pointer(Census), s : Pointer(Reach), ask : Int32) : Int32
     leaks = 0
     if (ask & ASK_WHITE) != 0

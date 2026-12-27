@@ -1093,7 +1093,7 @@ inline fn netCatches(hits: u64, king: u64, bishops: u64, cone: u64, mater: u64, 
 }
 
 // Of the sides in ask, those whose king the net can catch.
-fn netLeaksTo(c: *const Census, s: *const Reach, ask: i32) i32 {
+inline fn netLeaksTo(c: *const Census, s: *const Reach, ask: i32) i32 {
     var leaks: i32 = 0;
     if ((ask & ASK_WHITE) != 0) {
         const hits: u64 = diagonal(s.b_bish) | sideways(south(s.b_cone));

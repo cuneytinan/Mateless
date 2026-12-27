@@ -230,7 +230,7 @@ begin
 end;
 
 { Of the sides in ask, those whose king the net can catch. }
-function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer;
+function NetLeaksTo(constref c: TCensus; constref s: TReach; ask: Integer): Integer; inline;
 var
   leaks: Integer;
   hits: QWord;

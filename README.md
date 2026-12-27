@@ -358,7 +358,7 @@ flags.neverMates(E.WHITE) && flags.neverMates(E.BLACK);   // true: a dead positi
 './mateless.mjs'`, or `import Mateless from './mateless.mjs'`). The source modules
 (`./src/index.js`) give the same answers but run ~10–30% slower in V8.
 
-**WebAssembly.** The Rust port compiled to `mateless.wasm` (136 KB), with `mateless-wasm.js` as
+**WebAssembly.** The Rust port compiled to `mateless.wasm` (119 KB), with `mateless-wasm.js` as
 its dependency-free bridge: the whole ladder (static tests, Domino, both proofs, a game's flags,
 perft) and a whole game (`W.Game`: the same options, results and claims, legal moves, FEN), with
 `mateless.js`'s answers to the node count (`test/game_check.js` plays both side by side). Proofs run ~2.5–4× faster than in JS, a

@@ -1416,6 +1416,7 @@ fn net_catches(hits: u64, king: u64, bishops: u64, cone: u64, mater: u64, boxed:
 }
 
 // Of the sides in ask, those whose king the net can catch.
+#[inline(always)]
 fn net_leaks_to(c: &Census, s: &Reach, ask: i32) -> i32 {
     let mut leaks: i32 = 0;
     if (ask & ASK_WHITE) != 0 {
@@ -1481,6 +1482,7 @@ fn stalemate_guard(mut taken: u64, reach: u64, shut: u64, enemy_king: u64, enemy
 // The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
 // squares it can step to: those, or its own square when the rule does not apply (no step at all, a
 // pawn that can take the checking one, a bishop on the board).
+#[inline(always)]
 fn check_seed(c: &Census) -> u64 {
     let white: bool = c.side == WHITE;
     let king: u64 = if white { c.wk } else { c.bk };
@@ -2270,8 +2272,9 @@ fn mater_stuck(b: &[u64], flagged: i32) -> bool {
     (two & sideways(enemy_pawns)) == 0 // no en passant
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 fn forced_step(b: &[u64], side: i32, after: &mut [u64]) -> bool {
     let them: i32 = side ^ WHITE;
     let white: bool = side == WHITE;
@@ -2279,9 +2282,6 @@ fn forced_step(b: &[u64], side: i32, after: &mut [u64]) -> bool {
     let own: u64 = b[(side | PAWN) as usize];
     let enemies: u64 = b[(them | PAWN) as usize];
     let checking: u64 = pawn_hits(king, white) & enemies;
-    if checking == 0 {
-        return false;
-    }
     let step: u64 = KING_FROM[lsb(king) as usize]
         & !own
         & !pawn_hits(enemies, !white)
@@ -2299,41 +2299,37 @@ fn forced_step(b: &[u64], side: i32, after: &mut [u64]) -> bool {
     true
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+#[inline(always)]
+fn one_level(c: &Census, gaps: u64, frozen: u64, open: i32) -> i32 {
+    if gaps != 0 {
+        return open & !pairs_level(c, gaps, count(gaps), frozen, open);
+    }
+    let mut s = Reach::new();
+    if !lock_level(c, frozen, &mut s) {
+        return open;
+    }
+    net_leaks_to(c, &s, open)
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 fn simple_test(b: &[u64], side: i32, ask: i32) -> i32 {
     let mut c = Census::new();
     take_census(b, side, &mut c);
-    let held: u64 = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
     let gaps: u64 = north(c.wp) & south(c.bp) & !(c.wp | c.bp);
-    let pairs: i32 = if gaps == 0 { 0 } else { count(gaps) };
-    let mut open: i32 = ask;
-    let mut s = Reach::new();
-    for i in 0..3 {
-        if open == 0 {
-            break;
+    let mut open: i32 = one_level(&c, gaps, 0, ask);
+    if open != 0 {
+        let held: u64 = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
+        if (KING_FROM[lsb(c.wk) as usize] & !held) == 0 {
+            open = one_level(&c, gaps, c.wk, open);
         }
-        let frozen: u64 = if i == 0 {
-            0
-        } else {
-            if i == 1 {
-                c.wk
-            } else {
-                c.bk
-            }
-        };
-        if frozen != 0 && (KING_FROM[lsb(frozen) as usize] & !held) != 0 {
-            continue;
+        if open != 0 && (KING_FROM[lsb(c.bk) as usize] & !held) == 0 {
+            open = one_level(&c, gaps, c.bk, open);
         }
-        if pairs > 0 {
-            open &= !pairs_level(&c, gaps, pairs, frozen, open);
-        } else {
-            if lock_level(&c, frozen, &mut s) {
-                open = net_leaks_to(&c, &s, open);
-            }
+        if (open & ask_bit(side)) != 0 && (c.wb | c.bb) == 0 && mater_stuck(b, side) {
+            open &= !ask_bit(side);
         }
-    }
-    if (open & ask_bit(side)) != 0 && (c.wb | c.bb) == 0 && mater_stuck(b, side) {
-        open &= !ask_bit(side);
     }
     ask & !open
 }
@@ -2353,7 +2349,8 @@ fn lock_board(b: &[u64], side: i32, castling: i32, ask: i32) -> i32 {
             boxed_test(b, side, castling, ask)
         };
     }
-    if bishops == 0 {
+    if bishops == 0 && (pawn_hits(b[(side | KING) as usize], side == WHITE) & b[((side ^ WHITE) | PAWN) as usize]) != 0
+    {
         let mut after = [0u64; 16];
         if forced_step(b, side, &mut after) {
             return simple_test(&after, side ^ WHITE, ask);

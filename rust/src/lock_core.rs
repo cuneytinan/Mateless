@@ -187,6 +187,7 @@ fn net_catches(hits: u64, king: u64, bishops: u64, cone: u64, mater: u64, boxed:
 }
 
 /// Of the sides in ask, those whose king the net can catch.
+#[inline(always)]
 fn net_leaks_to(c: &Census, s: &Reach, ask: i32) -> i32 {
     let mut leaks: i32 = 0;
     if (ask & ASK_WHITE) != 0 {

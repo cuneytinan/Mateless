@@ -228,80 +228,80 @@ function copyPosition(to: Position, from: Position): void {
 
 // Does colour `by` attack sq, with the board occupied as occ?
 function attackedBy(p: Position, sq: number, by: number, occLo: number, occHi: number): boolean {
-  let t121: number, t122: number, t132: number, t134: number;
+  let t123: number, t124: number, t134: number, t136: number;
   if (by === WHITE) {
-    const t119: number = sq << 1;
-    t121 = blackPawnFrom[t119];
-    t122 = blackPawnFrom[t119 | 1];
+    const t121: number = sq << 1;
+    t123 = blackPawnFrom[t121];
+    t124 = blackPawnFrom[t121 | 1];
   } else {
-    const t120: number = sq << 1;
-    t121 = whitePawnFrom[t120];
-    t122 = whitePawnFrom[t120 | 1];
+    const t122: number = sq << 1;
+    t123 = whitePawnFrom[t122];
+    t124 = whitePawnFrom[t122 | 1];
   }
-  const pawnLo = t121;
-  const pawnHi = t122;
-  const t123: number = (by | PAWN) << 1;
-  if (((pawnLo & p.bb[t123]) | (pawnHi & p.bb[t123 | 1])) !== 0) {
-    return true;
-  }
-  const t124: number = sq << 1;
-  const t125: number = (by | KNIGHT) << 1;
-  if (((knightFrom[t124] & p.bb[t125]) | (knightFrom[t124 | 1] & p.bb[t125 | 1])) !== 0) {
+  const pawnLo = t123;
+  const pawnHi = t124;
+  const t125: number = (by | PAWN) << 1;
+  if (((pawnLo & p.bb[t125]) | (pawnHi & p.bb[t125 | 1])) !== 0) {
     return true;
   }
   const t126: number = sq << 1;
-  const t127: number = (by | KING) << 1;
-  if (((kingFrom[t126] & p.bb[t127]) | (kingFrom[t126 | 1] & p.bb[t127 | 1])) !== 0) {
+  const t127: number = (by | KNIGHT) << 1;
+  if (((knightFrom[t126] & p.bb[t127]) | (knightFrom[t126 | 1] & p.bb[t127 | 1])) !== 0) {
     return true;
   }
-  const t128: number = (by | QUEEN) << 1;
-  const queensLo = p.bb[t128];
-  const queensHi = p.bb[t128 | 1];
-  const t129: number = (by | ROOK) << 1;
-  const rooksLo = p.bb[t129] | queensLo;
-  const rooksHi = p.bb[t129 | 1] | queensHi;
-  const t130: number = (by | BISHOP) << 1;
-  const bishopsLo = p.bb[t130] | queensLo;
-  const bishopsHi = p.bb[t130 | 1] | queensHi;
-  const t131: number = sq << 1;
-  if (((rookOpen[t131] & rooksLo) | (rookOpen[t131 | 1] & rooksHi)) !== 0 && (t132 = rookAt(sq, occLo, occHi), ((sliderFrom[t132] & rooksLo) | (sliderFrom[t132 + 1] & rooksHi)) !== 0)) {
+  const t128: number = sq << 1;
+  const t129: number = (by | KING) << 1;
+  if (((kingFrom[t128] & p.bb[t129]) | (kingFrom[t128 | 1] & p.bb[t129 | 1])) !== 0) {
     return true;
   }
+  const t130: number = (by | QUEEN) << 1;
+  const queensLo = p.bb[t130];
+  const queensHi = p.bb[t130 | 1];
+  const t131: number = (by | ROOK) << 1;
+  const rooksLo = p.bb[t131] | queensLo;
+  const rooksHi = p.bb[t131 | 1] | queensHi;
+  const t132: number = (by | BISHOP) << 1;
+  const bishopsLo = p.bb[t132] | queensLo;
+  const bishopsHi = p.bb[t132 | 1] | queensHi;
   const t133: number = sq << 1;
-  return ((bishopOpen[t133] & bishopsLo) | (bishopOpen[t133 | 1] & bishopsHi)) !== 0 && (t134 = bishopAt(sq, occLo, occHi), ((sliderFrom[t134] & bishopsLo) | (sliderFrom[t134 + 1] & bishopsHi)) !== 0);
+  if (((rookOpen[t133] & rooksLo) | (rookOpen[t133 | 1] & rooksHi)) !== 0 && (t134 = rookAt(sq, occLo, occHi), ((sliderFrom[t134] & rooksLo) | (sliderFrom[t134 + 1] & rooksHi)) !== 0)) {
+    return true;
+  }
+  const t135: number = sq << 1;
+  return ((bishopOpen[t135] & bishopsLo) | (bishopOpen[t135 | 1] & bishopsHi)) !== 0 && (t136 = bishopAt(sq, occLo, occHi), ((sliderFrom[t136] & bishopsLo) | (sliderFrom[t136 + 1] & bishopsHi)) !== 0);
 }
 
 // Is the side to move in check?
 function inCheck(p: Position): boolean {
-  const t135: number = (p.side | KING) << 1;
-  return attackedBy(p, lsb(p.bb[t135], p.bb[t135 | 1]), p.side ^ WHITE, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+  const t137: number = (p.side | KING) << 1;
+  return attackedBy(p, lsb(p.bb[t137], p.bb[t137 | 1]), p.side ^ WHITE, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
 }
 
 // Every square colour `by` attacks, or defends, with the board occupied as occ.
 function attacksOf(bb: Int32Array, by: number, occLo: number, occHi: number): number {
-  let t140: number, t141: number;
+  let t142: number, t143: number;
   if (by === WHITE) {
-    const t136: number = (by | PAWN) << 1;
-    const t137: number = bb[t136];
-    const t6Lo: number = t137 << 8;
-    const t6Hi: number = (bb[t136 | 1] << 8) | (t137 >>> 24);
-    t140 = ((t6Lo << 1) & -0x01010102) | ((t6Lo >>> 1) & 0x7f7f7f7f);
-    t141 = ((t6Hi << 1) & -0x01010102) | ((t6Hi >>> 1) & 0x7f7f7f7f);
-  } else {
     const t138: number = (by | PAWN) << 1;
-    const t139: number = bb[t138 | 1];
-    const t7Lo: number = (bb[t138] >>> 8) | (t139 << 24);
-    const t7Hi: number = t139 >>> 8;
-    t140 = ((t7Lo << 1) & -0x01010102) | ((t7Lo >>> 1) & 0x7f7f7f7f);
-    t141 = ((t7Hi << 1) & -0x01010102) | ((t7Hi >>> 1) & 0x7f7f7f7f);
+    const t139: number = bb[t138];
+    const t6Lo: number = t139 << 8;
+    const t6Hi: number = (bb[t138 | 1] << 8) | (t139 >>> 24);
+    t142 = ((t6Lo << 1) & -0x01010102) | ((t6Lo >>> 1) & 0x7f7f7f7f);
+    t143 = ((t6Hi << 1) & -0x01010102) | ((t6Hi >>> 1) & 0x7f7f7f7f);
+  } else {
+    const t140: number = (by | PAWN) << 1;
+    const t141: number = bb[t140 | 1];
+    const t7Lo: number = (bb[t140] >>> 8) | (t141 << 24);
+    const t7Hi: number = t141 >>> 8;
+    t142 = ((t7Lo << 1) & -0x01010102) | ((t7Lo >>> 1) & 0x7f7f7f7f);
+    t143 = ((t7Hi << 1) & -0x01010102) | ((t7Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t142: number = (by | KING) << 1;
-  const t143: number = lsb(bb[t142], bb[t142 | 1]) << 1;
-  let aLo: number = t140 | kingFrom[t143];
-  let aHi: number = t141 | kingFrom[t143 | 1];
-  const t144: number = (by | KNIGHT) << 1;
-  const nLo = bb[t144];
-  const nHi = bb[t144 | 1];
+  const t144: number = (by | KING) << 1;
+  const t145: number = lsb(bb[t144], bb[t144 | 1]) << 1;
+  let aLo: number = t142 | kingFrom[t145];
+  let aHi: number = t143 | kingFrom[t145 | 1];
+  const t146: number = (by | KNIGHT) << 1;
+  const nLo = bb[t146];
+  const nHi = bb[t146 | 1];
   if ((nLo | nHi) !== 0) {
     const oneLo = ((nLo << 1) & -0x01010102) | ((nLo >>> 1) & 0x7f7f7f7f);
     const oneHi = ((nHi << 1) & -0x01010102) | ((nHi >>> 1) & 0x7f7f7f7f);
@@ -310,24 +310,24 @@ function attacksOf(bb: Int32Array, by: number, occLo: number, occHi: number): nu
     aLo |= (oneLo << 16) | (oneLo >>> 16) | (oneHi << 16) | (twoLo << 8) | (twoLo >>> 8) | (twoHi << 24);
     aHi |= (oneHi << 16) | (oneLo >>> 16) | (oneHi >>> 16) | (twoHi << 8) | (twoLo >>> 24) | (twoHi >>> 8);
   }
-  const t145: number = (by | ROOK) << 1;
-  const t146: number = (by | QUEEN) << 1;
-  let rLo: number = bb[t145] | bb[t146];
-  let rHi: number = bb[t145 | 1] | bb[t146 | 1];
+  const t147: number = (by | ROOK) << 1;
+  const t148: number = (by | QUEEN) << 1;
+  let rLo: number = bb[t147] | bb[t148];
+  let rHi: number = bb[t147 | 1] | bb[t148 | 1];
   while ((rLo | rHi) !== 0) {
-    const t147: number = rookAt(lsb(rLo, rHi), occLo, occHi);
-    aLo |= sliderFrom[t147];
-    aHi |= sliderFrom[t147 + 1];
+    const t149: number = rookAt(lsb(rLo, rHi), occLo, occHi);
+    aLo |= sliderFrom[t149];
+    aHi |= sliderFrom[t149 + 1];
     if (rLo !== 0) rLo &= rLo - 1; else rHi &= rHi - 1;
   }
-  const t148: number = (by | BISHOP) << 1;
-  const t149: number = (by | QUEEN) << 1;
-  let bLo: number = bb[t148] | bb[t149];
-  let bHi: number = bb[t148 | 1] | bb[t149 | 1];
+  const t150: number = (by | BISHOP) << 1;
+  const t151: number = (by | QUEEN) << 1;
+  let bLo: number = bb[t150] | bb[t151];
+  let bHi: number = bb[t150 | 1] | bb[t151 | 1];
   while ((bLo | bHi) !== 0) {
-    const t150: number = bishopAt(lsb(bLo, bHi), occLo, occHi);
-    aLo |= sliderFrom[t150];
-    aHi |= sliderFrom[t150 + 1];
+    const t152: number = bishopAt(lsb(bLo, bHi), occLo, occHi);
+    aLo |= sliderFrom[t152];
+    aHi |= sliderFrom[t152 + 1];
     if (bLo !== 0) bLo &= bLo - 1; else bHi &= bHi - 1;
   }
   high = aHi;
@@ -336,64 +336,64 @@ function attacksOf(bb: Int32Array, by: number, occLo: number, occHi: number): nu
 
 // Is the en passant capture from -> to legal for the side to move? (The two pawns leave one rank at once.)
 function enPassantLegal(p: Position, from: number, to: number): boolean {
-  let t155: number, t156: number;
+  let t157: number, t158: number;
   const us = p.side;
   const them = us ^ WHITE;
-  const t151: number = (us | KING) << 1;
-  const king = lsb(p.bb[t151], p.bb[t151 | 1]);
-  const t152: number = to ^ 8;
-  const capturedLo = (1 << t152) & ((t152 >> 5) - 1);
-  const capturedHi = (1 << t152) & -(t152 >> 5);
+  const t153: number = (us | KING) << 1;
+  const king = lsb(p.bb[t153], p.bb[t153 | 1]);
+  const t154: number = to ^ 8;
+  const capturedLo = (1 << t154) & ((t154 >> 5) - 1);
+  const capturedHi = (1 << t154) & -(t154 >> 5);
   const occLo = ((p.bb[16] | p.bb[0]) & ~((1 << from) & ((from >> 5) - 1)) & ~capturedLo) | ((1 << to) & ((to >> 5) - 1));
   const occHi = ((p.bb[17] | p.bb[1]) & ~((1 << from) & -(from >> 5)) & ~capturedHi) | ((1 << to) & -(to >> 5));
   if (us === WHITE) {
-    const t153: number = king << 1;
-    t155 = whitePawnFrom[t153];
-    t156 = whitePawnFrom[t153 | 1];
+    const t155: number = king << 1;
+    t157 = whitePawnFrom[t155];
+    t158 = whitePawnFrom[t155 | 1];
   } else {
-    const t154: number = king << 1;
-    t155 = blackPawnFrom[t154];
-    t156 = blackPawnFrom[t154 | 1];
+    const t156: number = king << 1;
+    t157 = blackPawnFrom[t156];
+    t158 = blackPawnFrom[t156 | 1];
   }
-  const pawnLo = t155;
-  const pawnHi = t156;
-  const t157: number = (them | PAWN) << 1;
-  if (((pawnLo & p.bb[t157] & ~capturedLo) | (pawnHi & p.bb[t157 | 1] & ~capturedHi)) !== 0) {
+  const pawnLo = t157;
+  const pawnHi = t158;
+  const t159: number = (them | PAWN) << 1;
+  if (((pawnLo & p.bb[t159] & ~capturedLo) | (pawnHi & p.bb[t159 | 1] & ~capturedHi)) !== 0) {
     return false;
   }
-  const t158: number = king << 1;
-  const t159: number = (them | KNIGHT) << 1;
-  if (((knightFrom[t158] & p.bb[t159]) | (knightFrom[t158 | 1] & p.bb[t159 | 1])) !== 0) {
+  const t160: number = king << 1;
+  const t161: number = (them | KNIGHT) << 1;
+  if (((knightFrom[t160] & p.bb[t161]) | (knightFrom[t160 | 1] & p.bb[t161 | 1])) !== 0) {
     return false;
   }
-  const t160: number = (them | QUEEN) << 1;
-  const queensLo = p.bb[t160];
-  const queensHi = p.bb[t160 | 1];
-  const t161: number = rookAt(king, occLo, occHi);
-  const t162: number = (them | ROOK) << 1;
-  if (((sliderFrom[t161] & (p.bb[t162] | queensLo)) | (sliderFrom[t161 + 1] & (p.bb[t162 | 1] | queensHi))) !== 0) {
+  const t162: number = (them | QUEEN) << 1;
+  const queensLo = p.bb[t162];
+  const queensHi = p.bb[t162 | 1];
+  const t163: number = rookAt(king, occLo, occHi);
+  const t164: number = (them | ROOK) << 1;
+  if (((sliderFrom[t163] & (p.bb[t164] | queensLo)) | (sliderFrom[t163 + 1] & (p.bb[t164 | 1] | queensHi))) !== 0) {
     return false;
   }
-  const t163: number = bishopAt(king, occLo, occHi);
-  const t164: number = (them | BISHOP) << 1;
-  return ((sliderFrom[t163] & (p.bb[t164] | queensLo)) | (sliderFrom[t163 + 1] & (p.bb[t164 | 1] | queensHi))) === 0;
+  const t165: number = bishopAt(king, occLo, occHi);
+  const t166: number = (them | BISHOP) << 1;
+  return ((sliderFrom[t165] & (p.bb[t166] | queensLo)) | (sliderFrom[t165 + 1] & (p.bb[t166 | 1] | queensHi))) === 0;
 }
 
 // Can a pawn of the side to move legally capture onto sq en passant?
 function canCaptureEnPassant(p: Position, sq: number): boolean {
-  let t167: number, t168: number;
+  let t169: number, t170: number;
   if (p.side === WHITE) {
-    const t165: number = sq << 1;
-    t167 = blackPawnFrom[t165];
-    t168 = blackPawnFrom[t165 | 1];
+    const t167: number = sq << 1;
+    t169 = blackPawnFrom[t167];
+    t170 = blackPawnFrom[t167 | 1];
   } else {
-    const t166: number = sq << 1;
-    t167 = whitePawnFrom[t166];
-    t168 = whitePawnFrom[t166 | 1];
+    const t168: number = sq << 1;
+    t169 = whitePawnFrom[t168];
+    t170 = whitePawnFrom[t168 | 1];
   }
-  const t169: number = (p.side | PAWN) << 1;
-  let wLo: number = t167 & p.bb[t169];
-  let wHi: number = t168 & p.bb[t169 | 1];
+  const t171: number = (p.side | PAWN) << 1;
+  let wLo: number = t169 & p.bb[t171];
+  let wHi: number = t170 & p.bb[t171 | 1];
   while ((wLo | wHi) !== 0) {
     if (enPassantLegal(p, lsb(wLo, wHi), sq)) {
       return true;
@@ -425,57 +425,57 @@ class Context {
 }
 
 function look(p: Position, c: Context): void {
-  let t176: number, t177: number, t186: number, t187: number, t188: number, t189: number;
+  let t178: number, t179: number, t188: number, t189: number, t190: number, t191: number;
   const us = p.side;
   const them = us ^ WHITE;
-  const t170: number = (us | KING) << 1;
-  const king = lsb(p.bb[t170], p.bb[t170 | 1]);
+  const t172: number = (us | KING) << 1;
+  const king = lsb(p.bb[t172], p.bb[t172 | 1]);
   const occLo = p.bb[16] | p.bb[0];
   const occHi = p.bb[17] | p.bb[1];
-  const t171: number = (them | QUEEN) << 1;
-  const queensLo = p.bb[t171];
-  const queensHi = p.bb[t171 | 1];
-  const t172: number = (them | ROOK) << 1;
-  const rooksLo = p.bb[t172] | queensLo;
-  const rooksHi = p.bb[t172 | 1] | queensHi;
-  const t173: number = (them | BISHOP) << 1;
-  const bishopsLo = p.bb[t173] | queensLo;
-  const bishopsHi = p.bb[t173 | 1] | queensHi;
+  const t173: number = (them | QUEEN) << 1;
+  const queensLo = p.bb[t173];
+  const queensHi = p.bb[t173 | 1];
+  const t174: number = (them | ROOK) << 1;
+  const rooksLo = p.bb[t174] | queensLo;
+  const rooksHi = p.bb[t174 | 1] | queensHi;
+  const t175: number = (them | BISHOP) << 1;
+  const bishopsLo = p.bb[t175] | queensLo;
+  const bishopsHi = p.bb[t175 | 1] | queensHi;
   if (us === WHITE) {
-    const t174: number = king << 1;
-    t176 = whitePawnFrom[t174];
-    t177 = whitePawnFrom[t174 | 1];
+    const t176: number = king << 1;
+    t178 = whitePawnFrom[t176];
+    t179 = whitePawnFrom[t176 | 1];
   } else {
-    const t175: number = king << 1;
-    t176 = blackPawnFrom[t175];
-    t177 = blackPawnFrom[t175 | 1];
+    const t177: number = king << 1;
+    t178 = blackPawnFrom[t177];
+    t179 = blackPawnFrom[t177 | 1];
   }
-  const pawnLo = t176;
-  const pawnHi = t177;
-  const t178: number = king << 1;
-  const t179: number = (them | KNIGHT) << 1;
-  const t180: number = (them | PAWN) << 1;
-  let checkLo: number = (knightFrom[t178] & p.bb[t179]) | (pawnLo & p.bb[t180]);
-  let checkHi: number = (knightFrom[t178 | 1] & p.bb[t179 | 1]) | (pawnHi & p.bb[t180 | 1]);
+  const pawnLo = t178;
+  const pawnHi = t179;
+  const t180: number = king << 1;
+  const t181: number = (them | KNIGHT) << 1;
+  const t182: number = (them | PAWN) << 1;
+  let checkLo: number = (knightFrom[t180] & p.bb[t181]) | (pawnLo & p.bb[t182]);
+  let checkHi: number = (knightFrom[t180 | 1] & p.bb[t181 | 1]) | (pawnHi & p.bb[t182 | 1]);
   let pinnedLo: number = 0;
   let pinnedHi: number = 0;
-  const t181: number = king << 1;
-  const t182: number = king << 1;
-  let snipersLo: number = (rookOpen[t181] & rooksLo) | (bishopOpen[t182] & bishopsLo);
-  let snipersHi: number = (rookOpen[t181 | 1] & rooksHi) | (bishopOpen[t182 | 1] & bishopsHi);
+  const t183: number = king << 1;
+  const t184: number = king << 1;
+  let snipersLo: number = (rookOpen[t183] & rooksLo) | (bishopOpen[t184] & bishopsLo);
+  let snipersHi: number = (rookOpen[t183 | 1] & rooksHi) | (bishopOpen[t184 | 1] & bishopsHi);
   while ((snipersLo | snipersHi) !== 0) {   // sliders on a line with the king: a check, or a pin when one man stands between
     const s = lsb(snipersLo, snipersHi);
-    const t183: number = ((king << 6) | s) << 1;
-    const onLineLo = between[t183] & occLo;
-    const onLineHi = between[t183 | 1] & occHi;
+    const t185: number = ((king << 6) | s) << 1;
+    const onLineLo = between[t185] & occLo;
+    const onLineHi = between[t185 | 1] & occHi;
     if (snipersLo !== 0) snipersLo &= snipersLo - 1; else snipersHi &= snipersHi - 1;
     if ((onLineLo | onLineHi) === 0) {
       checkLo |= (1 << s) & ((s >> 5) - 1);
       checkHi |= (1 << s) & -(s >> 5);
     } else if (!(((onLineLo & (onLineLo - 1)) | (onLineLo !== 0 ? onLineHi : onLineHi & (onLineHi - 1))) !== 0)) {
-      const t184: number = us << 1;
-      pinnedLo |= onLineLo & p.bb[t184];
-      pinnedHi |= onLineHi & p.bb[t184 | 1];
+      const t186: number = us << 1;
+      pinnedLo |= onLineLo & p.bb[t186];
+      pinnedHi |= onLineHi & p.bb[t186 | 1];
     }
   }
   c.king = king;
@@ -483,22 +483,22 @@ function look(p: Position, c: Context): void {
   c.pinnedHi = pinnedHi;
   c.checks = (checkLo | checkHi) === 0 ? 0 : ((checkLo & (checkLo - 1)) | (checkLo !== 0 ? checkHi : checkHi & (checkHi - 1))) !== 0 ? 2 : 1;
   if ((checkLo | checkHi) === 0) {
-    t188 = -1;
-    t189 = -1;
+    t190 = -1;
+    t191 = -1;
   } else {
     if (((checkLo & (checkLo - 1)) | (checkLo !== 0 ? checkHi : checkHi & (checkHi - 1))) !== 0) {
-      t186 = 0;
-      t187 = 0;
+      t188 = 0;
+      t189 = 0;
     } else {
-      const t185: number = ((king << 6) | lsb(checkLo, checkHi)) << 1;
-      t186 = between[t185] | checkLo;
-      t187 = between[t185 | 1] | checkHi;
+      const t187: number = ((king << 6) | lsb(checkLo, checkHi)) << 1;
+      t188 = between[t187] | checkLo;
+      t189 = between[t187 | 1] | checkHi;
     }
-    t188 = t186;
-    t189 = t187;
+    t190 = t188;
+    t191 = t189;
   }
-  c.evadeLo = t188;
-  c.evadeHi = t189;
+  c.evadeLo = t190;
+  c.evadeHi = t191;
 }
 
 // Is the way free for the king on `king` to castle with its rook on `rook`?
@@ -506,10 +506,10 @@ function castlingOpen(occLo: number, occHi: number, king: number, rook: number):
   const rank = king & 56;
   const kingTo = rank | (rook > king ? 6 : 2);
   const rookTo = rank | (rook > king ? 5 : 3);
-  const t190: number = ((king << 6) | kingTo) << 1;
-  const t191: number = ((rook << 6) | rookTo) << 1;
-  const wayLo = between[t190] | between[t191] | ((1 << kingTo) & ((kingTo >> 5) - 1)) | ((1 << rookTo) & ((rookTo >> 5) - 1));
-  const wayHi = between[t190 | 1] | between[t191 | 1] | ((1 << kingTo) & -(kingTo >> 5)) | ((1 << rookTo) & -(rookTo >> 5));
+  const t192: number = ((king << 6) | kingTo) << 1;
+  const t193: number = ((rook << 6) | rookTo) << 1;
+  const wayLo = between[t192] | between[t193] | ((1 << kingTo) & ((kingTo >> 5) - 1)) | ((1 << rookTo) & ((rookTo >> 5) - 1));
+  const wayHi = between[t192 | 1] | between[t193 | 1] | ((1 << kingTo) & -(kingTo >> 5)) | ((1 << rookTo) & -(rookTo >> 5));
   return ((wayLo & occLo & ~((1 << king) & ((king >> 5) - 1)) & ~((1 << rook) & ((rook >> 5) - 1))) | (wayHi & occHi & ~((1 << king) & -(king >> 5)) & ~((1 << rook) & -(rook >> 5)))) === 0;
 }
 
@@ -519,17 +519,17 @@ function castlingSafe(p: Position, king: number, rook: number, attacksLo: number
   const rank = king & 56;
   const kingTo = rank | (rook > king ? 6 : 2);
   const rookTo = rank | (rook > king ? 5 : 3);
-  const t192: number = ((king << 6) | kingTo) << 1;
-  if ((((between[t192] | ((1 << kingTo) & ((kingTo >> 5) - 1))) & attacksLo) | ((between[t192 | 1] | ((1 << kingTo) & -(kingTo >> 5))) & attacksHi)) !== 0) {
+  const t194: number = ((king << 6) | kingTo) << 1;
+  if ((((between[t194] | ((1 << kingTo) & ((kingTo >> 5) - 1))) & attacksLo) | ((between[t194 | 1] | ((1 << kingTo) & -(kingTo >> 5))) & attacksHi)) !== 0) {
     return false;
   }
   // the rook may have stood in a rook's way
   const afterLo = ((p.bb[16] | p.bb[0]) & ~((1 << king) & ((king >> 5) - 1)) & ~((1 << rook) & ((rook >> 5) - 1))) | ((1 << kingTo) & ((kingTo >> 5) - 1)) | ((1 << rookTo) & ((rookTo >> 5) - 1));
   const afterHi = ((p.bb[17] | p.bb[1]) & ~((1 << king) & -(king >> 5)) & ~((1 << rook) & -(rook >> 5))) | ((1 << kingTo) & -(kingTo >> 5)) | ((1 << rookTo) & -(rookTo >> 5));
-  const t193: number = rookAt(kingTo, afterLo, afterHi);
-  const t194: number = (them | ROOK) << 1;
-  const t195: number = (them | QUEEN) << 1;
-  return ((sliderFrom[t193] & (p.bb[t194] | p.bb[t195])) | (sliderFrom[t193 + 1] & (p.bb[t194 | 1] | p.bb[t195 | 1]))) === 0;
+  const t195: number = rookAt(kingTo, afterLo, afterHi);
+  const t196: number = (them | ROOK) << 1;
+  const t197: number = (them | QUEEN) << 1;
+  return ((sliderFrom[t195] & (p.bb[t196] | p.bb[t197])) | (sliderFrom[t195 + 1] & (p.bb[t196 | 1] | p.bb[t197 | 1]))) === 0;
 }
 
 // The legal targets of the king of the side to move: its steps and its castlings.
@@ -538,19 +538,19 @@ function kingTargets(p: Position, c: Context): number {
   const king = c.king;
   const occLo = p.bb[16] | p.bb[0];
   const occHi = p.bb[17] | p.bb[1];
-  const t196: number = king << 1;
-  const t197: number = us << 1;
-  let targetsLo: number = kingFrom[t196] & ~p.bb[t197];
-  let targetsHi: number = kingFrom[t196 | 1] & ~p.bb[t197 | 1];
+  const t198: number = king << 1;
+  const t199: number = us << 1;
+  let targetsLo: number = kingFrom[t198] & ~p.bb[t199];
+  let targetsHi: number = kingFrom[t198 | 1] & ~p.bb[t199 | 1];
   let castlesLo: number = 0;
   let castlesHi: number = 0;
   if (p.castling !== 0 && c.checks === 0) {
     const first = us === WHITE ? 0 : 2;
     for (let i = first; i < first + 2; i++) {
       if (((p.castling >> i) & 1) !== 0 && castlingOpen(occLo, occHi, king, p.castlingRook[i])) {
-        const t198: number = p.castlingRook[i];
-        castlesLo |= (1 << t198) & ((t198 >> 5) - 1);
-        castlesHi |= (1 << t198) & -(t198 >> 5);
+        const t200: number = p.castlingRook[i];
+        castlesLo |= (1 << t200) & ((t200 >> 5) - 1);
+        castlesHi |= (1 << t200) & -(t200 >> 5);
       }
     }
   }
@@ -575,61 +575,61 @@ function kingTargets(p: Position, c: Context): number {
 
 // The legal targets of the man on from, a man of the side to move.
 function targetsOf(p: Position, from: number, c: Context): number {
-  let t206: number, t207: number, t210: number, t211: number, t214: number, t215: number;
+  let t208: number, t209: number, t212: number, t213: number, t216: number, t217: number;
   const kind = p.board[from] & 7;
   const us = p.side;
   if (kind === KING) {
-    const t201 = kingTargets(p, c), t202 = high;
-    high = t202;
-    return t201;
+    const t203 = kingTargets(p, c), t204 = high;
+    high = t204;
+    return t203;
   }
   let allowedLo: number = c.evadeLo;
   let allowedHi: number = c.evadeHi;
   if (((c.pinnedLo & (1 << from) & ((from >> 5) - 1)) | (c.pinnedHi & (1 << from) & -(from >> 5))) !== 0) {
-    const t203: number = ((c.king << 6) | from) << 1;
-    allowedLo &= lineOf[t203];
-    allowedHi &= lineOf[t203 | 1];
+    const t205: number = ((c.king << 6) | from) << 1;
+    allowedLo &= lineOf[t205];
+    allowedHi &= lineOf[t205 | 1];
   }
   if (kind === PAWN) {
     const white = us === WHITE;
     const emptyLo = ~(p.bb[16] | p.bb[0]);
     const emptyHi = ~(p.bb[17] | p.bb[1]);
     if (white) {
-      const t204: number = (1 << from) & ((from >> 5) - 1);
-      t206 = t204 << 8;
-      t207 = (((1 << from) & -(from >> 5)) << 8) | (t204 >>> 24);
+      const t206: number = (1 << from) & ((from >> 5) - 1);
+      t208 = t206 << 8;
+      t209 = (((1 << from) & -(from >> 5)) << 8) | (t206 >>> 24);
     } else {
-      const t205: number = (1 << from) & -(from >> 5);
-      t206 = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t205 << 24);
-      t207 = t205 >>> 8;
+      const t207: number = (1 << from) & -(from >> 5);
+      t208 = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t207 << 24);
+      t209 = t207 >>> 8;
     }
-    const oneLo = t206 & emptyLo;
-    const oneHi = t207 & emptyHi;
+    const oneLo = t208 & emptyLo;
+    const oneHi = t209 & emptyHi;
     if (white) {
-      const t208: number = oneLo & 0x00ff0000;
-      t210 = t208 << 8;
-      t211 = t208 >>> 24;
+      const t210: number = oneLo & 0x00ff0000;
+      t212 = t210 << 8;
+      t213 = t210 >>> 24;
     } else {
-      const t209: number = oneHi & 0x0000ff00;
-      t210 = t209 << 24;
-      t211 = t209 >>> 8;
+      const t211: number = oneHi & 0x0000ff00;
+      t212 = t211 << 24;
+      t213 = t211 >>> 8;
     }
-    const twoLo = t210 & emptyLo;
-    const twoHi = t211 & emptyHi;
+    const twoLo = t212 & emptyLo;
+    const twoHi = t213 & emptyHi;
     if (white) {
-      const t212: number = from << 1;
-      t214 = whitePawnFrom[t212];
-      t215 = whitePawnFrom[t212 | 1];
+      const t214: number = from << 1;
+      t216 = whitePawnFrom[t214];
+      t217 = whitePawnFrom[t214 | 1];
     } else {
-      const t213: number = from << 1;
-      t214 = blackPawnFrom[t213];
-      t215 = blackPawnFrom[t213 | 1];
+      const t215: number = from << 1;
+      t216 = blackPawnFrom[t215];
+      t217 = blackPawnFrom[t215 | 1];
     }
-    const hitsLo = t214;
-    const hitsHi = t215;
-    const t216: number = (us ^ WHITE) << 1;
-    let targetsLo: number = (oneLo | twoLo | (hitsLo & p.bb[t216])) & allowedLo;
-    let targetsHi: number = (oneHi | twoHi | (hitsHi & p.bb[t216 | 1])) & allowedHi;
+    const hitsLo = t216;
+    const hitsHi = t217;
+    const t218: number = (us ^ WHITE) << 1;
+    let targetsLo: number = (oneLo | twoLo | (hitsLo & p.bb[t218])) & allowedLo;
+    let targetsHi: number = (oneHi | twoHi | (hitsHi & p.bb[t218 | 1])) & allowedHi;
     if (p.enPassant !== NO_SQUARE && ((hitsLo & (1 << p.enPassant) & ((p.enPassant >> 5) - 1)) | (hitsHi & (1 << p.enPassant) & -(p.enPassant >> 5))) !== 0 && enPassantLegal(p, from, p.enPassant)) {
       targetsLo |= (1 << p.enPassant) & ((p.enPassant >> 5) - 1);
       targetsHi |= (1 << p.enPassant) & -(p.enPassant >> 5);
@@ -637,33 +637,33 @@ function targetsOf(p: Position, from: number, c: Context): number {
     high = targetsHi;
     return targetsLo;
   }
-  const t217: number = us << 1;
-  allowedLo &= ~p.bb[t217];
-  allowedHi &= ~p.bb[t217 | 1];
+  const t219: number = us << 1;
+  allowedLo &= ~p.bb[t219];
+  allowedHi &= ~p.bb[t219 | 1];
   if (kind === KNIGHT) {
-    const t218: number = from << 1;
-    high = knightFrom[t218 | 1] & allowedHi;
-    return knightFrom[t218] & allowedLo;
+    const t220: number = from << 1;
+    high = knightFrom[t220 | 1] & allowedHi;
+    return knightFrom[t220] & allowedLo;
   }
   if (kind === BISHOP) {
-    const t219: number = bishopAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-    high = sliderFrom[t219 + 1] & allowedHi;
-    return sliderFrom[t219] & allowedLo;
+    const t221: number = bishopAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+    high = sliderFrom[t221 + 1] & allowedHi;
+    return sliderFrom[t221] & allowedLo;
   }
   if (kind === ROOK) {
-    const t220: number = rookAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-    high = sliderFrom[t220 + 1] & allowedHi;
-    return sliderFrom[t220] & allowedLo;
+    const t222: number = rookAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+    high = sliderFrom[t222 + 1] & allowedHi;
+    return sliderFrom[t222] & allowedLo;
   }
-  const t221: number = rookAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-  const t222: number = bishopAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-  high = (sliderFrom[t221 + 1] | sliderFrom[t222 + 1]) & allowedHi;
-  return (sliderFrom[t221] | sliderFrom[t222]) & allowedLo;
+  const t223: number = rookAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+  const t224: number = bishopAt(from, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+  high = (sliderFrom[t223 + 1] | sliderFrom[t224 + 1]) & allowedHi;
+  return (sliderFrom[t223] | sliderFrom[t224]) & allowedLo;
 }
 
 // The flags of the move from -> to of a man of this kind.
 function flagsOf(p: Position, kind: number, from: number, to: number): number {
-  let t223: number;
+  let t225: number;
   if (kind === PAWN) {
     if (to === p.enPassant) {
       return FLAG_EN_PASSANT;
@@ -673,7 +673,7 @@ function flagsOf(p: Position, kind: number, from: number, to: number): number {
     }
     return to < 8 || to > 55 ? FLAG_PROMOTION : 0;
   }
-  if (kind === KING && (t223 = p.side << 1, ((p.bb[t223] & (1 << to) & ((to >> 5) - 1)) | (p.bb[t223 | 1] & (1 << to) & -(to >> 5))) !== 0)) {
+  if (kind === KING && (t225 = p.side << 1, ((p.bb[t225] & (1 << to) & ((to >> 5) - 1)) | (p.bb[t225 | 1] & (1 << to) & -(to >> 5))) !== 0)) {
     return FLAG_CASTLE;
   }
   return 0;
@@ -681,32 +681,32 @@ function flagsOf(p: Position, kind: number, from: number, to: number): number {
 
 // The pawns of the side to move that no move is left to, pins and checks aside.
 function stuckPawns(p: Position): number {
-  let t225: number, t226: number;
+  let t227: number, t228: number;
   if (p.enPassant !== NO_SQUARE) {
     high = 0;
     return 0;
   }
   const emptyLo = ~(p.bb[16] | p.bb[0]);
   const emptyHi = ~(p.bb[17] | p.bb[1]);
-  const t224: number = (p.side ^ WHITE) << 1;
-  const enemiesLo = p.bb[t224];
-  const enemiesHi = p.bb[t224 | 1];
+  const t226: number = (p.side ^ WHITE) << 1;
+  const enemiesLo = p.bb[t226];
+  const enemiesHi = p.bb[t226 | 1];
   if (p.side === WHITE) {
     const t8Lo: number = (enemiesLo >>> 8) | (enemiesHi << 24);
     const t8Hi: number = enemiesHi >>> 8;
-    t225 = (emptyLo >>> 8) | (emptyHi << 24) | ((t8Lo << 1) & -0x01010102) | ((t8Lo >>> 1) & 0x7f7f7f7f);
-    t226 = (emptyHi >>> 8) | ((t8Hi << 1) & -0x01010102) | ((t8Hi >>> 1) & 0x7f7f7f7f);
+    t227 = (emptyLo >>> 8) | (emptyHi << 24) | ((t8Lo << 1) & -0x01010102) | ((t8Lo >>> 1) & 0x7f7f7f7f);
+    t228 = (emptyHi >>> 8) | ((t8Hi << 1) & -0x01010102) | ((t8Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t9Lo: number = enemiesLo << 8;
     const t9Hi: number = (enemiesHi << 8) | (enemiesLo >>> 24);
-    t225 = (emptyLo << 8) | ((t9Lo << 1) & -0x01010102) | ((t9Lo >>> 1) & 0x7f7f7f7f);
-    t226 = (emptyHi << 8) | (emptyLo >>> 24) | ((t9Hi << 1) & -0x01010102) | ((t9Hi >>> 1) & 0x7f7f7f7f);
+    t227 = (emptyLo << 8) | ((t9Lo << 1) & -0x01010102) | ((t9Lo >>> 1) & 0x7f7f7f7f);
+    t228 = (emptyHi << 8) | (emptyLo >>> 24) | ((t9Hi << 1) & -0x01010102) | ((t9Hi >>> 1) & 0x7f7f7f7f);
   }
-  const freeLo = t225;
-  const freeHi = t226;
-  const t227: number = (p.side | PAWN) << 1;
-  high = p.bb[t227 | 1] & ~freeHi;
-  return p.bb[t227] & ~freeLo;
+  const freeLo = t227;
+  const freeHi = t228;
+  const t229: number = (p.side | PAWN) << 1;
+  high = p.bb[t229 | 1] & ~freeHi;
+  return p.bb[t229] & ~freeLo;
 }
 
 // Writes the legal moves into out from out[at] on, by the square moved from, then by the square moved to (a
@@ -715,10 +715,10 @@ const WRITE_MOVES_C = new Context();
 function writeMoves(p: Position, out: Int32Array, at: number): number {
   look(p, WRITE_MOVES_C);
   let n: number = at;
-  const t228: number = p.side << 1;
-  const t229 = stuckPawns(p), t230 = high;
-  let ownLo: number = p.bb[t228] & ~t229;
-  let ownHi: number = p.bb[t228 | 1] & ~t230;
+  const t230: number = p.side << 1;
+  const t231 = stuckPawns(p), t232 = high;
+  let ownLo: number = p.bb[t230] & ~t231;
+  let ownHi: number = p.bb[t230 | 1] & ~t232;
   while ((ownLo | ownHi) !== 0) {
     const from = lsb(ownLo, ownHi);
     const kind = p.board[from] & 7;
@@ -742,53 +742,53 @@ export function legalMoves(p: Position, out: Int32Array): number {
 // How many legal moves there are, each promotion counted.
 const COUNT_MOVES_C = new Context();
 function countMoves(p: Position): number {
-  let t236: number, t237: number, t240: number, t241: number, t242: number, t243: number;
+  let t238: number, t239: number, t242: number, t243: number, t244: number, t245: number;
   look(p, COUNT_MOVES_C);
   let n: number = 0;
-  const t233: number = p.side << 1;
-  let ownLo: number = p.bb[t233];
-  let ownHi: number = p.bb[t233 | 1];
-  const t234: number = (p.side | PAWN) << 1;
-  const pawnsLo = p.bb[t234] & ~COUNT_MOVES_C.pinnedLo;
-  const pawnsHi = p.bb[t234 | 1] & ~COUNT_MOVES_C.pinnedHi;
+  const t235: number = p.side << 1;
+  let ownLo: number = p.bb[t235];
+  let ownHi: number = p.bb[t235 | 1];
+  const t236: number = (p.side | PAWN) << 1;
+  const pawnsLo = p.bb[t236] & ~COUNT_MOVES_C.pinnedLo;
+  const pawnsHi = p.bb[t236 | 1] & ~COUNT_MOVES_C.pinnedHi;
   if (p.enPassant === NO_SQUARE) {   // the pawns that are not pinned, all at once
     const white = p.side === WHITE;
     const emptyLo = ~(p.bb[16] | p.bb[0]);
     const emptyHi = ~(p.bb[17] | p.bb[1]);
-    const t235: number = (p.side ^ WHITE) << 1;
-    const enemiesLo = p.bb[t235];
-    const enemiesHi = p.bb[t235 | 1];
+    const t237: number = (p.side ^ WHITE) << 1;
+    const enemiesLo = p.bb[t237];
+    const enemiesHi = p.bb[t237 | 1];
     const lastLo = white ? 0 : 0x000000ff;
     const lastHi = white ? -0x01000000 : 0;
     if (white) {
-      t236 = pawnsLo << 8;
-      t237 = (pawnsHi << 8) | (pawnsLo >>> 24);
+      t238 = pawnsLo << 8;
+      t239 = (pawnsHi << 8) | (pawnsLo >>> 24);
     } else {
-      t236 = (pawnsLo >>> 8) | (pawnsHi << 24);
-      t237 = pawnsHi >>> 8;
+      t238 = (pawnsLo >>> 8) | (pawnsHi << 24);
+      t239 = pawnsHi >>> 8;
     }
-    let oneLo: number = t236 & emptyLo;
-    let oneHi: number = t237 & emptyHi;
+    let oneLo: number = t238 & emptyLo;
+    let oneHi: number = t239 & emptyHi;
     if (white) {
-      const t238: number = oneLo & 0x00ff0000;
-      t240 = t238 << 8;
-      t241 = t238 >>> 24;
+      const t240: number = oneLo & 0x00ff0000;
+      t242 = t240 << 8;
+      t243 = t240 >>> 24;
     } else {
-      const t239: number = oneHi & 0x0000ff00;
-      t240 = t239 << 24;
-      t241 = t239 >>> 8;
+      const t241: number = oneHi & 0x0000ff00;
+      t242 = t241 << 24;
+      t243 = t241 >>> 8;
     }
-    const twoLo = t240 & emptyLo & COUNT_MOVES_C.evadeLo;
-    const twoHi = t241 & emptyHi & COUNT_MOVES_C.evadeHi;
+    const twoLo = t242 & emptyLo & COUNT_MOVES_C.evadeLo;
+    const twoHi = t243 & emptyHi & COUNT_MOVES_C.evadeHi;
     if (white) {
-      t242 = pawnsLo << 8;
-      t243 = (pawnsHi << 8) | (pawnsLo >>> 24);
+      t244 = pawnsLo << 8;
+      t245 = (pawnsHi << 8) | (pawnsLo >>> 24);
     } else {
-      t242 = (pawnsLo >>> 8) | (pawnsHi << 24);
-      t243 = pawnsHi >>> 8;
+      t244 = (pawnsLo >>> 8) | (pawnsHi << 24);
+      t245 = pawnsHi >>> 8;
     }
-    const upLo = t242;
-    const upHi = t243;
+    const upLo = t244;
+    const upHi = t245;
     const leftLo = (upLo >>> 1) & 0x7f7f7f7f & enemiesLo & COUNT_MOVES_C.evadeLo;
     const leftHi = (upHi >>> 1) & 0x7f7f7f7f & enemiesHi & COUNT_MOVES_C.evadeHi;
     const rightLo = (upLo << 1) & -0x01010102 & enemiesLo & COUNT_MOVES_C.evadeLo;
@@ -820,76 +820,76 @@ const STALEMATED = 1;
 const MATED = 2;
 const STANDING_C = new Context();
 function standing(p: Position): number {
-  let t248: number, t249: number;
+  let t250: number, t251: number;
   look(p, STANDING_C);
   const us = p.side;
-  const t246: number = us << 1;
-  const ownLo = p.bb[t246];
-  const ownHi = p.bb[t246 | 1];
+  const t248: number = us << 1;
+  const ownLo = p.bb[t248];
+  const ownHi = p.bb[t248 | 1];
   const occLo = p.bb[16] | p.bb[0];
   const occHi = p.bb[17] | p.bb[1];
   if (STANDING_C.checks === 0) {   // out of check, any move of a man that is not pinned will do: no attack map needed
     const freeLo = ~STANDING_C.pinnedLo;
     const freeHi = ~STANDING_C.pinnedHi;
-    const t247: number = (us | PAWN) << 1;
-    const pawnsLo = p.bb[t247] & freeLo;
-    const pawnsHi = p.bb[t247 | 1] & freeHi;
+    const t249: number = (us | PAWN) << 1;
+    const pawnsLo = p.bb[t249] & freeLo;
+    const pawnsHi = p.bb[t249 | 1] & freeHi;
     if (us === WHITE) {
-      t248 = pawnsLo << 8;
-      t249 = (pawnsHi << 8) | (pawnsLo >>> 24);
+      t250 = pawnsLo << 8;
+      t251 = (pawnsHi << 8) | (pawnsLo >>> 24);
     } else {
-      t248 = (pawnsLo >>> 8) | (pawnsHi << 24);
-      t249 = pawnsHi >>> 8;
+      t250 = (pawnsLo >>> 8) | (pawnsHi << 24);
+      t251 = pawnsHi >>> 8;
     }
-    if (((t248 & ~occLo) | (t249 & ~occHi)) !== 0) {
+    if (((t250 & ~occLo) | (t251 & ~occHi)) !== 0) {
       return PLAYING;
     }
-    const t250: number = (us | KNIGHT) << 1;
-    let wLo: number = p.bb[t250] & freeLo;
-    let wHi: number = p.bb[t250 | 1] & freeHi;
+    const t252: number = (us | KNIGHT) << 1;
+    let wLo: number = p.bb[t252] & freeLo;
+    let wHi: number = p.bb[t252 | 1] & freeHi;
     while ((wLo | wHi) !== 0) {
-      const t251: number = lsb(wLo, wHi) << 1;
-      if (((knightFrom[t251] & ~ownLo) | (knightFrom[t251 | 1] & ~ownHi)) !== 0) {
+      const t253: number = lsb(wLo, wHi) << 1;
+      if (((knightFrom[t253] & ~ownLo) | (knightFrom[t253 | 1] & ~ownHi)) !== 0) {
         return PLAYING;
       }
       if (wLo !== 0) wLo &= wLo - 1; else wHi &= wHi - 1;
     }
-    const t252: number = (us | BISHOP) << 1;
-    const t253: number = (us | QUEEN) << 1;
-    wLo = (p.bb[t252] | p.bb[t253]) & freeLo;
-    wHi = (p.bb[t252 | 1] | p.bb[t253 | 1]) & freeHi;
+    const t254: number = (us | BISHOP) << 1;
+    const t255: number = (us | QUEEN) << 1;
+    wLo = (p.bb[t254] | p.bb[t255]) & freeLo;
+    wHi = (p.bb[t254 | 1] | p.bb[t255 | 1]) & freeHi;
     while ((wLo | wHi) !== 0) {
-      const t254: number = bishopAt(lsb(wLo, wHi), occLo, occHi);
-      if (((sliderFrom[t254] & ~ownLo) | (sliderFrom[t254 + 1] & ~ownHi)) !== 0) {
+      const t256: number = bishopAt(lsb(wLo, wHi), occLo, occHi);
+      if (((sliderFrom[t256] & ~ownLo) | (sliderFrom[t256 + 1] & ~ownHi)) !== 0) {
         return PLAYING;
       }
       if (wLo !== 0) wLo &= wLo - 1; else wHi &= wHi - 1;
     }
-    const t255: number = (us | ROOK) << 1;
-    const t256: number = (us | QUEEN) << 1;
-    wLo = (p.bb[t255] | p.bb[t256]) & freeLo;
-    wHi = (p.bb[t255 | 1] | p.bb[t256 | 1]) & freeHi;
+    const t257: number = (us | ROOK) << 1;
+    const t258: number = (us | QUEEN) << 1;
+    wLo = (p.bb[t257] | p.bb[t258]) & freeLo;
+    wHi = (p.bb[t257 | 1] | p.bb[t258 | 1]) & freeHi;
     while ((wLo | wHi) !== 0) {
-      const t257: number = rookAt(lsb(wLo, wHi), occLo, occHi);
-      if (((sliderFrom[t257] & ~ownLo) | (sliderFrom[t257 + 1] & ~ownHi)) !== 0) {
+      const t259: number = rookAt(lsb(wLo, wHi), occLo, occHi);
+      if (((sliderFrom[t259] & ~ownLo) | (sliderFrom[t259 + 1] & ~ownHi)) !== 0) {
         return PLAYING;
       }
       if (wLo !== 0) wLo &= wLo - 1; else wHi &= wHi - 1;
     }
   }
-  const t258 = kingTargets(p, STANDING_C), t259 = high;
-  if ((t258 | t259) !== 0) {
+  const t260 = kingTargets(p, STANDING_C), t261 = high;
+  if ((t260 | t261) !== 0) {
     return PLAYING;
   }
   if (STANDING_C.checks === 2 && p.enPassant === NO_SQUARE) {
     return MATED;
   }
-  const t260 = stuckPawns(p), t261 = high;
-  let restLo: number = ownLo & ~t260 & ~((1 << STANDING_C.king) & ((STANDING_C.king >> 5) - 1));
-  let restHi: number = ownHi & ~t261 & ~((1 << STANDING_C.king) & -(STANDING_C.king >> 5));
+  const t262 = stuckPawns(p), t263 = high;
+  let restLo: number = ownLo & ~t262 & ~((1 << STANDING_C.king) & ((STANDING_C.king >> 5) - 1));
+  let restHi: number = ownHi & ~t263 & ~((1 << STANDING_C.king) & -(STANDING_C.king >> 5));
   while ((restLo | restHi) !== 0) {
-    const t262 = targetsOf(p, lsb(restLo, restHi), STANDING_C), t263 = high;
-    if ((t262 | t263) !== 0) {
+    const t264 = targetsOf(p, lsb(restLo, restHi), STANDING_C), t265 = high;
+    if ((t264 | t265) !== 0) {
       return PLAYING;
     }
     if (restLo !== 0) restLo &= restLo - 1; else restHi &= restHi - 1;
@@ -921,15 +921,15 @@ function make(p: Position, move: number, promotion: number): number {
     const rank = from & 56;
     const kingTo = rank | (to > from ? 6 : 2);
     const rookTo = rank | (to > from ? 5 : 3);
-    const t264: number = man << 1;
-    p.bb[t264] ^= fLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1));
-    p.bb[t264 | 1] ^= fHi ^ ((1 << kingTo) & -(kingTo >> 5));
-    const t265: number = rook << 1;
-    p.bb[t265] ^= tLo ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
-    p.bb[t265 | 1] ^= tHi ^ ((1 << rookTo) & -(rookTo >> 5));
-    const t266: number = us << 1;
-    p.bb[t266] ^= fLo ^ tLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1)) ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
-    p.bb[t266 | 1] ^= fHi ^ tHi ^ ((1 << kingTo) & -(kingTo >> 5)) ^ ((1 << rookTo) & -(rookTo >> 5));
+    const t266: number = man << 1;
+    p.bb[t266] ^= fLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1));
+    p.bb[t266 | 1] ^= fHi ^ ((1 << kingTo) & -(kingTo >> 5));
+    const t267: number = rook << 1;
+    p.bb[t267] ^= tLo ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
+    p.bb[t267 | 1] ^= tHi ^ ((1 << rookTo) & -(rookTo >> 5));
+    const t268: number = us << 1;
+    p.bb[t268] ^= fLo ^ tLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1)) ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
+    p.bb[t268 | 1] ^= fHi ^ tHi ^ ((1 << kingTo) & -(kingTo >> 5)) ^ ((1 << rookTo) & -(rookTo >> 5));
     p.board[from] = 0;
     p.board[to] = 0;
     p.board[kingTo] = man;
@@ -938,33 +938,33 @@ function make(p: Position, move: number, promotion: number): number {
   } else {
     captured = p.board[to];
     if (captured !== 0) {
-      const t267: number = captured << 1;
-      p.bb[t267] ^= tLo;
-      p.bb[t267 | 1] ^= tHi;
-      const t268: number = them << 1;
-      p.bb[t268] ^= tLo;
-      p.bb[t268 | 1] ^= tHi;
+      const t269: number = captured << 1;
+      p.bb[t269] ^= tLo;
+      p.bb[t269 | 1] ^= tHi;
+      const t270: number = them << 1;
+      p.bb[t270] ^= tLo;
+      p.bb[t270 | 1] ^= tHi;
     } else if ((flags & FLAG_EN_PASSANT) !== 0) {
-      const t269: number = (them | PAWN) << 1;
-      const t270: number = to ^ 8;
-      p.bb[t269] ^= (1 << t270) & ((t270 >> 5) - 1);
-      p.bb[t269 | 1] ^= (1 << t270) & -(t270 >> 5);
-      const t271: number = them << 1;
+      const t271: number = (them | PAWN) << 1;
       const t272: number = to ^ 8;
       p.bb[t271] ^= (1 << t272) & ((t272 >> 5) - 1);
       p.bb[t271 | 1] ^= (1 << t272) & -(t272 >> 5);
+      const t273: number = them << 1;
+      const t274: number = to ^ 8;
+      p.bb[t273] ^= (1 << t274) & ((t274 >> 5) - 1);
+      p.bb[t273 | 1] ^= (1 << t274) & -(t274 >> 5);
       p.board[to ^ 8] = 0;
     }
     const now = (flags & FLAG_PROMOTION) !== 0 ? us | promotion : man;
-    const t273: number = man << 1;
-    p.bb[t273] ^= fLo;
-    p.bb[t273 | 1] ^= fHi;
-    const t274: number = now << 1;
-    p.bb[t274] ^= tLo;
-    p.bb[t274 | 1] ^= tHi;
-    const t275: number = us << 1;
-    p.bb[t275] ^= fLo | tLo;
-    p.bb[t275 | 1] ^= fHi | tHi;
+    const t275: number = man << 1;
+    p.bb[t275] ^= fLo;
+    p.bb[t275 | 1] ^= fHi;
+    const t276: number = now << 1;
+    p.bb[t276] ^= tLo;
+    p.bb[t276 | 1] ^= tHi;
+    const t277: number = us << 1;
+    p.bb[t277] ^= fLo | tLo;
+    p.bb[t277 | 1] ^= fHi | tHi;
     p.board[from] = 0;
     p.board[to] = now;
     p.halfmove = captured !== 0 || (man & 7) === PAWN ? 0 : halfmove + 1;
@@ -977,9 +977,9 @@ function make(p: Position, move: number, promotion: number): number {
   if ((flags & FLAG_DOUBLE) !== 0 && canCaptureEnPassant(p, (from + to) >> 1)) {
     p.enPassant = (from + to) >> 1;
   }
-  const t276: number = enPassant + 1;
-  high = (t276 >>> 4) | (halfmove << 3);
-  return move | (man << 16) | (captured << 20) | (castling << 24) | (t276 << 28);
+  const t278: number = enPassant + 1;
+  high = (t278 >>> 4) | (halfmove << 3);
+  return move | (man << 16) | (captured << 20) | (castling << 24) | (t278 << 28);
 }
 
 // Takes back a move, from what make returned.
@@ -1001,47 +1001,47 @@ function unmake(p: Position, undoLo: number, undoHi: number): void {
     const rank = from & 56;
     const kingTo = rank | (to > from ? 6 : 2);
     const rookTo = rank | (to > from ? 5 : 3);
-    const t277: number = man << 1;
-    p.bb[t277] ^= fLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1));
-    p.bb[t277 | 1] ^= fHi ^ ((1 << kingTo) & -(kingTo >> 5));
-    const t278: number = rook << 1;
-    p.bb[t278] ^= tLo ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
-    p.bb[t278 | 1] ^= tHi ^ ((1 << rookTo) & -(rookTo >> 5));
-    const t279: number = us << 1;
-    p.bb[t279] ^= fLo ^ tLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1)) ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
-    p.bb[t279 | 1] ^= fHi ^ tHi ^ ((1 << kingTo) & -(kingTo >> 5)) ^ ((1 << rookTo) & -(rookTo >> 5));
+    const t279: number = man << 1;
+    p.bb[t279] ^= fLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1));
+    p.bb[t279 | 1] ^= fHi ^ ((1 << kingTo) & -(kingTo >> 5));
+    const t280: number = rook << 1;
+    p.bb[t280] ^= tLo ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
+    p.bb[t280 | 1] ^= tHi ^ ((1 << rookTo) & -(rookTo >> 5));
+    const t281: number = us << 1;
+    p.bb[t281] ^= fLo ^ tLo ^ ((1 << kingTo) & ((kingTo >> 5) - 1)) ^ ((1 << rookTo) & ((rookTo >> 5) - 1));
+    p.bb[t281 | 1] ^= fHi ^ tHi ^ ((1 << kingTo) & -(kingTo >> 5)) ^ ((1 << rookTo) & -(rookTo >> 5));
     p.board[kingTo] = 0;
     p.board[rookTo] = 0;
     p.board[from] = man;
     p.board[to] = rook;
   } else {
-    const t280: number = p.board[to] << 1;
-    p.bb[t280] ^= tLo;
-    p.bb[t280 | 1] ^= tHi;
-    const t281: number = man << 1;
-    p.bb[t281] ^= fLo;
-    p.bb[t281 | 1] ^= fHi;
-    const t282: number = us << 1;
-    p.bb[t282] ^= fLo | tLo;
-    p.bb[t282 | 1] ^= fHi | tHi;
+    const t282: number = p.board[to] << 1;
+    p.bb[t282] ^= tLo;
+    p.bb[t282 | 1] ^= tHi;
+    const t283: number = man << 1;
+    p.bb[t283] ^= fLo;
+    p.bb[t283 | 1] ^= fHi;
+    const t284: number = us << 1;
+    p.bb[t284] ^= fLo | tLo;
+    p.bb[t284 | 1] ^= fHi | tHi;
     p.board[from] = man;
     p.board[to] = captured;
     if (captured !== 0) {
-      const t283: number = captured << 1;
-      p.bb[t283] ^= tLo;
-      p.bb[t283 | 1] ^= tHi;
-      const t284: number = them << 1;
-      p.bb[t284] ^= tLo;
-      p.bb[t284 | 1] ^= tHi;
+      const t285: number = captured << 1;
+      p.bb[t285] ^= tLo;
+      p.bb[t285 | 1] ^= tHi;
+      const t286: number = them << 1;
+      p.bb[t286] ^= tLo;
+      p.bb[t286 | 1] ^= tHi;
     } else if ((flags & FLAG_EN_PASSANT) !== 0) {
-      const t285: number = (them | PAWN) << 1;
-      const t286: number = to ^ 8;
-      p.bb[t285] ^= (1 << t286) & ((t286 >> 5) - 1);
-      p.bb[t285 | 1] ^= (1 << t286) & -(t286 >> 5);
-      const t287: number = them << 1;
+      const t287: number = (them | PAWN) << 1;
       const t288: number = to ^ 8;
       p.bb[t287] ^= (1 << t288) & ((t288 >> 5) - 1);
       p.bb[t287 | 1] ^= (1 << t288) & -(t288 >> 5);
+      const t289: number = them << 1;
+      const t290: number = to ^ 8;
+      p.bb[t289] ^= (1 << t290) & ((t290 >> 5) - 1);
+      p.bb[t289 | 1] ^= (1 << t290) & -(t290 >> 5);
       p.board[to ^ 8] = them | PAWN;
     }
   }
@@ -1077,7 +1077,7 @@ export function perft(p: Position, depth: number): number { return depth <= 0 ? 
 // and with Black to move the last word is turned over. Equal codes are equal positions.
 const WORDS = 4;
 function writeCode(p: Position, out: Int32Array, at: number): void {
-  let t294: number, t295: number;
+  let t296: number, t297: number;
   const b = p.bb;
   const pawnsLo = b[2] | b[18];
   const pawnsHi = b[3] | b[19];
@@ -1098,9 +1098,9 @@ function writeCode(p: Position, out: Int32Array, at: number): void {
   if (p.castling !== 0) {
     for (let i = 0; i < 4; i++) {
       if (((p.castling >> i) & 1) !== 0) {
-        const t289: number = p.castlingRook[i];
-        middleLo |= (1 << t289) & ((t289 >> 5) - 1);
-        middleHi |= (1 << t289) & -(t289 >> 5);
+        const t291: number = p.castlingRook[i];
+        middleLo |= (1 << t291) & ((t291 >> 5) - 1);
+        middleHi |= (1 << t291) & -(t291 >> 5);
       }
     }
   }
@@ -1108,25 +1108,25 @@ function writeCode(p: Position, out: Int32Array, at: number): void {
     lastLo |= (1 << p.enPassant) & ((p.enPassant >> 5) - 1);
     lastHi |= (1 << p.enPassant) & -(p.enPassant >> 5);
   }
-  const t290: number = at << 1;
-  out[t290] = pawnsLo | queensLo | rooksLo;
-  out[t290 | 1] = pawnsHi | queensHi | rooksHi;
-  const t291: number = (at + 1) << 1;
-  out[t291] = middleLo;
-  out[t291 | 1] = middleHi;
-  const t292: number = (at + 2) << 1;
-  out[t292] = knightsLo | rooksLo | bishopsLo;
-  out[t292 | 1] = knightsHi | rooksHi | bishopsHi;
-  const t293: number = (at + 3) << 1;
+  const t292: number = at << 1;
+  out[t292] = pawnsLo | queensLo | rooksLo;
+  out[t292 | 1] = pawnsHi | queensHi | rooksHi;
+  const t293: number = (at + 1) << 1;
+  out[t293] = middleLo;
+  out[t293 | 1] = middleHi;
+  const t294: number = (at + 2) << 1;
+  out[t294] = knightsLo | rooksLo | bishopsLo;
+  out[t294 | 1] = knightsHi | rooksHi | bishopsHi;
+  const t295: number = (at + 3) << 1;
   if (p.side === WHITE) {
-    t294 = lastLo;
-    t295 = lastHi;
+    t296 = lastLo;
+    t297 = lastHi;
   } else {
-    t294 = ~lastLo;
-    t295 = ~lastHi;
+    t296 = ~lastLo;
+    t297 = ~lastHi;
   }
-  out[t293] = t294;
-  out[t293 | 1] = t295;
+  out[t295] = t296;
+  out[t295 | 1] = t297;
 }
 
 // A set of positions, each with a small tag: open addressing with linear probing, emptied at once by
@@ -1168,14 +1168,14 @@ function setClear(s: PositionSet): void {
   if (s.generation > 2147483392) {
     s.generation = 0;
     for (let i = 0; i < (SLOT << s.room); i++) {
-      const t296: number = i << 1;
-      s.slots[t296] = 0;
-      s.slots[t296 | 1] = 0;
+      const t298: number = i << 1;
+      s.slots[t298] = 0;
+      s.slots[t298 | 1] = 0;
     }
     for (let i = 0; i < (SLOT << s.spareRoom); i++) {
-      const t297: number = i << 1;
-      s.spare[t297] = 0;
-      s.spare[t297 | 1] = 0;
+      const t299: number = i << 1;
+      s.spare[t299] = 0;
+      s.spare[t299 | 1] = 0;
     }
   }
   s.generation++;
@@ -1192,23 +1192,23 @@ function codeHash(aLo: number, aHi: number, bLo: number, bHi: number, cLo: numbe
 
 // The slot of the code k[at..]: its own, or the free one where it goes.
 function setFind(s: PositionSet, k: Int32Array, at: number): number {
-  let t305: number, t306: number, t307: number, t304: number, t302: number, t303: number;
-  const t298: number = at << 1;
-  const aLo = k[t298];
-  const aHi = k[t298 | 1];
-  const t299: number = (at + 1) << 1;
-  const bLo = k[t299];
-  const bHi = k[t299 | 1];
-  const t300: number = (at + 2) << 1;
-  const cLo = k[t300];
-  const cHi = k[t300 | 1];
-  const t301: number = (at + 3) << 1;
-  const dLo = k[t301];
-  const dHi = k[t301 | 1];
+  let t307: number, t308: number, t309: number, t306: number, t304: number, t305: number;
+  const t300: number = at << 1;
+  const aLo = k[t300];
+  const aHi = k[t300 | 1];
+  const t301: number = (at + 1) << 1;
+  const bLo = k[t301];
+  const bHi = k[t301 | 1];
+  const t302: number = (at + 2) << 1;
+  const cLo = k[t302];
+  const cHi = k[t302 | 1];
+  const t303: number = (at + 3) << 1;
+  const dLo = k[t303];
+  const dHi = k[t303 | 1];
   let slot: number = codeHash(aLo, aHi, bLo, bHi, cLo, cHi, dLo, dHi, s.bits);
   const last = (1 << s.bits) - 1;
   let i: number = SLOT * slot;
-  while ((t302 = i << 1, t303 = s.slots[t302 | 1], ((s.slots[t302] >>> 16) | (t303 << 16)) === s.generation && (t304 = (i + 1) << 1, s.slots[t304] !== aLo || s.slots[t304 | 1] !== aHi || (t305 = (i + 2) << 1, s.slots[t305] !== bLo || s.slots[t305 | 1] !== bHi) || (t306 = (i + 3) << 1, s.slots[t306] !== cLo || s.slots[t306 | 1] !== cHi) || (t307 = (i + 4) << 1, s.slots[t307] !== dLo || s.slots[t307 | 1] !== dHi)))) {
+  while ((t304 = i << 1, t305 = s.slots[t304 | 1], ((s.slots[t304] >>> 16) | (t305 << 16)) === s.generation && (t306 = (i + 1) << 1, s.slots[t306] !== aLo || s.slots[t306 | 1] !== aHi || (t307 = (i + 2) << 1, s.slots[t307] !== bLo || s.slots[t307 | 1] !== bHi) || (t308 = (i + 3) << 1, s.slots[t308] !== cLo || s.slots[t308 | 1] !== cHi) || (t309 = (i + 4) << 1, s.slots[t309] !== dLo || s.slots[t309 | 1] !== dHi)))) {
     slot = (slot + 1) & last;
     i = SLOT * slot;
   }
@@ -1232,22 +1232,22 @@ function setGrow(s: PositionSet): void {
   s.spareRoom = room;
   s.generation++;
   for (let i = 0; i < SLOT * size; i += 5) {
-    const t308: number = i << 1;
-    const t309: number = old[t308 | 1];
-    if (((old[t308] >>> 16) | (t309 << 16)) !== before) {
+    const t310: number = i << 1;
+    const t311: number = old[t310 | 1];
+    if (((old[t310] >>> 16) | (t311 << 16)) !== before) {
       continue;
     }
     const to = setFind(s, old, i + 1);
-    const t310: number = to << 1;
-    const t311: number = s.generation;
-    const t312: number = i << 1;
-    s.slots[t310] = (t311 << 16) | (old[t312] & 0x0000ffff);
-    s.slots[t310 | 1] = t311 >>> 16;
+    const t312: number = to << 1;
+    const t313: number = s.generation;
+    const t314: number = i << 1;
+    s.slots[t312] = (t313 << 16) | (old[t314] & 0x0000ffff);
+    s.slots[t312 | 1] = t313 >>> 16;
     for (let j = 1; j < SLOT; j++) {
-      const t313: number = (to + j) << 1;
-      const t314: number = (i + j) << 1;
-      s.slots[t313] = old[t314];
-      s.slots[t313 | 1] = old[t314 | 1];
+      const t315: number = (to + j) << 1;
+      const t316: number = (i + j) << 1;
+      s.slots[t315] = old[t316];
+      s.slots[t315 | 1] = old[t316 | 1];
     }
   }
 }
@@ -1255,21 +1255,21 @@ function setGrow(s: PositionSet): void {
 // The tag of the code, or -1 when it is not in the set; then it is added with `tag`.
 function setPut(s: PositionSet, k: Int32Array, at: number, tag: number): number {
   const i = setFind(s, k, at);
-  const t317: number = i << 1;
-  const t318: number = s.slots[t317 | 1];
-  if (((s.slots[t317] >>> 16) | (t318 << 16)) === s.generation) {
-    const t319: number = i << 1;
-    return s.slots[t319] & 0x0000ffff;
+  const t319: number = i << 1;
+  const t320: number = s.slots[t319 | 1];
+  if (((s.slots[t319] >>> 16) | (t320 << 16)) === s.generation) {
+    const t321: number = i << 1;
+    return s.slots[t321] & 0x0000ffff;
   }
-  const t320: number = i << 1;
-  const t321: number = s.generation;
-  s.slots[t320] = (t321 << 16) | tag;
-  s.slots[t320 | 1] = t321 >>> 16;
+  const t322: number = i << 1;
+  const t323: number = s.generation;
+  s.slots[t322] = (t323 << 16) | tag;
+  s.slots[t322 | 1] = t323 >>> 16;
   for (let j = 0; j < WORDS; j++) {
-    const t322: number = (i + 1 + j) << 1;
-    const t323: number = (at + j) << 1;
-    s.slots[t322] = k[t323];
-    s.slots[t322 | 1] = k[t323 | 1];
+    const t324: number = (i + 1 + j) << 1;
+    const t325: number = (at + j) << 1;
+    s.slots[t324] = k[t325];
+    s.slots[t324 | 1] = k[t325 | 1];
   }
   s.used++;
   if (10 * s.used > (7 << s.bits)) {
@@ -1281,10 +1281,10 @@ function setPut(s: PositionSet, k: Int32Array, at: number, tag: number): number 
 // A new tag for a code of the set.
 function setTag(s: PositionSet, k: Int32Array, at: number, tag: number): void {
   const i = setFind(s, k, at);
-  const t324: number = i << 1;
-  const t325: number = s.generation;
-  s.slots[t324] = (t325 << 16) | tag;
-  s.slots[t324 | 1] = t325 >>> 16;
+  const t326: number = i << 1;
+  const t327: number = s.generation;
+  s.slots[t326] = (t327 << 16) | tag;
+  s.slots[t326 | 1] = t327 >>> 16;
 }
 
 // ==== 8. The static tests: the sides that can never be mated ====
@@ -1297,34 +1297,34 @@ const ASK_BLACK = 2;
 
 // The material test: has the mater of `flagged` too little material to mate at all?
 function materialTest(p: Position, flagged: number): boolean {
-  let t333: number;
+  let t335: number;
   const mater = flagged ^ WHITE;
-  const t326: number = (mater | ROOK) << 1;
-  const t327: number = (mater | QUEEN) << 1;
-  if ((p.bb[t326] | p.bb[t327] | p.bb[t326 | 1] | p.bb[t327 | 1]) !== 0) {
+  const t328: number = (mater | ROOK) << 1;
+  const t329: number = (mater | QUEEN) << 1;
+  if ((p.bb[t328] | p.bb[t329] | p.bb[t328 | 1] | p.bb[t329 | 1]) !== 0) {
     return false;
   }
-  const t328: number = (mater | KNIGHT) << 1;
-  const knightsLo = p.bb[t328];
-  const knightsHi = p.bb[t328 | 1];
-  const t329: number = (mater | BISHOP) << 1;
-  const bishopsLo = p.bb[t329];
-  const bishopsHi = p.bb[t329 | 1];
+  const t330: number = (mater | KNIGHT) << 1;
+  const knightsLo = p.bb[t330];
+  const knightsHi = p.bb[t330 | 1];
+  const t331: number = (mater | BISHOP) << 1;
+  const bishopsLo = p.bb[t331];
+  const bishopsHi = p.bb[t331 | 1];
   if ((knightsLo | bishopsLo | knightsHi | bishopsHi) === 0) {
-    const t330: number = (mater | PAWN) << 1;
-    return (p.bb[t330] | p.bb[t330 | 1]) === 0;
+    const t332: number = (mater | PAWN) << 1;
+    return (p.bb[t332] | p.bb[t332 | 1]) === 0;
   }
   if ((p.bb[18] | p.bb[2] | p.bb[19] | p.bb[3]) !== 0) {
     return false;
   }
-  const t331: number = (flagged | KNIGHT) << 1;
-  const ownKnightsLo = p.bb[t331];
-  const ownKnightsHi = p.bb[t331 | 1];
-  const t332: number = (flagged | BISHOP) << 1;
-  const ownBishopsLo = p.bb[t332];
-  const ownBishopsHi = p.bb[t332 | 1];
+  const t333: number = (flagged | KNIGHT) << 1;
+  const ownKnightsLo = p.bb[t333];
+  const ownKnightsHi = p.bb[t333 | 1];
+  const t334: number = (flagged | BISHOP) << 1;
+  const ownBishopsLo = p.bb[t334];
+  const ownBishopsHi = p.bb[t334 | 1];
   if ((knightsLo | knightsHi) !== 0) {
-    return (bishopsLo | bishopsHi) === 0 && !(((knightsLo & (knightsLo - 1)) | (knightsLo !== 0 ? knightsHi : knightsHi & (knightsHi - 1))) !== 0) && (t333 = (flagged | ROOK) << 1, (ownKnightsLo | ownBishopsLo | p.bb[t333] | ownKnightsHi | ownBishopsHi | p.bb[t333 | 1]) === 0);
+    return (bishopsLo | bishopsHi) === 0 && !(((knightsLo & (knightsLo - 1)) | (knightsLo !== 0 ? knightsHi : knightsHi & (knightsHi - 1))) !== 0) && (t335 = (flagged | ROOK) << 1, (ownKnightsLo | ownBishopsLo | p.bb[t335] | ownKnightsHi | ownBishopsHi | p.bb[t335 | 1]) === 0);
   }
   const dark = ((bishopsLo & -0x55aa55ab) | (bishopsHi & -0x55aa55ab)) !== 0;
   const light = ((bishopsLo & 0x55aa55aa) | (bishopsHi & 0x55aa55aa)) !== 0;
@@ -1445,10 +1445,10 @@ function twinSquares(bLo: number, bHi: number): number {
   const darkHi = bHi & -0x55aa55ab;
   const lightLo = bLo & 0x55aa55aa;
   const lightHi = bHi & 0x55aa55aa;
-  const t338: boolean = ((darkLo & (darkLo - 1)) | (darkLo !== 0 ? darkHi : darkHi & (darkHi - 1))) !== 0;
-  const t339: boolean = ((lightLo & (lightLo - 1)) | (lightLo !== 0 ? lightHi : lightHi & (lightHi - 1))) !== 0;
-  high = (t338 ? 0x55aa55aa : 0) | (t339 ? -0x55aa55ab : 0);
-  return (t338 ? 0x55aa55aa : 0) | (t339 ? -0x55aa55ab : 0);
+  const t340: boolean = ((darkLo & (darkLo - 1)) | (darkLo !== 0 ? darkHi : darkHi & (darkHi - 1))) !== 0;
+  const t341: boolean = ((lightLo & (lightLo - 1)) | (lightLo !== 0 ? lightHi : lightHi & (lightHi - 1))) !== 0;
+  high = (t340 ? 0x55aa55aa : 0) | (t341 ? -0x55aa55ab : 0);
+  return (t340 ? 0x55aa55aa : 0) | (t341 ? -0x55aa55ab : 0);
 }
 
 function takeCensus(b: Int32Array, side: number, c: Census): void {
@@ -1465,21 +1465,21 @@ function takeCensus(b: Int32Array, side: number, c: Census): void {
   c.wbHi = b[29];
   c.bbLo = b[12];
   c.bbHi = b[13];
-  const t340 = twinSquares(c.wbLo, c.wbHi), t341 = high;
-  c.wTwinLo = t340;
-  c.wTwinHi = t341;
-  const t342 = twinSquares(c.bbLo, c.bbHi), t343 = high;
-  c.bTwinLo = t342;
-  c.bTwinHi = t343;
+  const t342 = twinSquares(c.wbLo, c.wbHi), t343 = high;
+  c.wTwinLo = t342;
+  c.wTwinHi = t343;
+  const t344 = twinSquares(c.bbLo, c.bbHi), t345 = high;
+  c.bTwinLo = t344;
+  c.bTwinHi = t345;
 }
 
 // The mating net: can the king asked about be caught by the pawns and bishops of the mater? hits: what those can
 // ever attack; king, bishops, cone: where the king asked about, its bishops and its pawns can ever stand; mater:
 // where the mater's king can; twins: where the second flight rule does not count.
 function netCatches(hitsLo: number, hitsHi: number, kingLo: number, kingHi: number, bishopsLo: number, bishopsHi: number, coneLo: number, coneHi: number, materLo: number, materHi: number, boxedLo: number, boxedHi: number, twinsLo: number, twinsHi: number): boolean {
-  const t344 = zone(materLo, materHi), t345 = high;
-  const freeLo = ~(coneLo | boxedLo | t344 | hitsLo);
-  const freeHi = ~(coneHi | boxedHi | t345 | hitsHi);
+  const t346 = zone(materLo, materHi), t347 = high;
+  const freeLo = ~(coneLo | boxedLo | t346 | hitsLo);
+  const freeHi = ~(coneHi | boxedHi | t347 | hitsHi);
   const spareLo = freeLo & ~bishopsLo;
   const spareHi = freeHi & ~bishopsHi;
   const twoLo = ((freeLo << 8) | (freeLo >>> 8) | (freeHi << 24)) & (((freeLo << 1) & -0x01010102) | ((freeLo >>> 1) & 0x7f7f7f7f)) & ~twinsLo;
@@ -1524,8 +1524,8 @@ function netLeaksTo(c: Census, s: Reach, ask: number): number {
 // `taken`: those whose capture is always a stalemate. reach: where the owner's king may stand; shut:
 // squares it can never step to; block: squares a bishop's line never crosses.
 function diagonalMeets(from: number, blockLo: number, blockHi: number, squaresLo: number, squaresHi: number): boolean {
-  const t347: number = bishopAt(from, blockLo, blockHi);
-  return ((sliderFrom[t347] & squaresLo) | (sliderFrom[t347 + 1] & squaresHi)) !== 0;
+  const t349: number = bishopAt(from, blockLo, blockHi);
+  return ((sliderFrom[t349] & squaresLo) | (sliderFrom[t349 + 1] & squaresHi)) !== 0;
 }
 
 function stalemateGuard(takenLo: number, takenHi: number, reachLo: number, reachHi: number, shutLo: number, shutHi: number, enemyKingLo: number, enemyKingHi: number, enemyBishops: boolean, blockLo: number, blockHi: number): number {
@@ -1535,9 +1535,9 @@ function stalemateGuard(takenLo: number, takenHi: number, reachLo: number, reach
     const sq = lsb(takenLo, takenHi);
     const pawnLo = (1 << sq) & ((sq >> 5) - 1);
     const pawnHi = (1 << sq) & -(sq >> 5);
-    const t348: number = sq << 1;
-    const nearLo = kingFrom[t348];
-    const nearHi = kingFrom[t348 | 1];
+    const t350: number = sq << 1;
+    const nearLo = kingFrom[t350];
+    const nearHi = kingFrom[t350 | 1];
     const fromLo = nearLo & enemyKingLo;
     const fromHi = nearHi & enemyKingHi;
     let kingsLo: number = reachLo & ~(nearLo | pawnLo);
@@ -1549,8 +1549,8 @@ function stalemateGuard(takenLo: number, takenHi: number, reachLo: number, reach
     while ((kingsLo | kingsHi) !== 0 && held) {
       const k = lsb(kingsLo, kingsHi);
       if (kingsLo !== 0) kingsLo &= kingsLo - 1; else kingsHi &= kingsHi - 1;
-      const t349: number = k << 1;
-      if (((kingFrom[t349] & ~closedLo) | (kingFrom[t349 | 1] & ~closedHi)) !== 0) {
+      const t351: number = k << 1;
+      if (((kingFrom[t351] & ~closedLo) | (kingFrom[t351 | 1] & ~closedHi)) !== 0) {
         held = false;
       } else if (enemyBishops && diagonalMeets(k, blockLo | pawnLo, blockHi | pawnHi, fromLo, fromHi)) {
         held = false;
@@ -1569,7 +1569,7 @@ function stalemateGuard(takenLo: number, takenHi: number, reachLo: number, reach
 // squares it can step to: those, or its own square when the rule does not apply (no step at all, a
 // pawn that can take the checking one, a bishop on the board).
 function checkSeed(c: Census): number {
-  let t350: number, t351: number, t353: number, t354: number, t356: number, t357: number, t18Lo: number;
+  let t352: number, t353: number, t355: number, t356: number, t358: number, t359: number, t18Lo: number;
   let t18Hi: number, t19Lo: number, t19Hi: number;
   const white = c.side === WHITE;
   const kingLo = white ? c.wkLo : c.bkLo;
@@ -1587,36 +1587,36 @@ function checkSeed(c: Census): number {
   if (white) {
     const t14Lo: number = kingLo << 8;
     const t14Hi: number = (kingHi << 8) | (kingLo >>> 24);
-    t350 = ((t14Lo << 1) & -0x01010102) | ((t14Lo >>> 1) & 0x7f7f7f7f);
-    t351 = ((t14Hi << 1) & -0x01010102) | ((t14Hi >>> 1) & 0x7f7f7f7f);
+    t352 = ((t14Lo << 1) & -0x01010102) | ((t14Lo >>> 1) & 0x7f7f7f7f);
+    t353 = ((t14Hi << 1) & -0x01010102) | ((t14Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t15Lo: number = (kingLo >>> 8) | (kingHi << 24);
     const t15Hi: number = kingHi >>> 8;
-    t350 = ((t15Lo << 1) & -0x01010102) | ((t15Lo >>> 1) & 0x7f7f7f7f);
-    t351 = ((t15Hi << 1) & -0x01010102) | ((t15Hi >>> 1) & 0x7f7f7f7f);
+    t352 = ((t15Lo << 1) & -0x01010102) | ((t15Lo >>> 1) & 0x7f7f7f7f);
+    t353 = ((t15Hi << 1) & -0x01010102) | ((t15Hi >>> 1) & 0x7f7f7f7f);
   }
-  const checkingLo = t350 & pawnsLo;
-  const checkingHi = t351 & pawnsHi;
+  const checkingLo = t352 & pawnsLo;
+  const checkingHi = t353 & pawnsHi;
   if ((checkingLo | checkingHi) === 0) {
     high = kingHi;
     return kingLo;
   }
-  const t352: number = lsb(kingLo, kingHi) << 1;
+  const t354: number = lsb(kingLo, kingHi) << 1;
   if (!white) {
     const t16Lo: number = pawnsLo << 8;
     const t16Hi: number = (pawnsHi << 8) | (pawnsLo >>> 24);
-    t353 = ((t16Lo << 1) & -0x01010102) | ((t16Lo >>> 1) & 0x7f7f7f7f);
-    t354 = ((t16Hi << 1) & -0x01010102) | ((t16Hi >>> 1) & 0x7f7f7f7f);
+    t355 = ((t16Lo << 1) & -0x01010102) | ((t16Lo >>> 1) & 0x7f7f7f7f);
+    t356 = ((t16Hi << 1) & -0x01010102) | ((t16Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t17Lo: number = (pawnsLo >>> 8) | (pawnsHi << 24);
     const t17Hi: number = pawnsHi >>> 8;
-    t353 = ((t17Lo << 1) & -0x01010102) | ((t17Lo >>> 1) & 0x7f7f7f7f);
-    t354 = ((t17Hi << 1) & -0x01010102) | ((t17Hi >>> 1) & 0x7f7f7f7f);
+    t355 = ((t17Lo << 1) & -0x01010102) | ((t17Lo >>> 1) & 0x7f7f7f7f);
+    t356 = ((t17Hi << 1) & -0x01010102) | ((t17Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t355: number = lsb(enemyLo, enemyHi) << 1;
-  const stepsLo = kingFrom[t352] & ~ownLo & ~t353 & ~kingFrom[t355];
-  const stepsHi = kingFrom[t352 | 1] & ~ownHi & ~t354 & ~kingFrom[t355 | 1];
-  if ((stepsLo | stepsHi) === 0 || ((!white ? (t18Lo = checkingLo << 8, t18Hi = (checkingHi << 8) | (checkingLo >>> 24), t356 = ((t18Lo << 1) & -0x01010102) | ((t18Lo >>> 1) & 0x7f7f7f7f), t357 = ((t18Hi << 1) & -0x01010102) | ((t18Hi >>> 1) & 0x7f7f7f7f)) : (t19Lo = (checkingLo >>> 8) | (checkingHi << 24), t19Hi = checkingHi >>> 8, t356 = ((t19Lo << 1) & -0x01010102) | ((t19Lo >>> 1) & 0x7f7f7f7f), t357 = ((t19Hi << 1) & -0x01010102) | ((t19Hi >>> 1) & 0x7f7f7f7f))), ((t356 & ownLo) | (t357 & ownHi)) !== 0)) {
+  const t357: number = lsb(enemyLo, enemyHi) << 1;
+  const stepsLo = kingFrom[t354] & ~ownLo & ~t355 & ~kingFrom[t357];
+  const stepsHi = kingFrom[t354 | 1] & ~ownHi & ~t356 & ~kingFrom[t357 | 1];
+  if ((stepsLo | stepsHi) === 0 || ((!white ? (t18Lo = checkingLo << 8, t18Hi = (checkingHi << 8) | (checkingLo >>> 24), t358 = ((t18Lo << 1) & -0x01010102) | ((t18Lo >>> 1) & 0x7f7f7f7f), t359 = ((t18Hi << 1) & -0x01010102) | ((t18Hi >>> 1) & 0x7f7f7f7f)) : (t19Lo = (checkingLo >>> 8) | (checkingHi << 24), t19Hi = checkingHi >>> 8, t358 = ((t19Lo << 1) & -0x01010102) | ((t19Lo >>> 1) & 0x7f7f7f7f), t359 = ((t19Hi << 1) & -0x01010102) | ((t19Hi >>> 1) & 0x7f7f7f7f))), ((t358 & ownLo) | (t359 & ownHi)) !== 0)) {
     high = kingHi;
     return kingLo;
   }
@@ -1628,8 +1628,8 @@ function checkSeed(c: Census): number {
 // -> walls, until nothing changes; then the pawns' cones and the bishops' reaches, once. False when the
 // structure leaks whichever side is asked about, otherwise the sets the net reads.
 function lockLevel(c: Census, frozenLo: number, frozenHi: number, out: Reach): boolean {
-  let t365: number, t366: number, t369: number, t370: number, t373: number, t374: number, t377: number;
-  let t378: number;
+  let t367: number, t368: number, t371: number, t372: number, t375: number, t376: number, t379: number;
+  let t380: number;
   const wpLo = c.wpLo;
   const wpHi = c.wpHi;
   const bpLo = c.bpLo;
@@ -1640,56 +1640,56 @@ function lockLevel(c: Census, frozenLo: number, frozenHi: number, out: Reach): b
   const bkHi = c.bkHi;
   const whiteFrozen = frozenLo === wkLo && frozenHi === wkHi;
   const blackFrozen = frozenLo === bkLo && frozenHi === bkHi;
-  const t358 = fillNorth(wpLo, wpHi, ~((bpLo & ~wkLo) | frozenLo), ~((bpHi & ~wkHi) | frozenHi)), t359 = high;
-  const t20Lo: number = t358;
-  const t20Hi: number = t359;
-  const t360 = fillSouth(bpLo, bpHi, ~((wpLo & ~bkLo) | frozenLo), ~((wpHi & ~bkHi) | frozenHi)), t361 = high;
-  const t21Lo: number = t360;
-  const t21Hi: number = t361;
-  const t362: number = ((t20Lo << 1) & -0x01010102) | ((t20Lo >>> 1) & 0x7f7f7f7f);
-  if (((t21Lo & 0x000000ff) | ((t362 << 8) & t21Lo) | (t20Hi & -0x01000000) | ((((((t20Hi << 1) & -0x01010102) | ((t20Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t362 >>> 24)) & t21Hi)) !== 0) {
+  const t360 = fillNorth(wpLo, wpHi, ~((bpLo & ~wkLo) | frozenLo), ~((bpHi & ~wkHi) | frozenHi)), t361 = high;
+  const t20Lo: number = t360;
+  const t20Hi: number = t361;
+  const t362 = fillSouth(bpLo, bpHi, ~((wpLo & ~bkLo) | frozenLo), ~((wpHi & ~bkHi) | frozenHi)), t363 = high;
+  const t21Lo: number = t362;
+  const t21Hi: number = t363;
+  const t364: number = ((t20Lo << 1) & -0x01010102) | ((t20Lo >>> 1) & 0x7f7f7f7f);
+  if (((t21Lo & 0x000000ff) | ((t364 << 8) & t21Lo) | (t20Hi & -0x01000000) | ((((((t20Hi << 1) & -0x01010102) | ((t20Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t364 >>> 24)) & t21Hi)) !== 0) {
     return false;
   }
   if (whiteFrozen) {
-    const t363 = zone(wkLo, wkHi), t364 = high;
-    t365 = t363;
-    t366 = t364;
+    const t365 = zone(wkLo, wkHi), t366 = high;
+    t367 = t365;
+    t368 = t366;
   } else {
-    t365 = 0;
-    t366 = 0;
+    t367 = 0;
+    t368 = 0;
   }
-  const nearWhiteLo = t365;
-  const nearWhiteHi = t366;
+  const nearWhiteLo = t367;
+  const nearWhiteHi = t368;
   if (blackFrozen) {
-    const t367 = zone(bkLo, bkHi), t368 = high;
-    t369 = t367;
-    t370 = t368;
+    const t369 = zone(bkLo, bkHi), t370 = high;
+    t371 = t369;
+    t372 = t370;
   } else {
-    t369 = 0;
-    t370 = 0;
+    t371 = 0;
+    t372 = 0;
   }
-  const nearBlackLo = t369;
-  const nearBlackHi = t370;
+  const nearBlackLo = t371;
+  const nearBlackHi = t372;
   if ((frozenLo | frozenHi) === 0 && c.side === WHITE) {
-    const t371 = checkSeed(c), t372 = high;
-    t373 = t371;
-    t374 = t372;
+    const t373 = checkSeed(c), t374 = high;
+    t375 = t373;
+    t376 = t374;
   } else {
-    t373 = wkLo;
-    t374 = wkHi;
+    t375 = wkLo;
+    t376 = wkHi;
   }
-  const wSeedLo = t373;
-  const wSeedHi = t374;
+  const wSeedLo = t375;
+  const wSeedHi = t376;
   if ((frozenLo | frozenHi) === 0 && c.side === BLACK) {
-    const t375 = checkSeed(c), t376 = high;
-    t377 = t375;
-    t378 = t376;
+    const t377 = checkSeed(c), t378 = high;
+    t379 = t377;
+    t380 = t378;
   } else {
-    t377 = bkLo;
-    t378 = bkHi;
+    t379 = bkLo;
+    t380 = bkHi;
   }
-  const bSeedLo = t377;
-  const bSeedHi = t378;
+  const bSeedLo = t379;
+  const bSeedHi = t380;
   let wFixedLo: number = wpLo;
   let wFixedHi: number = wpHi;
   let bFixedLo: number = bpLo;
@@ -1720,12 +1720,12 @@ function lockLevel(c: Census, frozenLo: number, frozenHi: number, out: Reach): b
     wWallHi = (wpHi & ~(bTakeHi & ~wGuardHi)) | frozenHi;
     bWallLo = (bpLo & ~(wTakeLo & ~bGuardLo)) | frozenLo;
     bWallHi = (bpHi & ~(wTakeHi & ~bGuardHi)) | frozenHi;
-    const t379: number = bWallHi | wFixedHi;
-    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t379 << 24));
-    const wfHi = wFixedHi & wWallHi & (t379 >>> 8);
-    const t380: number = wWallLo | bFixedLo;
-    const bfLo = bFixedLo & bWallLo & (t380 << 8);
-    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t380 >>> 24));
+    const t381: number = bWallHi | wFixedHi;
+    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t381 << 24));
+    const wfHi = wFixedHi & wWallHi & (t381 >>> 8);
+    const t382: number = wWallLo | bFixedLo;
+    const bfLo = bFixedLo & bWallLo & (t382 << 8);
+    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t382 >>> 24));
     if (wWallLo === wWallBeforeLo && wWallHi === wWallBeforeHi && bWallLo === bWallBeforeLo && bWallHi === bWallBeforeHi && wfLo === wFixedLo && wfHi === wFixedHi && bfLo === bFixedLo && bfHi === bFixedHi) {
       break;
     }
@@ -1781,14 +1781,14 @@ function lockLevel(c: Census, frozenLo: number, frozenHi: number, out: Reach): b
     }
     const t24Lo: number = bTakeLo | bLo;
     const t24Hi: number = bTakeHi | bHi;
-    const t381 = fillSouth(t24Lo & ~bWallLo, t24Hi & ~bWallHi, ~bWallLo, ~bWallHi), t382 = high;
-    const btLo = t24Lo | (t381 >>> 8) | (t382 << 24);
-    const btHi = t24Hi | (t382 >>> 8);
+    const t383 = fillSouth(t24Lo & ~bWallLo, t24Hi & ~bWallHi, ~bWallLo, ~bWallHi), t384 = high;
+    const btLo = t24Lo | (t383 >>> 8) | (t384 << 24);
+    const btHi = t24Hi | (t384 >>> 8);
     const t25Lo: number = wTakeLo | wLo;
     const t25Hi: number = wTakeHi | wHi;
-    const t383 = fillNorth(t25Lo & ~wWallLo, t25Hi & ~wWallHi, ~wWallLo, ~wWallHi), t384 = high;
-    const wtLo = t25Lo | (t383 << 8);
-    const wtHi = t25Hi | (t384 << 8) | (t383 >>> 24);
+    const t385 = fillNorth(t25Lo & ~wWallLo, t25Hi & ~wWallHi, ~wWallLo, ~wWallHi), t386 = high;
+    const wtLo = t25Lo | (t385 << 8);
+    const wtHi = t25Hi | (t386 << 8) | (t385 >>> 24);
     const blockLo = wfLo | bfLo;
     const blockHi = wfHi | bfHi;
     const wTakenLo = wpLo & btLo & wfLo;
@@ -1800,14 +1800,14 @@ function lockLevel(c: Census, frozenLo: number, frozenHi: number, out: Reach): b
     let bgLo: number = 0;
     let bgHi: number = 0;
     if ((c.wbLo | c.wbHi) === 0 && (wTakenLo | wTakenHi) !== 0 && wpLo === wfLo && wpHi === wfHi) {
-      const t385 = stalemateGuard(wTakenLo, wTakenHi, wLo, wHi, wfLo | bHitsLo, wfHi | bHitsHi, bLo, bHi, (c.bbLo | c.bbHi) !== 0, blockLo, blockHi), t386 = high;
-      wgLo = t385;
-      wgHi = t386;
+      const t387 = stalemateGuard(wTakenLo, wTakenHi, wLo, wHi, wfLo | bHitsLo, wfHi | bHitsHi, bLo, bHi, (c.bbLo | c.bbHi) !== 0, blockLo, blockHi), t388 = high;
+      wgLo = t387;
+      wgHi = t388;
     }
     if ((c.bbLo | c.bbHi) === 0 && (bTakenLo | bTakenHi) !== 0 && bpLo === bfLo && bpHi === bfHi) {
-      const t387 = stalemateGuard(bTakenLo, bTakenHi, bLo, bHi, bfLo | wHitsLo, bfHi | wHitsHi, wLo, wHi, (c.wbLo | c.wbHi) !== 0, blockLo, blockHi), t388 = high;
-      bgLo = t387;
-      bgHi = t388;
+      const t389 = stalemateGuard(bTakenLo, bTakenHi, bLo, bHi, bfLo | wHitsLo, bfHi | wHitsHi, wLo, wHi, (c.wbLo | c.wbHi) !== 0, blockLo, blockHi), t390 = high;
+      bgLo = t389;
+      bgHi = t390;
     }
     changed = wgLo !== wGuardLo || wgHi !== wGuardHi || bgLo !== bGuardLo || bgHi !== bGuardHi || wfLo !== wFixedLo || wfHi !== wFixedHi || bfLo !== bFixedLo || bfHi !== bFixedHi || wLo !== wKingLo || wHi !== wKingHi || bLo !== bKingLo || bHi !== bKingHi || btLo !== bTakeLo || btHi !== bTakeHi || wtLo !== wTakeLo || wtHi !== wTakeHi;
     wFixedLo = wfLo;
@@ -1879,8 +1879,8 @@ function lockLevel(c: Census, frozenLo: number, frozenHi: number, out: Reach): b
   let wBishHi: number = c.wbHi;
   let bBishLo: number = c.bbLo;
   let bBishHi: number = c.bbHi;
-  const t393: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
-  if (((bConeLo & 0x000000ff) | ((t393 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t393 >>> 24)) & bConeHi)) !== 0) {
+  const t395: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
+  if (((bConeLo & 0x000000ff) | ((t395 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t395 >>> 24)) & bConeHi)) !== 0) {
     return false;
   }
   if ((wBishLo | bBishLo | wBishHi | bBishHi) !== 0) {
@@ -2005,7 +2005,7 @@ class Family {
 
 // lockLevel on a family, in place.
 function familyLevel(c: Census, g: Family, frozenLo: number, frozenHi: number): boolean {
-  let t396: number, t397: number, t400: number, t401: number;
+  let t398: number, t399: number, t402: number, t403: number;
   const wpLo = g.wpLo;
   const wpHi = g.wpHi;
   const bpLo = g.bpLo;
@@ -2019,33 +2019,33 @@ function familyLevel(c: Census, g: Family, frozenLo: number, frozenHi: number): 
   const whiteFrozen = frozenLo === wkLo && frozenHi === wkHi;
   const blackFrozen = frozenLo === bkLo && frozenHi === bkHi;
   if (whiteFrozen) {
-    const t394 = zone(wkLo, wkHi), t395 = high;
-    t396 = t394;
-    t397 = t395;
+    const t396 = zone(wkLo, wkHi), t397 = high;
+    t398 = t396;
+    t399 = t397;
   } else {
-    t396 = 0;
-    t397 = 0;
+    t398 = 0;
+    t399 = 0;
   }
-  const nearWhiteLo = t396;
-  const nearWhiteHi = t397;
+  const nearWhiteLo = t398;
+  const nearWhiteHi = t399;
   if (blackFrozen) {
-    const t398 = zone(bkLo, bkHi), t399 = high;
-    t400 = t398;
-    t401 = t399;
+    const t400 = zone(bkLo, bkHi), t401 = high;
+    t402 = t400;
+    t403 = t401;
   } else {
-    t400 = 0;
-    t401 = 0;
+    t402 = 0;
+    t403 = 0;
   }
-  const nearBlackLo = t400;
-  const nearBlackHi = t401;
-  const t402 = fillNorth(wpLo, wpHi, ~((bpLo & ~g.wTakeLo) | wallLo), ~((bpHi & ~g.wTakeHi) | wallHi)), t403 = high;
-  const t30Lo: number = t402;
-  const t30Hi: number = t403;
-  const t404 = fillSouth(bpLo, bpHi, ~((wpLo & ~g.bTakeLo) | wallLo), ~((wpHi & ~g.bTakeHi) | wallHi)), t405 = high;
-  const t31Lo: number = t404;
-  const t31Hi: number = t405;
-  const t406: number = ((t30Lo << 1) & -0x01010102) | ((t30Lo >>> 1) & 0x7f7f7f7f);
-  if (((t31Lo & 0x000000ff) | ((t406 << 8) & t31Lo) | (t30Hi & -0x01000000) | ((((((t30Hi << 1) & -0x01010102) | ((t30Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t406 >>> 24)) & t31Hi)) !== 0) {
+  const nearBlackLo = t402;
+  const nearBlackHi = t403;
+  const t404 = fillNorth(wpLo, wpHi, ~((bpLo & ~g.wTakeLo) | wallLo), ~((bpHi & ~g.wTakeHi) | wallHi)), t405 = high;
+  const t30Lo: number = t404;
+  const t30Hi: number = t405;
+  const t406 = fillSouth(bpLo, bpHi, ~((wpLo & ~g.bTakeLo) | wallLo), ~((wpHi & ~g.bTakeHi) | wallHi)), t407 = high;
+  const t31Lo: number = t406;
+  const t31Hi: number = t407;
+  const t408: number = ((t30Lo << 1) & -0x01010102) | ((t30Lo >>> 1) & 0x7f7f7f7f);
+  if (((t31Lo & 0x000000ff) | ((t408 << 8) & t31Lo) | (t30Hi & -0x01000000) | ((((((t30Hi << 1) & -0x01010102) | ((t30Hi >>> 1) & 0x7f7f7f7f)) << 8) | (t408 >>> 24)) & t31Hi)) !== 0) {
     return false;
   }
   let wFixedLo: number = wpLo;
@@ -2074,12 +2074,12 @@ function familyLevel(c: Census, g: Family, frozenLo: number, frozenHi: number): 
     wWallHi = (wpHi & ~bTakeHi) | wallHi;
     bWallLo = (bpLo & ~wTakeLo) | wallLo;
     bWallHi = (bpHi & ~wTakeHi) | wallHi;
-    const t407: number = bWallHi | wFixedHi;
-    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t407 << 24));
-    const wfHi = wFixedHi & wWallHi & (t407 >>> 8);
-    const t408: number = wWallLo | bFixedLo;
-    const bfLo = bFixedLo & bWallLo & (t408 << 8);
-    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t408 >>> 24));
+    const t409: number = bWallHi | wFixedHi;
+    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t409 << 24));
+    const wfHi = wFixedHi & wWallHi & (t409 >>> 8);
+    const t410: number = wWallLo | bFixedLo;
+    const bfLo = bFixedLo & bWallLo & (t410 << 8);
+    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t410 >>> 24));
     if (wWallLo === wWallBeforeLo && wWallHi === wWallBeforeHi && bWallLo === bWallBeforeLo && bWallHi === bWallBeforeHi && wfLo === wFixedLo && wfHi === wFixedHi && bfLo === bFixedLo && bfHi === bFixedHi) {
       break;
     }
@@ -2131,14 +2131,14 @@ function familyLevel(c: Census, g: Family, frozenLo: number, frozenHi: number): 
     }
     const t34Lo: number = bTakeLo | bLo;
     const t34Hi: number = bTakeHi | bHi;
-    const t409 = fillSouth(t34Lo & ~bWallLo, t34Hi & ~bWallHi, ~bWallLo, ~bWallHi), t410 = high;
-    const btLo = t34Lo | (t409 >>> 8) | (t410 << 24);
-    const btHi = t34Hi | (t410 >>> 8);
+    const t411 = fillSouth(t34Lo & ~bWallLo, t34Hi & ~bWallHi, ~bWallLo, ~bWallHi), t412 = high;
+    const btLo = t34Lo | (t411 >>> 8) | (t412 << 24);
+    const btHi = t34Hi | (t412 >>> 8);
     const t35Lo: number = wTakeLo | wLo;
     const t35Hi: number = wTakeHi | wHi;
-    const t411 = fillNorth(t35Lo & ~wWallLo, t35Hi & ~wWallHi, ~wWallLo, ~wWallHi), t412 = high;
-    const wtLo = t35Lo | (t411 << 8);
-    const wtHi = t35Hi | (t412 << 8) | (t411 >>> 24);
+    const t413 = fillNorth(t35Lo & ~wWallLo, t35Hi & ~wWallHi, ~wWallLo, ~wWallHi), t414 = high;
+    const wtLo = t35Lo | (t413 << 8);
+    const wtHi = t35Hi | (t414 << 8) | (t413 >>> 24);
     changed = wfLo !== wFixedLo || wfHi !== wFixedHi || bfLo !== bFixedLo || bfHi !== bFixedHi || wLo !== wKingLo || wHi !== wKingHi || bLo !== bKingLo || bHi !== bKingHi || btLo !== bTakeLo || btHi !== bTakeHi || wtLo !== wTakeLo || wtHi !== wTakeHi;
     wFixedLo = wfLo;
     wFixedHi = wfHi;
@@ -2159,8 +2159,8 @@ function familyLevel(c: Census, g: Family, frozenLo: number, frozenHi: number): 
   let wBishHi: number = g.wBishHi;
   let bBishLo: number = g.bBishLo;
   let bBishHi: number = g.bBishHi;
-  const t417: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
-  if (((bConeLo & 0x000000ff) | ((t417 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t417 >>> 24)) & bConeHi)) !== 0) {
+  const t419: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
+  if (((bConeLo & 0x000000ff) | ((t419 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t419 >>> 24)) & bConeHi)) !== 0) {
     return false;
   }
   if ((wBishLo | bBishLo | wBishHi | bBishHi) !== 0) {
@@ -2259,12 +2259,12 @@ const FAMILIES_PROVE_SETS = new Int32Array(324);
 const FAMILIES_PROVE_GAP = new Int32Array(6);
 const FAMILIES_PROVE_G = new Family();
 function familiesProve(c: Census, first: Family, gapsLo: number, gapsHi: number, k: number, frozenLo: number, frozenHi: number, ask: number): number {
-  let t424: number, t425: number;
+  let t426: number, t427: number;
   for (let i = 0; i < k; i++) {
-    const t418: number = i << 1;
-    const t419: number = lsb(gapsLo, gapsHi);
-    FAMILIES_PROVE_GAP[t418] = (1 << t419) & ((t419 >> 5) - 1);
-    FAMILIES_PROVE_GAP[t418 | 1] = (1 << t419) & -(t419 >> 5);
+    const t420: number = i << 1;
+    const t421: number = lsb(gapsLo, gapsHi);
+    FAMILIES_PROVE_GAP[t420] = (1 << t421) & ((t421 >> 5) - 1);
+    FAMILIES_PROVE_GAP[t420 | 1] = (1 << t421) & -(t421 >> 5);
     if (gapsLo !== 0) gapsLo &= gapsLo - 1; else gapsHi &= gapsHi - 1;
   }
   FAMILIES_PROVE_SETS[0] = first.wKingLo;
@@ -2307,83 +2307,83 @@ function familiesProve(c: Census, first: Family, gapsLo: number, gapsHi: number,
     for (let i = 0; i < k; i++) {
       const state = rest % 3;
       if (state === 1) {
-        const t420: number = i << 1;
-        const t421: number = FAMILIES_PROVE_GAP[t420 | 1];
-        t424 = (FAMILIES_PROVE_GAP[t420] >>> 8) | (t421 << 24);
-        t425 = t421 >>> 8;
-      } else {
         const t422: number = i << 1;
-        const t423: number = FAMILIES_PROVE_GAP[t422];
-        t424 = t423 << 8;
-        t425 = (FAMILIES_PROVE_GAP[t422 | 1] << 8) | (t423 >>> 24);
+        const t423: number = FAMILIES_PROVE_GAP[t422 | 1];
+        t426 = (FAMILIES_PROVE_GAP[t422] >>> 8) | (t423 << 24);
+        t427 = t423 >>> 8;
+      } else {
+        const t424: number = i << 1;
+        const t425: number = FAMILIES_PROVE_GAP[t424];
+        t426 = t425 << 8;
+        t427 = (FAMILIES_PROVE_GAP[t424 | 1] << 8) | (t425 >>> 24);
       }
-      const pawnLo = t424;
-      const pawnHi = t425;
+      const pawnLo = t426;
+      const pawnHi = t427;
       rest = Math.trunc(rest / 3);
       if (state === 0) {
-        const t426: number = i << 1;
-        FAMILIES_PROVE_G.wallLo |= FAMILIES_PROVE_GAP[t426];
-        FAMILIES_PROVE_G.wallHi |= FAMILIES_PROVE_GAP[t426 | 1];
-        const t427: number = i << 1;
-        const t428: number = FAMILIES_PROVE_GAP[t427 | 1];
+        const t428: number = i << 1;
+        FAMILIES_PROVE_G.wallLo |= FAMILIES_PROVE_GAP[t428];
+        FAMILIES_PROVE_G.wallHi |= FAMILIES_PROVE_GAP[t428 | 1];
         const t429: number = i << 1;
-        const t430: number = FAMILIES_PROVE_GAP[t429];
-        heldLo |= (FAMILIES_PROVE_GAP[t427] >>> 8) | (t428 << 24) | (t430 << 8);
-        heldHi |= (t428 >>> 8) | (FAMILIES_PROVE_GAP[t429 | 1] << 8) | (t430 >>> 24);
+        const t430: number = FAMILIES_PROVE_GAP[t429 | 1];
+        const t431: number = i << 1;
+        const t432: number = FAMILIES_PROVE_GAP[t431];
+        heldLo |= (FAMILIES_PROVE_GAP[t429] >>> 8) | (t430 << 24) | (t432 << 8);
+        heldHi |= (t430 >>> 8) | (FAMILIES_PROVE_GAP[t431 | 1] << 8) | (t432 >>> 24);
         continue;
       }
       if (state === 1) {
-        const t431: number = i << 1;
-        FAMILIES_PROVE_G.wpLo = (FAMILIES_PROVE_G.wpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t431];
-        FAMILIES_PROVE_G.wpHi = (FAMILIES_PROVE_G.wpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t431 | 1];
+        const t433: number = i << 1;
+        FAMILIES_PROVE_G.wpLo = (FAMILIES_PROVE_G.wpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t433];
+        FAMILIES_PROVE_G.wpHi = (FAMILIES_PROVE_G.wpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t433 | 1];
       } else {
-        const t432: number = i << 1;
-        FAMILIES_PROVE_G.bpLo = (FAMILIES_PROVE_G.bpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t432];
-        FAMILIES_PROVE_G.bpHi = (FAMILIES_PROVE_G.bpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t432 | 1];
+        const t434: number = i << 1;
+        FAMILIES_PROVE_G.bpLo = (FAMILIES_PROVE_G.bpLo & ~pawnLo) | FAMILIES_PROVE_GAP[t434];
+        FAMILIES_PROVE_G.bpHi = (FAMILIES_PROVE_G.bpHi & ~pawnHi) | FAMILIES_PROVE_GAP[t434 | 1];
       }
       const from = 6 * (f - state * POWER_OF_3[i]);
-      const t433: number = from << 1;
-      const t434: number = i << 1;
-      FAMILIES_PROVE_G.wKingLo |= FAMILIES_PROVE_SETS[t433] & ~FAMILIES_PROVE_GAP[t434];
-      FAMILIES_PROVE_G.wKingHi |= FAMILIES_PROVE_SETS[t433 | 1] & ~FAMILIES_PROVE_GAP[t434 | 1];
-      const t435: number = (from + 1) << 1;
+      const t435: number = from << 1;
       const t436: number = i << 1;
-      FAMILIES_PROVE_G.bKingLo |= FAMILIES_PROVE_SETS[t435] & ~FAMILIES_PROVE_GAP[t436];
-      FAMILIES_PROVE_G.bKingHi |= FAMILIES_PROVE_SETS[t435 | 1] & ~FAMILIES_PROVE_GAP[t436 | 1];
-      const t437: number = (from + 2) << 1;
-      FAMILIES_PROVE_G.wTakeLo |= FAMILIES_PROVE_SETS[t437];
-      FAMILIES_PROVE_G.wTakeHi |= FAMILIES_PROVE_SETS[t437 | 1];
-      const t438: number = (from + 3) << 1;
-      FAMILIES_PROVE_G.bTakeLo |= FAMILIES_PROVE_SETS[t438];
-      FAMILIES_PROVE_G.bTakeHi |= FAMILIES_PROVE_SETS[t438 | 1];
-      const t439: number = (from + 4) << 1;
-      const t440: number = i << 1;
-      FAMILIES_PROVE_G.wBishLo |= FAMILIES_PROVE_SETS[t439] & ~FAMILIES_PROVE_GAP[t440];
-      FAMILIES_PROVE_G.wBishHi |= FAMILIES_PROVE_SETS[t439 | 1] & ~FAMILIES_PROVE_GAP[t440 | 1];
-      const t441: number = (from + 5) << 1;
+      FAMILIES_PROVE_G.wKingLo |= FAMILIES_PROVE_SETS[t435] & ~FAMILIES_PROVE_GAP[t436];
+      FAMILIES_PROVE_G.wKingHi |= FAMILIES_PROVE_SETS[t435 | 1] & ~FAMILIES_PROVE_GAP[t436 | 1];
+      const t437: number = (from + 1) << 1;
+      const t438: number = i << 1;
+      FAMILIES_PROVE_G.bKingLo |= FAMILIES_PROVE_SETS[t437] & ~FAMILIES_PROVE_GAP[t438];
+      FAMILIES_PROVE_G.bKingHi |= FAMILIES_PROVE_SETS[t437 | 1] & ~FAMILIES_PROVE_GAP[t438 | 1];
+      const t439: number = (from + 2) << 1;
+      FAMILIES_PROVE_G.wTakeLo |= FAMILIES_PROVE_SETS[t439];
+      FAMILIES_PROVE_G.wTakeHi |= FAMILIES_PROVE_SETS[t439 | 1];
+      const t440: number = (from + 3) << 1;
+      FAMILIES_PROVE_G.bTakeLo |= FAMILIES_PROVE_SETS[t440];
+      FAMILIES_PROVE_G.bTakeHi |= FAMILIES_PROVE_SETS[t440 | 1];
+      const t441: number = (from + 4) << 1;
       const t442: number = i << 1;
-      FAMILIES_PROVE_G.bBishLo |= FAMILIES_PROVE_SETS[t441] & ~FAMILIES_PROVE_GAP[t442];
-      FAMILIES_PROVE_G.bBishHi |= FAMILIES_PROVE_SETS[t441 | 1] & ~FAMILIES_PROVE_GAP[t442 | 1];
+      FAMILIES_PROVE_G.wBishLo |= FAMILIES_PROVE_SETS[t441] & ~FAMILIES_PROVE_GAP[t442];
+      FAMILIES_PROVE_G.wBishHi |= FAMILIES_PROVE_SETS[t441 | 1] & ~FAMILIES_PROVE_GAP[t442 | 1];
+      const t443: number = (from + 5) << 1;
+      const t444: number = i << 1;
+      FAMILIES_PROVE_G.bBishLo |= FAMILIES_PROVE_SETS[t443] & ~FAMILIES_PROVE_GAP[t444];
+      FAMILIES_PROVE_G.bBishHi |= FAMILIES_PROVE_SETS[t443 | 1] & ~FAMILIES_PROVE_GAP[t444 | 1];
     }
     ask = familyProves(c, FAMILIES_PROVE_G, frozenLo, frozenHi, heldLo, heldHi, ask);
-    const t443: number = (6 * f) << 1;
-    FAMILIES_PROVE_SETS[t443] = FAMILIES_PROVE_G.wKingLo;
-    FAMILIES_PROVE_SETS[t443 | 1] = FAMILIES_PROVE_G.wKingHi;
-    const t444: number = (6 * f + 1) << 1;
-    FAMILIES_PROVE_SETS[t444] = FAMILIES_PROVE_G.bKingLo;
-    FAMILIES_PROVE_SETS[t444 | 1] = FAMILIES_PROVE_G.bKingHi;
-    const t445: number = (6 * f + 2) << 1;
-    FAMILIES_PROVE_SETS[t445] = FAMILIES_PROVE_G.wTakeLo;
-    FAMILIES_PROVE_SETS[t445 | 1] = FAMILIES_PROVE_G.wTakeHi;
-    const t446: number = (6 * f + 3) << 1;
-    FAMILIES_PROVE_SETS[t446] = FAMILIES_PROVE_G.bTakeLo;
-    FAMILIES_PROVE_SETS[t446 | 1] = FAMILIES_PROVE_G.bTakeHi;
-    const t447: number = (6 * f + 4) << 1;
-    FAMILIES_PROVE_SETS[t447] = FAMILIES_PROVE_G.wBishLo;
-    FAMILIES_PROVE_SETS[t447 | 1] = FAMILIES_PROVE_G.wBishHi;
-    const t448: number = (6 * f + 5) << 1;
-    FAMILIES_PROVE_SETS[t448] = FAMILIES_PROVE_G.bBishLo;
-    FAMILIES_PROVE_SETS[t448 | 1] = FAMILIES_PROVE_G.bBishHi;
+    const t445: number = (6 * f) << 1;
+    FAMILIES_PROVE_SETS[t445] = FAMILIES_PROVE_G.wKingLo;
+    FAMILIES_PROVE_SETS[t445 | 1] = FAMILIES_PROVE_G.wKingHi;
+    const t446: number = (6 * f + 1) << 1;
+    FAMILIES_PROVE_SETS[t446] = FAMILIES_PROVE_G.bKingLo;
+    FAMILIES_PROVE_SETS[t446 | 1] = FAMILIES_PROVE_G.bKingHi;
+    const t447: number = (6 * f + 2) << 1;
+    FAMILIES_PROVE_SETS[t447] = FAMILIES_PROVE_G.wTakeLo;
+    FAMILIES_PROVE_SETS[t447 | 1] = FAMILIES_PROVE_G.wTakeHi;
+    const t448: number = (6 * f + 3) << 1;
+    FAMILIES_PROVE_SETS[t448] = FAMILIES_PROVE_G.bTakeLo;
+    FAMILIES_PROVE_SETS[t448 | 1] = FAMILIES_PROVE_G.bTakeHi;
+    const t449: number = (6 * f + 4) << 1;
+    FAMILIES_PROVE_SETS[t449] = FAMILIES_PROVE_G.wBishLo;
+    FAMILIES_PROVE_SETS[t449 | 1] = FAMILIES_PROVE_G.wBishHi;
+    const t450: number = (6 * f + 5) << 1;
+    FAMILIES_PROVE_SETS[t450] = FAMILIES_PROVE_G.bBishLo;
+    FAMILIES_PROVE_SETS[t450 | 1] = FAMILIES_PROVE_G.bBishHi;
   }
   return ask;
 }
@@ -2486,14 +2486,14 @@ function boxedSteps(knightsLo: number, knightsHi: number, rooksLo: number, rooks
     return 0;
   }
   while ((knightsLo | knightsHi) !== 0) {
-    const t449: number = lsb(knightsLo, knightsHi) << 1;
-    stepsLo |= knightFrom[t449];
-    stepsHi |= knightFrom[t449 | 1];
+    const t451: number = lsb(knightsLo, knightsHi) << 1;
+    stepsLo |= knightFrom[t451];
+    stepsHi |= knightFrom[t451 | 1];
     if (knightsLo !== 0) knightsLo &= knightsLo - 1; else knightsHi &= knightsHi - 1;
   }
-  const t450: boolean = ((stepsLo & ~ownLo) | (stepsHi & ~ownHi)) !== 0;
-  high = t450 ? 0 : stepsHi;
-  return t450 ? 0 : stepsLo;
+  const t452: boolean = ((stepsLo & ~ownLo) | (stepsHi & ~ownHi)) !== 0;
+  high = t452 ? 0 : stepsHi;
+  return t452 ? 0 : stepsLo;
 }
 
 // Of the bishops b, those that can never move and never be taken: every diagonal neighbour held for good,
@@ -2509,9 +2509,9 @@ function stillBishops(bLo: number, bHi: number, heldLo: number, heldHi: number, 
     lastLo = stillLo;
     lastHi = stillHi;
     while ((mLo | mHi) !== 0) {
-      const t451: number = lsb(mLo, mHi);
-      const oneLo = (1 << t451) & ((t451 >> 5) - 1);
-      const oneHi = (1 << t451) & -(t451 >> 5);
+      const t453: number = lsb(mLo, mHi);
+      const oneLo = (1 << t453) & ((t453 >> 5) - 1);
+      const oneHi = (1 << t453) & -(t453 >> 5);
       if (mLo !== 0) mLo &= mLo - 1; else mHi &= mHi - 1;
       const t39Lo: number = (oneLo << 8) | (oneLo >>> 8) | (oneHi << 24);
       const t39Hi: number = (oneHi << 8) | (oneLo >>> 24) | (oneHi >>> 8);
@@ -2527,7 +2527,7 @@ function stillBishops(bLo: number, bHi: number, heldLo: number, heldHi: number, 
 
 // One level with boxed men: the bishops are in the cycle, as they decide which men stay boxed.
 function boxedLevel(c: Census, x: Boxes, frozenLo: number, frozenHi: number, out: Reach): boolean {
-  let t454: number, t455: number, t458: number, t459: number;
+  let t456: number, t457: number, t460: number, t461: number;
   const wpLo = c.wpLo;
   const wpHi = c.wpHi;
   const bpLo = c.bpLo;
@@ -2543,25 +2543,25 @@ function boxedLevel(c: Census, x: Boxes, frozenLo: number, frozenHi: number, out
   const whiteFrozen = frozenLo === wkLo && frozenHi === wkHi;
   const blackFrozen = frozenLo === bkLo && frozenHi === bkHi;
   if (whiteFrozen) {
-    const t452 = zone(wkLo, wkHi), t453 = high;
-    t454 = t452;
-    t455 = t453;
+    const t454 = zone(wkLo, wkHi), t455 = high;
+    t456 = t454;
+    t457 = t455;
   } else {
-    t454 = 0;
-    t455 = 0;
+    t456 = 0;
+    t457 = 0;
   }
-  const nearWhiteLo = t454;
-  const nearWhiteHi = t455;
+  const nearWhiteLo = t456;
+  const nearWhiteHi = t457;
   if (blackFrozen) {
-    const t456 = zone(bkLo, bkHi), t457 = high;
-    t458 = t456;
-    t459 = t457;
+    const t458 = zone(bkLo, bkHi), t459 = high;
+    t460 = t458;
+    t461 = t459;
   } else {
-    t458 = 0;
-    t459 = 0;
+    t460 = 0;
+    t461 = 0;
   }
-  const nearBlackLo = t458;
-  const nearBlackHi = t459;
+  const nearBlackLo = t460;
+  const nearBlackHi = t461;
   let wConeLo: number = wpLo;
   let wConeHi: number = wpHi;
   let bConeLo: number = bpLo;
@@ -2594,12 +2594,12 @@ function boxedLevel(c: Census, x: Boxes, frozenLo: number, frozenHi: number, out
     const wWallHi = (wpHi & ~bTakeHi) | wallsHi;
     const bWallLo = (bpLo & ~wTakeLo) | wallsLo;
     const bWallHi = (bpHi & ~wTakeHi) | wallsHi;
-    const t460: number = bWallHi | wFixedHi;
-    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t460 << 24));
-    const wfHi = wFixedHi & wWallHi & (t460 >>> 8);
-    const t461: number = wWallLo | bFixedLo;
-    const bfLo = bFixedLo & bWallLo & (t461 << 8);
-    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t461 >>> 24));
+    const t462: number = bWallHi | wFixedHi;
+    const wfLo = wFixedLo & wWallLo & (((bWallLo | wFixedLo) >>> 8) | (t462 << 24));
+    const wfHi = wFixedHi & wWallHi & (t462 >>> 8);
+    const t463: number = wWallLo | bFixedLo;
+    const bfLo = bFixedLo & bWallLo & (t463 << 8);
+    const bfHi = bFixedHi & bWallHi & (((wWallHi | bFixedHi) << 8) | (t463 >>> 24));
     const wcLo = fillNorth(wConeLo, wConeHi, ~bWallLo, ~bWallHi), wcHi = high;
     const bcLo = fillSouth(bConeLo, bConeHi, ~wWallLo, ~wWallHi), bcHi = high;
     const wStillLo = stillBishops(c.wbLo, c.wbHi, wfLo | wBoxedLo, wfHi | wBoxedHi, bKingLo | bBishLo, bKingHi | bBishHi), wStillHi = high;
@@ -2682,14 +2682,14 @@ function boxedLevel(c: Census, x: Boxes, frozenLo: number, frozenHi: number, out
     }
     const t42Lo: number = bTakeLo | bLo;
     const t42Hi: number = bTakeHi | bHi;
-    const t470 = fillSouth(t42Lo & ~bWallLo, t42Hi & ~bWallHi, ~bWallLo, ~bWallHi), t471 = high;
-    const btLo = t42Lo | (t470 >>> 8) | (t471 << 24);
-    const btHi = t42Hi | (t471 >>> 8);
+    const t472 = fillSouth(t42Lo & ~bWallLo, t42Hi & ~bWallHi, ~bWallLo, ~bWallHi), t473 = high;
+    const btLo = t42Lo | (t472 >>> 8) | (t473 << 24);
+    const btHi = t42Hi | (t473 >>> 8);
     const t43Lo: number = wTakeLo | wLo;
     const t43Hi: number = wTakeHi | wHi;
-    const t472 = fillNorth(t43Lo & ~wWallLo, t43Hi & ~wWallHi, ~wWallLo, ~wWallHi), t473 = high;
-    const wtLo = t43Lo | (t472 << 8);
-    const wtHi = t43Hi | (t473 << 8) | (t472 >>> 24);
+    const t474 = fillNorth(t43Lo & ~wWallLo, t43Hi & ~wWallHi, ~wWallLo, ~wWallHi), t475 = high;
+    const wtLo = t43Lo | (t474 << 8);
+    const wtHi = t43Hi | (t475 << 8) | (t474 >>> 24);
     changed = wcLo !== wConeLo || wcHi !== wConeHi || bcLo !== bConeLo || bcHi !== bConeHi || wfLo !== wFixedLo || wfHi !== wFixedHi || bfLo !== bFixedLo || bfHi !== bFixedHi || wLo !== wKingLo || wHi !== wKingHi || bLo !== bKingLo || bHi !== bKingHi || wbLo !== wBishLo || wbHi !== wBishHi || bbLo !== bBishLo || bbHi !== bBishHi || btLo !== bTakeLo || btHi !== bTakeHi || wtLo !== wTakeLo || wtHi !== wTakeHi;
     wConeLo = wcLo;
     wConeHi = wcHi;
@@ -2716,13 +2716,13 @@ function boxedLevel(c: Census, x: Boxes, frozenLo: number, frozenHi: number, out
   const wLastHi = wxHi & ~(bKingHi | bBishHi);
   const bLastLo = bxLo & ~(wKingLo | wBishLo);
   const bLastHi = bxHi & ~(wKingHi | wBishHi);
-  const t474: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
-  if (((bConeLo & 0x000000ff) | ((t474 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t474 >>> 24)) & bConeHi)) !== 0) {
+  const t476: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);
+  if (((bConeLo & 0x000000ff) | ((t476 << 8) & bConeLo) | (wConeHi & -0x01000000) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t476 >>> 24)) & bConeHi)) !== 0) {
     return false;
   }
-  const t475: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);   // a pawn can take one
-  const t476: number = ((bConeHi << 1) & -0x01010102) | ((bConeHi >>> 1) & 0x7f7f7f7f);
-  if ((((t475 << 8) & bxLo) | ((((((bConeLo << 1) & -0x01010102) | ((bConeLo >>> 1) & 0x7f7f7f7f)) >>> 8) | (t476 << 24)) & wxLo) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t475 >>> 24)) & bxHi) | ((t476 >>> 8) & wxHi)) !== 0) {
+  const t477: number = ((wConeLo << 1) & -0x01010102) | ((wConeLo >>> 1) & 0x7f7f7f7f);   // a pawn can take one
+  const t478: number = ((bConeHi << 1) & -0x01010102) | ((bConeHi >>> 1) & 0x7f7f7f7f);
+  if ((((t477 << 8) & bxLo) | ((((((bConeLo << 1) & -0x01010102) | ((bConeLo >>> 1) & 0x7f7f7f7f)) >>> 8) | (t478 << 24)) & wxLo) | ((((((wConeHi << 1) & -0x01010102) | ((wConeHi >>> 1) & 0x7f7f7f7f)) << 8) | (t477 >>> 24)) & bxHi) | ((t478 >>> 8) & wxHi)) !== 0) {
     return false;
   }
   if ((whiteFrozen && (wKingLo !== wkLo || wKingHi !== wkHi)) || (blackFrozen && (bKingLo !== bkLo || bKingHi !== bkHi))) {
@@ -2736,14 +2736,14 @@ function boxedLevel(c: Census, x: Boxes, frozenLo: number, frozenHi: number, out
     return false;
   }
   // does every step square stay held?
-  const t477 = stillBishops(c.wbLo, c.wbHi, wFixedLo | wLastLo, wFixedHi | wLastHi, bKingLo | bBishLo, bKingHi | bBishHi), t478 = high;
-  const t479: boolean = whiteFrozen && x.wkHolds;
-  const wHeldLo = wFixedLo | wLastLo | t477 | (t479 ? wkLo : 0);
-  const wHeldHi = wFixedHi | wLastHi | t478 | (t479 ? wkHi : 0);
-  const t480 = stillBishops(c.bbLo, c.bbHi, bFixedLo | bLastLo, bFixedHi | bLastHi, wKingLo | wBishLo, wKingHi | wBishHi), t481 = high;
-  const t482: boolean = blackFrozen && x.bkHolds;
-  const bHeldLo = bFixedLo | bLastLo | t480 | (t482 ? bkLo : 0);
-  const bHeldHi = bFixedHi | bLastHi | t481 | (t482 ? bkHi : 0);
+  const t479 = stillBishops(c.wbLo, c.wbHi, wFixedLo | wLastLo, wFixedHi | wLastHi, bKingLo | bBishLo, bKingHi | bBishHi), t480 = high;
+  const t481: boolean = whiteFrozen && x.wkHolds;
+  const wHeldLo = wFixedLo | wLastLo | t479 | (t481 ? wkLo : 0);
+  const wHeldHi = wFixedHi | wLastHi | t480 | (t481 ? wkHi : 0);
+  const t482 = stillBishops(c.bbLo, c.bbHi, bFixedLo | bLastLo, bFixedHi | bLastHi, wKingLo | wBishLo, wKingHi | wBishHi), t483 = high;
+  const t484: boolean = blackFrozen && x.bkHolds;
+  const bHeldLo = bFixedLo | bLastLo | t482 | (t484 ? bkLo : 0);
+  const bHeldHi = bFixedHi | bLastHi | t483 | (t484 ? bkHi : 0);
   if (((x.wStepsLo & ~wHeldLo) | (x.bStepsLo & ~bHeldLo) | (x.wStepsHi & ~wHeldHi) | (x.bStepsHi & ~bHeldHi)) !== 0) {
     return false;
   }
@@ -2778,7 +2778,7 @@ const BOXED_TEST_X = new Boxes();
 const BOXED_TEST_C = new Census();
 const BOXED_TEST_S = new Reach();
 function boxedTest(b: Int32Array, side: number, castling: number, ask: number): number {
-  let t483: number, t484: number, t490: number, t491: number, t492: number, t493: number, t494: number;
+  let t485: number, t486: number, t492: number, t493: number, t494: number, t495: number, t496: number;
   const wkLo = b[20];
   const wkHi = b[21];
   const bkLo = b[4];
@@ -2791,17 +2791,17 @@ function boxedTest(b: Int32Array, side: number, castling: number, ask: number): 
   BOXED_TEST_X.bxHi = b[9] | b[11] | b[7];
   // A frozen king may hold a step only without a castling right left, and not where a castling leaves
   // it beside its rook (the tests are not asked after a castling).
-  BOXED_TEST_X.wkHolds = (castling & 3) === 0 && (t483 = wkLo & 4, ((b[26] & (((wkLo & 0x00000040) >>> 1) | (t483 << 1))) | (b[27] & (t483 >>> 31))) === 0);
-  BOXED_TEST_X.bkHolds = (castling & 12) === 0 && (t484 = bkHi & 0x40000000, ((b[10] & (t484 << 31)) | (b[11] & ((t484 >>> 1) | ((bkHi & 0x04000000) << 1)))) === 0);
-  const t485 = boxedSteps(b[24], b[25], b[26], b[27], b[22], b[23], b[16] & ~(BOXED_TEST_X.wkHolds ? noneLo : wkLo), b[17] & ~(BOXED_TEST_X.wkHolds ? noneHi : wkHi)), t486 = high;
-  BOXED_TEST_X.wStepsLo = t485;
-  BOXED_TEST_X.wStepsHi = t486;
+  BOXED_TEST_X.wkHolds = (castling & 3) === 0 && (t485 = wkLo & 4, ((b[26] & (((wkLo & 0x00000040) >>> 1) | (t485 << 1))) | (b[27] & (t485 >>> 31))) === 0);
+  BOXED_TEST_X.bkHolds = (castling & 12) === 0 && (t486 = bkHi & 0x40000000, ((b[10] & (t486 << 31)) | (b[11] & ((t486 >>> 1) | ((bkHi & 0x04000000) << 1)))) === 0);
+  const t487 = boxedSteps(b[24], b[25], b[26], b[27], b[22], b[23], b[16] & ~(BOXED_TEST_X.wkHolds ? noneLo : wkLo), b[17] & ~(BOXED_TEST_X.wkHolds ? noneHi : wkHi)), t488 = high;
+  BOXED_TEST_X.wStepsLo = t487;
+  BOXED_TEST_X.wStepsHi = t488;
   if ((BOXED_TEST_X.wxLo | BOXED_TEST_X.wxHi) !== 0 && (BOXED_TEST_X.wStepsLo | BOXED_TEST_X.wStepsHi) === 0) {
     return 0;
   }
-  const t487 = boxedSteps(b[8], b[9], b[10], b[11], b[6], b[7], b[0] & ~(BOXED_TEST_X.bkHolds ? noneLo : bkLo), b[1] & ~(BOXED_TEST_X.bkHolds ? noneHi : bkHi)), t488 = high;
-  BOXED_TEST_X.bStepsLo = t487;
-  BOXED_TEST_X.bStepsHi = t488;
+  const t489 = boxedSteps(b[8], b[9], b[10], b[11], b[6], b[7], b[0] & ~(BOXED_TEST_X.bkHolds ? noneLo : bkLo), b[1] & ~(BOXED_TEST_X.bkHolds ? noneHi : bkHi)), t490 = high;
+  BOXED_TEST_X.bStepsLo = t489;
+  BOXED_TEST_X.bStepsHi = t490;
   if ((BOXED_TEST_X.bxLo | BOXED_TEST_X.bxHi) !== 0 && (BOXED_TEST_X.bStepsLo | BOXED_TEST_X.bStepsHi) === 0) {
     return 0;
   }
@@ -2816,25 +2816,25 @@ function boxedTest(b: Int32Array, side: number, castling: number, ask: number): 
       break;
     }
     if (i === 0) {
-      t490 = 0;
-      t491 = 0;
+      t492 = 0;
+      t493 = 0;
     } else {
-      const t489: boolean = i === 1;
-      t490 = t489 ? wkLo : bkLo;
-      t491 = t489 ? wkHi : bkHi;
+      const t491: boolean = i === 1;
+      t492 = t491 ? wkLo : bkLo;
+      t493 = t491 ? wkHi : bkHi;
     }
-    const frozenLo = t490;
-    const frozenHi = t491;
+    const frozenLo = t492;
+    const frozenHi = t493;
     if (i === 1) {
-      t492 = BOXED_TEST_X.wxLo | BOXED_TEST_C.wbLo;
-      t493 = BOXED_TEST_X.wxHi | BOXED_TEST_C.wbHi;
+      t494 = BOXED_TEST_X.wxLo | BOXED_TEST_C.wbLo;
+      t495 = BOXED_TEST_X.wxHi | BOXED_TEST_C.wbHi;
     } else {
-      t492 = BOXED_TEST_X.bxLo | BOXED_TEST_C.bbLo;
-      t493 = BOXED_TEST_X.bxHi | BOXED_TEST_C.bbHi;
+      t494 = BOXED_TEST_X.bxLo | BOXED_TEST_C.bbLo;
+      t495 = BOXED_TEST_X.bxHi | BOXED_TEST_C.bbHi;
     }
-    const ownLo = t492;
-    const ownHi = t493;
-    if ((frozenLo | frozenHi) !== 0 && (t494 = lsb(frozenLo, frozenHi) << 1, ((kingFrom[t494] & ~(heldLo | ownLo)) | (kingFrom[t494 | 1] & ~(heldHi | ownHi))) !== 0)) {
+    const ownLo = t494;
+    const ownHi = t495;
+    if ((frozenLo | frozenHi) !== 0 && (t496 = lsb(frozenLo, frozenHi) << 1, ((kingFrom[t496] & ~(heldLo | ownLo)) | (kingFrom[t496 | 1] & ~(heldHi | ownHi))) !== 0)) {
       continue;
     }
     if (boxedLevel(BOXED_TEST_C, BOXED_TEST_X, frozenLo, frozenHi, BOXED_TEST_S)) {
@@ -2847,96 +2847,96 @@ function boxedTest(b: Int32Array, side: number, castling: number, ask: number): 
 // The stuck mater: with the side asked about to move, whatever it plays, the mater (kings and pawns only) has
 // no legal move at its next turn. Then the game ends there, and not with the mate of the side asked about.
 function materStuck(b: Int32Array, flagged: number): boolean {
-  let t499: number, t500: number, t501: number, t502: number, t503: number, t504: number, t505: number;
-  let t506: number, t509: number, t510: number, t514: number, t515: number, t520: number, t521: number;
-  let t522: number, t523: number;
+  let t501: number, t502: number, t503: number, t504: number, t505: number, t506: number, t507: number;
+  let t508: number, t511: number, t512: number, t516: number, t517: number, t522: number, t523: number;
+  let t524: number, t525: number;
   const mater = flagged ^ WHITE;
   const white = flagged === WHITE;
-  const t495: number = (flagged | PAWN) << 1;
-  const pawnsLo = b[t495];
-  const pawnsHi = b[t495 | 1];
-  const t496: number = (flagged | KING) << 1;
-  const kingLo = b[t496];
-  const kingHi = b[t496 | 1];
-  const t497: number = (mater | PAWN) << 1;
-  const enemyPawnsLo = b[t497];
-  const enemyPawnsHi = b[t497 | 1];
-  const t498: number = (mater | KING) << 1;
-  const enemyKingLo = b[t498];
-  const enemyKingHi = b[t498 | 1];
+  const t497: number = (flagged | PAWN) << 1;
+  const pawnsLo = b[t497];
+  const pawnsHi = b[t497 | 1];
+  const t498: number = (flagged | KING) << 1;
+  const kingLo = b[t498];
+  const kingHi = b[t498 | 1];
+  const t499: number = (mater | PAWN) << 1;
+  const enemyPawnsLo = b[t499];
+  const enemyPawnsHi = b[t499 | 1];
+  const t500: number = (mater | KING) << 1;
+  const enemyKingLo = b[t500];
+  const enemyKingHi = b[t500 | 1];
   const occLo = pawnsLo | kingLo | enemyPawnsLo | enemyKingLo;
   const occHi = pawnsHi | kingHi | enemyPawnsHi | enemyKingHi;
   if (white) {
-    t499 = pawnsLo << 8;
-    t500 = (pawnsHi << 8) | (pawnsLo >>> 24);
+    t501 = pawnsLo << 8;
+    t502 = (pawnsHi << 8) | (pawnsLo >>> 24);
   } else {
-    t499 = (pawnsLo >>> 8) | (pawnsHi << 24);
-    t500 = pawnsHi >>> 8;
+    t501 = (pawnsLo >>> 8) | (pawnsHi << 24);
+    t502 = pawnsHi >>> 8;
   }
-  const upLo = t499;
-  const upHi = t500;
+  const upLo = t501;
+  const upHi = t502;
   if (!white) {
-    t501 = enemyPawnsLo << 8;
-    t502 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
+    t503 = enemyPawnsLo << 8;
+    t504 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
   } else {
-    t501 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
-    t502 = enemyPawnsHi >>> 8;
+    t503 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
+    t504 = enemyPawnsHi >>> 8;
   }
-  const enemyUpLo = t501;
-  const enemyUpHi = t502;
+  const enemyUpLo = t503;
+  const enemyUpHi = t504;
   if (((enemyUpLo & ~occLo) | (enemyUpHi & ~occHi)) !== 0 && ((upLo & ~occLo) | (upHi & ~occHi)) !== 0) {
     return false;
   }
   if (white) {
     const t47Lo: number = pawnsLo << 8;
     const t47Hi: number = (pawnsHi << 8) | (pawnsLo >>> 24);
-    t503 = ((t47Lo << 1) & -0x01010102) | ((t47Lo >>> 1) & 0x7f7f7f7f);
-    t504 = ((t47Hi << 1) & -0x01010102) | ((t47Hi >>> 1) & 0x7f7f7f7f);
+    t505 = ((t47Lo << 1) & -0x01010102) | ((t47Lo >>> 1) & 0x7f7f7f7f);
+    t506 = ((t47Hi << 1) & -0x01010102) | ((t47Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t48Lo: number = (pawnsLo >>> 8) | (pawnsHi << 24);
     const t48Hi: number = pawnsHi >>> 8;
-    t503 = ((t48Lo << 1) & -0x01010102) | ((t48Lo >>> 1) & 0x7f7f7f7f);
-    t504 = ((t48Hi << 1) & -0x01010102) | ((t48Hi >>> 1) & 0x7f7f7f7f);
+    t505 = ((t48Lo << 1) & -0x01010102) | ((t48Lo >>> 1) & 0x7f7f7f7f);
+    t506 = ((t48Hi << 1) & -0x01010102) | ((t48Hi >>> 1) & 0x7f7f7f7f);
   }
-  const hitsLo = t503;
-  const hitsHi = t504;
+  const hitsLo = t505;
+  const hitsHi = t506;
   if (!white) {
     const t49Lo: number = enemyPawnsLo << 8;
     const t49Hi: number = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
-    t505 = ((t49Lo << 1) & -0x01010102) | ((t49Lo >>> 1) & 0x7f7f7f7f);
-    t506 = ((t49Hi << 1) & -0x01010102) | ((t49Hi >>> 1) & 0x7f7f7f7f);
+    t507 = ((t49Lo << 1) & -0x01010102) | ((t49Lo >>> 1) & 0x7f7f7f7f);
+    t508 = ((t49Hi << 1) & -0x01010102) | ((t49Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t50Lo: number = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
     const t50Hi: number = enemyPawnsHi >>> 8;
-    t505 = ((t50Lo << 1) & -0x01010102) | ((t50Lo >>> 1) & 0x7f7f7f7f);
-    t506 = ((t50Hi << 1) & -0x01010102) | ((t50Hi >>> 1) & 0x7f7f7f7f);
+    t507 = ((t50Lo << 1) & -0x01010102) | ((t50Lo >>> 1) & 0x7f7f7f7f);
+    t508 = ((t50Hi << 1) & -0x01010102) | ((t50Hi >>> 1) & 0x7f7f7f7f);
   }
-  const enemyHitsLo = t505;
-  const enemyHitsHi = t506;
+  const enemyHitsLo = t507;
+  const enemyHitsHi = t508;
   if (((hitsLo & (enemyPawnsLo | enemyKingLo)) | (hitsHi & (enemyPawnsHi | enemyKingHi))) !== 0) {
     return false;   // a capture is left
   }
   const oneLo = upLo & ~occLo;
   const oneHi = upHi & ~occHi;
   if (white) {
-    const t507: number = oneLo & 0x00ff0000;
-    t509 = t507 << 8;
-    t510 = t507 >>> 24;
+    const t509: number = oneLo & 0x00ff0000;
+    t511 = t509 << 8;
+    t512 = t509 >>> 24;
   } else {
-    const t508: number = oneHi & 0x0000ff00;
-    t509 = t508 << 24;
-    t510 = t508 >>> 8;
+    const t510: number = oneHi & 0x0000ff00;
+    t511 = t510 << 24;
+    t512 = t510 >>> 8;
   }
-  const twoLo = t509 & ~occLo;
-  const twoHi = t510 & ~occHi;
+  const twoLo = t511 & ~occLo;
+  const twoHi = t512 & ~occHi;
   const pushesLo = oneLo | twoLo;
   const pushesHi = oneHi | twoHi;
-  const t511: number = lsb(enemyKingLo, enemyKingHi) << 1;
-  const nearLo = kingFrom[t511];
-  const nearHi = kingFrom[t511 | 1];
-  const t512: number = lsb(kingLo, kingHi) << 1;
-  const stepsLo = kingFrom[t512] & ~pawnsLo & ~enemyHitsLo & ~nearLo;
-  const stepsHi = kingFrom[t512 | 1] & ~pawnsHi & ~enemyHitsHi & ~nearHi;
+  const t513: number = lsb(enemyKingLo, enemyKingHi) << 1;
+  const nearLo = kingFrom[t513];
+  const nearHi = kingFrom[t513 | 1];
+  const t514: number = lsb(kingLo, kingHi) << 1;
+  const stepsLo = kingFrom[t514] & ~pawnsLo & ~enemyHitsLo & ~nearLo;
+  const stepsHi = kingFrom[t514 | 1] & ~pawnsHi & ~enemyHitsHi & ~nearHi;
   const check = ((kingLo & enemyHitsLo) | (kingHi & enemyHitsHi)) !== 0;
   if (check && (stepsLo | stepsHi) === 0) {
     return false;   // mated now
@@ -2946,53 +2946,53 @@ function materStuck(b: Int32Array, flagged: number): boolean {
     return true;   // stalemate now
   }
   if (stays) {   // next to the king wherever it goes
-    const t513: number = lsb(kingLo, kingHi) << 1;
-    t514 = kingFrom[t513];
-    t515 = kingFrom[t513 | 1];
+    const t515: number = lsb(kingLo, kingHi) << 1;
+    t516 = kingFrom[t515];
+    t517 = kingFrom[t515 | 1];
   } else {
-    t514 = -1;
-    t515 = -1;
+    t516 = -1;
+    t517 = -1;
   }
-  let coveredLo: number = t514;
-  let coveredHi: number = t515;
+  let coveredLo: number = t516;
+  let coveredHi: number = t517;
   let mLo: number = stepsLo;
   let mHi: number = stepsHi;
   while ((mLo | mHi) !== 0) {
-    const t516: number = lsb(mLo, mHi) << 1;
-    coveredLo &= kingFrom[t516];
-    coveredHi &= kingFrom[t516 | 1];
+    const t518: number = lsb(mLo, mHi) << 1;
+    coveredLo &= kingFrom[t518];
+    coveredHi &= kingFrom[t518 | 1];
     if (mLo !== 0) mLo &= mLo - 1; else mHi &= mHi - 1;
   }
-  const t517: boolean = (stepsLo | stepsHi) === 0;   // a pawn may be freed
-  if (((enemyUpLo & ~(pawnsLo | enemyPawnsLo | enemyKingLo | (t517 ? kingLo : 0))) | (enemyUpHi & ~(pawnsHi | enemyPawnsHi | enemyKingHi | (t517 ? kingHi : 0)))) !== 0) {
+  const t519: boolean = (stepsLo | stepsHi) === 0;   // a pawn may be freed
+  if (((enemyUpLo & ~(pawnsLo | enemyPawnsLo | enemyKingLo | (t519 ? kingLo : 0))) | (enemyUpHi & ~(pawnsHi | enemyPawnsHi | enemyKingHi | (t519 ? kingHi : 0)))) !== 0) {
     return false;
   }
   if (((enemyHitsLo & pawnsLo) | (enemyHitsHi & pawnsHi)) !== 0) {
     return false;   // or take one
   }
   if (!white) {   // these pawns keep their attacks
-    const t518: number = upLo & occLo;
-    t520 = t518 << 8;
-    t521 = ((upHi & occHi) << 8) | (t518 >>> 24);
+    const t520: number = upLo & occLo;
+    t522 = t520 << 8;
+    t523 = ((upHi & occHi) << 8) | (t520 >>> 24);
   } else {
-    const t519: number = upHi & occHi;
-    t520 = ((upLo & occLo) >>> 8) | (t519 << 24);
-    t521 = t519 >>> 8;
+    const t521: number = upHi & occHi;
+    t522 = ((upLo & occLo) >>> 8) | (t521 << 24);
+    t523 = t521 >>> 8;
   }
-  const blockedLo = pawnsLo & t520;
-  const blockedHi = pawnsHi & t521;
+  const blockedLo = pawnsLo & t522;
+  const blockedHi = pawnsHi & t523;
   if (white) {
     const t51Lo: number = blockedLo << 8;
     const t51Hi: number = (blockedHi << 8) | (blockedLo >>> 24);
-    t522 = ((t51Lo << 1) & -0x01010102) | ((t51Lo >>> 1) & 0x7f7f7f7f);
-    t523 = ((t51Hi << 1) & -0x01010102) | ((t51Hi >>> 1) & 0x7f7f7f7f);
+    t524 = ((t51Lo << 1) & -0x01010102) | ((t51Lo >>> 1) & 0x7f7f7f7f);
+    t525 = ((t51Hi << 1) & -0x01010102) | ((t51Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t52Lo: number = (blockedLo >>> 8) | (blockedHi << 24);
     const t52Hi: number = blockedHi >>> 8;
-    t522 = ((t52Lo << 1) & -0x01010102) | ((t52Lo >>> 1) & 0x7f7f7f7f);
-    t523 = ((t52Hi << 1) & -0x01010102) | ((t52Hi >>> 1) & 0x7f7f7f7f);
+    t524 = ((t52Lo << 1) & -0x01010102) | ((t52Lo >>> 1) & 0x7f7f7f7f);
+    t525 = ((t52Hi << 1) & -0x01010102) | ((t52Hi >>> 1) & 0x7f7f7f7f);
   }
-  if (((nearLo & ~(enemyPawnsLo | t522 | coveredLo)) | (nearHi & ~(enemyPawnsHi | t523 | coveredHi))) !== 0) {
+  if (((nearLo & ~(enemyPawnsLo | t524 | coveredLo)) | (nearHi & ~(enemyPawnsHi | t525 | coveredHi))) !== 0) {
     return false;
   }
   if (((pushesLo & (enemyHitsLo | nearLo)) | (pushesHi & (enemyHitsHi | nearHi))) !== 0) {
@@ -3002,121 +3002,114 @@ function materStuck(b: Int32Array, flagged: number): boolean {
   return ((twoLo & (((enemyPawnsLo << 1) & -0x01010102) | ((enemyPawnsLo >>> 1) & 0x7f7f7f7f))) | (twoHi & (((enemyPawnsHi << 1) & -0x01010102) | ((enemyPawnsHi >>> 1) & 0x7f7f7f7f)))) === 0;
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 function forcedStep(b: Int32Array, side: number, after: Int32Array): boolean {
-  let t527: number, t528: number, t530: number, t531: number, t534: number, t535: number, t57Lo: number;
+  let t529: number, t530: number, t532: number, t533: number, t536: number, t537: number, t57Lo: number;
   let t57Hi: number, t58Lo: number, t58Hi: number;
   const them = side ^ WHITE;
   const white = side === WHITE;
-  const t524: number = (side | KING) << 1;
-  const kingLo = b[t524];
-  const kingHi = b[t524 | 1];
-  const t525: number = (side | PAWN) << 1;
-  const ownLo = b[t525];
-  const ownHi = b[t525 | 1];
-  const t526: number = (them | PAWN) << 1;
-  const enemiesLo = b[t526];
-  const enemiesHi = b[t526 | 1];
+  const t526: number = (side | KING) << 1;
+  const kingLo = b[t526];
+  const kingHi = b[t526 | 1];
+  const t527: number = (side | PAWN) << 1;
+  const ownLo = b[t527];
+  const ownHi = b[t527 | 1];
+  const t528: number = (them | PAWN) << 1;
+  const enemiesLo = b[t528];
+  const enemiesHi = b[t528 | 1];
   if (white) {
     const t53Lo: number = kingLo << 8;
     const t53Hi: number = (kingHi << 8) | (kingLo >>> 24);
-    t527 = ((t53Lo << 1) & -0x01010102) | ((t53Lo >>> 1) & 0x7f7f7f7f);
-    t528 = ((t53Hi << 1) & -0x01010102) | ((t53Hi >>> 1) & 0x7f7f7f7f);
+    t529 = ((t53Lo << 1) & -0x01010102) | ((t53Lo >>> 1) & 0x7f7f7f7f);
+    t530 = ((t53Hi << 1) & -0x01010102) | ((t53Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t54Lo: number = (kingLo >>> 8) | (kingHi << 24);
     const t54Hi: number = kingHi >>> 8;
-    t527 = ((t54Lo << 1) & -0x01010102) | ((t54Lo >>> 1) & 0x7f7f7f7f);
-    t528 = ((t54Hi << 1) & -0x01010102) | ((t54Hi >>> 1) & 0x7f7f7f7f);
+    t529 = ((t54Lo << 1) & -0x01010102) | ((t54Lo >>> 1) & 0x7f7f7f7f);
+    t530 = ((t54Hi << 1) & -0x01010102) | ((t54Hi >>> 1) & 0x7f7f7f7f);
   }
-  const checkingLo = t527 & enemiesLo;
-  const checkingHi = t528 & enemiesHi;
-  if ((checkingLo | checkingHi) === 0) {
-    return false;
-  }
-  const t529: number = lsb(kingLo, kingHi) << 1;
+  const checkingLo = t529 & enemiesLo;
+  const checkingHi = t530 & enemiesHi;
+  const t531: number = lsb(kingLo, kingHi) << 1;
   if (!white) {
     const t55Lo: number = enemiesLo << 8;
     const t55Hi: number = (enemiesHi << 8) | (enemiesLo >>> 24);
-    t530 = ((t55Lo << 1) & -0x01010102) | ((t55Lo >>> 1) & 0x7f7f7f7f);
-    t531 = ((t55Hi << 1) & -0x01010102) | ((t55Hi >>> 1) & 0x7f7f7f7f);
+    t532 = ((t55Lo << 1) & -0x01010102) | ((t55Lo >>> 1) & 0x7f7f7f7f);
+    t533 = ((t55Hi << 1) & -0x01010102) | ((t55Hi >>> 1) & 0x7f7f7f7f);
   } else {
     const t56Lo: number = (enemiesLo >>> 8) | (enemiesHi << 24);
     const t56Hi: number = enemiesHi >>> 8;
-    t530 = ((t56Lo << 1) & -0x01010102) | ((t56Lo >>> 1) & 0x7f7f7f7f);
-    t531 = ((t56Hi << 1) & -0x01010102) | ((t56Hi >>> 1) & 0x7f7f7f7f);
+    t532 = ((t56Lo << 1) & -0x01010102) | ((t56Lo >>> 1) & 0x7f7f7f7f);
+    t533 = ((t56Hi << 1) & -0x01010102) | ((t56Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t532: number = (them | KING) << 1;
-  const t533: number = lsb(b[t532], b[t532 | 1]) << 1;
-  const stepLo = kingFrom[t529] & ~ownLo & ~t530 & ~kingFrom[t533];
-  const stepHi = kingFrom[t529 | 1] & ~ownHi & ~t531 & ~kingFrom[t533 | 1];
-  if ((stepLo | stepHi) === 0 || ((stepLo & (stepLo - 1)) | (stepLo !== 0 ? stepHi : stepHi & (stepHi - 1))) !== 0 || ((!white ? (t57Lo = checkingLo << 8, t57Hi = (checkingHi << 8) | (checkingLo >>> 24), t534 = ((t57Lo << 1) & -0x01010102) | ((t57Lo >>> 1) & 0x7f7f7f7f), t535 = ((t57Hi << 1) & -0x01010102) | ((t57Hi >>> 1) & 0x7f7f7f7f)) : (t58Lo = (checkingLo >>> 8) | (checkingHi << 24), t58Hi = checkingHi >>> 8, t534 = ((t58Lo << 1) & -0x01010102) | ((t58Lo >>> 1) & 0x7f7f7f7f), t535 = ((t58Hi << 1) & -0x01010102) | ((t58Hi >>> 1) & 0x7f7f7f7f))), ((t534 & ownLo) | (t535 & ownHi)) !== 0)) {
+  const t534: number = (them | KING) << 1;
+  const t535: number = lsb(b[t534], b[t534 | 1]) << 1;
+  const stepLo = kingFrom[t531] & ~ownLo & ~t532 & ~kingFrom[t535];
+  const stepHi = kingFrom[t531 | 1] & ~ownHi & ~t533 & ~kingFrom[t535 | 1];
+  if ((stepLo | stepHi) === 0 || ((stepLo & (stepLo - 1)) | (stepLo !== 0 ? stepHi : stepHi & (stepHi - 1))) !== 0 || ((!white ? (t57Lo = checkingLo << 8, t57Hi = (checkingHi << 8) | (checkingLo >>> 24), t536 = ((t57Lo << 1) & -0x01010102) | ((t57Lo >>> 1) & 0x7f7f7f7f), t537 = ((t57Hi << 1) & -0x01010102) | ((t57Hi >>> 1) & 0x7f7f7f7f)) : (t58Lo = (checkingLo >>> 8) | (checkingHi << 24), t58Hi = checkingHi >>> 8, t536 = ((t58Lo << 1) & -0x01010102) | ((t58Lo >>> 1) & 0x7f7f7f7f), t537 = ((t58Hi << 1) & -0x01010102) | ((t58Hi >>> 1) & 0x7f7f7f7f))), ((t536 & ownLo) | (t537 & ownHi)) !== 0)) {
     return false;
   }
   for (let i = 0; i < 16; i++) {
-    const t536: number = i << 1;
-    const t537: number = i << 1;
-    after[t536] = b[t537];
-    after[t536 | 1] = b[t537 | 1];
+    const t538: number = i << 1;
+    const t539: number = i << 1;
+    after[t538] = b[t539];
+    after[t538 | 1] = b[t539 | 1];
   }
-  const t538: number = (side | KING) << 1;
-  after[t538] = stepLo;
-  after[t538 | 1] = stepHi;
-  const t539: number = side << 1;
-  const t540: number = side << 1;
-  after[t539] = (b[t540] & ~kingLo) | stepLo;
-  after[t539 | 1] = (b[t540 | 1] & ~kingHi) | stepHi;
-  const t541: number = (them | PAWN) << 1;
-  after[t541] = enemiesLo & ~stepLo;
-  after[t541 | 1] = enemiesHi & ~stepHi;
-  const t542: number = them << 1;
-  const t543: number = them << 1;
-  after[t542] = b[t543] & ~stepLo;
-  after[t542 | 1] = b[t543 | 1] & ~stepHi;
+  const t540: number = (side | KING) << 1;
+  after[t540] = stepLo;
+  after[t540 | 1] = stepHi;
+  const t541: number = side << 1;
+  const t542: number = side << 1;
+  after[t541] = (b[t542] & ~kingLo) | stepLo;
+  after[t541 | 1] = (b[t542 | 1] & ~kingHi) | stepHi;
+  const t543: number = (them | PAWN) << 1;
+  after[t543] = enemiesLo & ~stepLo;
+  after[t543 | 1] = enemiesHi & ~stepHi;
+  const t544: number = them << 1;
+  const t545: number = them << 1;
+  after[t544] = b[t545] & ~stepLo;
+  after[t544 | 1] = b[t545 | 1] & ~stepHi;
   return true;
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+const ONE_LEVEL_S = new Reach();
+function oneLevel(c: Census, gapsLo: number, gapsHi: number, frozenLo: number, frozenHi: number, open: number): number {
+  if ((gapsLo | gapsHi) !== 0) {
+    return open & ~pairsLevel(c, gapsLo, gapsHi, count(gapsLo, gapsHi), frozenLo, frozenHi, open);
+  }
+  if (!lockLevel(c, frozenLo, frozenHi, ONE_LEVEL_S)) {
+    return open;
+  }
+  return netLeaksTo(c, ONE_LEVEL_S, open);
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 const SIMPLE_TEST_C = new Census();
-const SIMPLE_TEST_S = new Reach();
 function simpleTest(b: Int32Array, side: number, ask: number): number {
-  let t545: number, t546: number, t547: number;
+  let t547: number;
   takeCensus(b, side, SIMPLE_TEST_C);
-  const t59Lo: number = (SIMPLE_TEST_C.wpLo << 8) | (SIMPLE_TEST_C.bpLo >>> 8) | (SIMPLE_TEST_C.bpHi << 24);
-  const t59Hi: number = (SIMPLE_TEST_C.wpHi << 8) | (SIMPLE_TEST_C.wpLo >>> 24) | (SIMPLE_TEST_C.bpHi >>> 8);
-  const heldLo = SIMPLE_TEST_C.wpLo | SIMPLE_TEST_C.bpLo | ((t59Lo << 1) & -0x01010102) | ((t59Lo >>> 1) & 0x7f7f7f7f);
-  const heldHi = SIMPLE_TEST_C.wpHi | SIMPLE_TEST_C.bpHi | ((t59Hi << 1) & -0x01010102) | ((t59Hi >>> 1) & 0x7f7f7f7f);
   const gapsLo = (SIMPLE_TEST_C.wpLo << 8) & ((SIMPLE_TEST_C.bpLo >>> 8) | (SIMPLE_TEST_C.bpHi << 24)) & ~(SIMPLE_TEST_C.wpLo | SIMPLE_TEST_C.bpLo);
   const gapsHi = ((SIMPLE_TEST_C.wpHi << 8) | (SIMPLE_TEST_C.wpLo >>> 24)) & (SIMPLE_TEST_C.bpHi >>> 8) & ~(SIMPLE_TEST_C.wpHi | SIMPLE_TEST_C.bpHi);
-  const pairs = (gapsLo | gapsHi) === 0 ? 0 : count(gapsLo, gapsHi);
-  let open: number = ask;
-  for (let i = 0; i < 3; i++) {
-    if (open === 0) {
-      break;
+  let open: number = oneLevel(SIMPLE_TEST_C, gapsLo, gapsHi, 0, 0, ask);
+  if (open !== 0) {
+    const t59Lo: number = (SIMPLE_TEST_C.wpLo << 8) | (SIMPLE_TEST_C.bpLo >>> 8) | (SIMPLE_TEST_C.bpHi << 24);
+    const t59Hi: number = (SIMPLE_TEST_C.wpHi << 8) | (SIMPLE_TEST_C.wpLo >>> 24) | (SIMPLE_TEST_C.bpHi >>> 8);
+    const heldLo = SIMPLE_TEST_C.wpLo | SIMPLE_TEST_C.bpLo | ((t59Lo << 1) & -0x01010102) | ((t59Lo >>> 1) & 0x7f7f7f7f);
+    const heldHi = SIMPLE_TEST_C.wpHi | SIMPLE_TEST_C.bpHi | ((t59Hi << 1) & -0x01010102) | ((t59Hi >>> 1) & 0x7f7f7f7f);
+    const t546: number = lsb(SIMPLE_TEST_C.wkLo, SIMPLE_TEST_C.wkHi) << 1;
+    if (((kingFrom[t546] & ~heldLo) | (kingFrom[t546 | 1] & ~heldHi)) === 0) {
+      open = oneLevel(SIMPLE_TEST_C, gapsLo, gapsHi, SIMPLE_TEST_C.wkLo, SIMPLE_TEST_C.wkHi, open);
     }
-    if (i === 0) {
-      t545 = 0;
-      t546 = 0;
-    } else {
-      const t544: boolean = i === 1;
-      t545 = t544 ? SIMPLE_TEST_C.wkLo : SIMPLE_TEST_C.bkLo;
-      t546 = t544 ? SIMPLE_TEST_C.wkHi : SIMPLE_TEST_C.bkHi;
+    if (open !== 0 && (t547 = lsb(SIMPLE_TEST_C.bkLo, SIMPLE_TEST_C.bkHi) << 1, ((kingFrom[t547] & ~heldLo) | (kingFrom[t547 | 1] & ~heldHi)) === 0)) {
+      open = oneLevel(SIMPLE_TEST_C, gapsLo, gapsHi, SIMPLE_TEST_C.bkLo, SIMPLE_TEST_C.bkHi, open);
     }
-    const frozenLo = t545;
-    const frozenHi = t546;
-    if ((frozenLo | frozenHi) !== 0 && (t547 = lsb(frozenLo, frozenHi) << 1, ((kingFrom[t547] & ~heldLo) | (kingFrom[t547 | 1] & ~heldHi)) !== 0)) {
-      continue;
+    if ((open & (side === WHITE ? ASK_WHITE : ASK_BLACK)) !== 0 && (SIMPLE_TEST_C.wbLo | SIMPLE_TEST_C.bbLo | SIMPLE_TEST_C.wbHi | SIMPLE_TEST_C.bbHi) === 0 && materStuck(b, side)) {
+      open &= ~(side === WHITE ? ASK_WHITE : ASK_BLACK);
     }
-    if (pairs > 0) {
-      open &= ~pairsLevel(SIMPLE_TEST_C, gapsLo, gapsHi, pairs, frozenLo, frozenHi, open);
-    } else {
-      if (lockLevel(SIMPLE_TEST_C, frozenLo, frozenHi, SIMPLE_TEST_S)) {
-        open = netLeaksTo(SIMPLE_TEST_C, SIMPLE_TEST_S, open);
-      }
-    }
-  }
-  if ((open & (side === WHITE ? ASK_WHITE : ASK_BLACK)) !== 0 && (SIMPLE_TEST_C.wbLo | SIMPLE_TEST_C.bbLo | SIMPLE_TEST_C.wbHi | SIMPLE_TEST_C.bbHi) === 0 && materStuck(b, side)) {
-    open &= ~(side === WHITE ? ASK_WHITE : ASK_BLACK);
   }
   return ask & ~open;
 }
@@ -3124,6 +3117,8 @@ function simpleTest(b: Int32Array, side: number, ask: number): number {
 // The lock detector on bitboards with no en passant square: of the sides in ask, those it proves.
 const LOCK_BOARD_AFTER = new Int32Array(32);
 function lockBoard(b: Int32Array, side: number, castling: number, ask: number): number {
+  let t552: number, t553: number, t548: number, t549: number, t60Lo: number, t60Hi: number, t550: number;
+  let t551: number, t61Lo: number, t61Hi: number, t554: number;
   const bishopsLo = b[28] | b[12];
   const bishopsHi = b[29] | b[13];
   const simpleLo = b[18] | b[2] | b[20] | b[4] | bishopsLo;
@@ -3131,7 +3126,7 @@ function lockBoard(b: Int32Array, side: number, castling: number, ask: number): 
   if ((b[16] | b[0]) !== simpleLo || (b[17] | b[1]) !== simpleHi) {
     return rookOrQueenFree(b) ? 0 : boxedTest(b, side, castling, ask);
   }
-  if ((bishopsLo | bishopsHi) === 0) {
+  if ((bishopsLo | bishopsHi) === 0 && ((side === WHITE ? (t548 = (side | KING) << 1, t549 = b[t548], t60Lo = t549 << 8, t60Hi = (b[t548 | 1] << 8) | (t549 >>> 24), t552 = ((t60Lo << 1) & -0x01010102) | ((t60Lo >>> 1) & 0x7f7f7f7f), t553 = ((t60Hi << 1) & -0x01010102) | ((t60Hi >>> 1) & 0x7f7f7f7f)) : (t550 = (side | KING) << 1, t551 = b[t550 | 1], t61Lo = (b[t550] >>> 8) | (t551 << 24), t61Hi = t551 >>> 8, t552 = ((t61Lo << 1) & -0x01010102) | ((t61Lo >>> 1) & 0x7f7f7f7f), t553 = ((t61Hi << 1) & -0x01010102) | ((t61Hi >>> 1) & 0x7f7f7f7f))), t554 = ((side ^ WHITE) | PAWN) << 1, ((t552 & b[t554]) | (t553 & b[t554 | 1])) !== 0)) {
     if (forcedStep(b, side, LOCK_BOARD_AFTER)) {
       return simpleTest(LOCK_BOARD_AFTER, side ^ WHITE, ask);
     }
@@ -3177,79 +3172,79 @@ function staticTests(p: Position, ask: number, tests: number): number {
 // behind a double step just made (64: none). An en passant capture counts even where a pin along
 // the rank forbids it, so "none" is always right.
 function canMove(b: Int32Array, mover: number, enPassant: number): boolean {
-  let t559: number, t560: number, t565: number, t566: number, t573: number, t574: number, t578: number;
-  let t579: number, t580: number, t581: number, t584: number, t585: number, t586: number, t587: number;
-  let t589: number, t590: number, t592: number, t593: number;
+  let t566: number, t567: number, t572: number, t573: number, t580: number, t581: number, t585: number;
+  let t586: number, t587: number, t588: number, t591: number, t592: number, t593: number, t594: number;
+  let t596: number, t597: number, t599: number, t600: number;
   const other = mover ^ WHITE;
   const white = mover === WHITE;
-  const t555: number = (mover | PAWN) << 1;
-  let pawnsLo: number = b[t555];
-  let pawnsHi: number = b[t555 | 1];
-  const t556: number = (mover | KING) << 1;
-  const kingLo = b[t556];
-  const kingHi = b[t556 | 1];
+  const t562: number = (mover | PAWN) << 1;
+  let pawnsLo: number = b[t562];
+  let pawnsHi: number = b[t562 | 1];
+  const t563: number = (mover | KING) << 1;
+  const kingLo = b[t563];
+  const kingHi = b[t563 | 1];
   const occLo = b[16] | b[0];
   const occHi = b[17] | b[1];
   const k = lsb(kingLo, kingHi);
-  const t557: number = k << 1;
-  const t558: number = mover << 1;
-  const stepsLo = kingFrom[t557] & ~b[t558];
-  const stepsHi = kingFrom[t557 | 1] & ~b[t558 | 1];
-  if ((stepsLo | stepsHi) !== 0 && (t559 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t560 = high, ((stepsLo & ~t559) | (stepsHi & ~t560)) !== 0)) {
+  const t564: number = k << 1;
+  const t565: number = mover << 1;
+  const stepsLo = kingFrom[t564] & ~b[t565];
+  const stepsHi = kingFrom[t564 | 1] & ~b[t565 | 1];
+  if ((stepsLo | stepsHi) !== 0 && (t566 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t567 = high, ((stepsLo & ~t566) | (stepsHi & ~t567)) !== 0)) {
     return true;
   }
   if ((pawnsLo | pawnsHi) === 0) {
     return false;
   }
-  const t561: number = (other | BISHOP) << 1;
-  const t562: number = (other | QUEEN) << 1;
-  const bishopsLo = b[t561] | b[t562];
-  const bishopsHi = b[t561 | 1] | b[t562 | 1];
-  const t563: number = (other | ROOK) << 1;
-  const t564: number = (other | QUEEN) << 1;
-  const rooksLo = b[t563] | b[t564];
-  const rooksHi = b[t563 | 1] | b[t564 | 1];
+  const t568: number = (other | BISHOP) << 1;
+  const t569: number = (other | QUEEN) << 1;
+  const bishopsLo = b[t568] | b[t569];
+  const bishopsHi = b[t568 | 1] | b[t569 | 1];
+  const t570: number = (other | ROOK) << 1;
+  const t571: number = (other | QUEEN) << 1;
+  const rooksLo = b[t570] | b[t571];
+  const rooksHi = b[t570 | 1] | b[t571 | 1];
   if (white) {
-    const t62Lo: number = kingLo << 8;
-    const t62Hi: number = (kingHi << 8) | (kingLo >>> 24);
-    t565 = ((t62Lo << 1) & -0x01010102) | ((t62Lo >>> 1) & 0x7f7f7f7f);
-    t566 = ((t62Hi << 1) & -0x01010102) | ((t62Hi >>> 1) & 0x7f7f7f7f);
+    const t64Lo: number = kingLo << 8;
+    const t64Hi: number = (kingHi << 8) | (kingLo >>> 24);
+    t572 = ((t64Lo << 1) & -0x01010102) | ((t64Lo >>> 1) & 0x7f7f7f7f);
+    t573 = ((t64Hi << 1) & -0x01010102) | ((t64Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t63Lo: number = (kingLo >>> 8) | (kingHi << 24);
-    const t63Hi: number = kingHi >>> 8;
-    t565 = ((t63Lo << 1) & -0x01010102) | ((t63Lo >>> 1) & 0x7f7f7f7f);
-    t566 = ((t63Hi << 1) & -0x01010102) | ((t63Hi >>> 1) & 0x7f7f7f7f);
+    const t65Lo: number = (kingLo >>> 8) | (kingHi << 24);
+    const t65Hi: number = kingHi >>> 8;
+    t572 = ((t65Lo << 1) & -0x01010102) | ((t65Lo >>> 1) & 0x7f7f7f7f);
+    t573 = ((t65Hi << 1) & -0x01010102) | ((t65Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t567: number = (other | PAWN) << 1;
-  const t568: number = k << 1;
-  const t569: number = (other | KNIGHT) << 1;
-  const t570: number = bishopAt(k, occLo, occHi);
-  const t571: number = rookAt(k, occLo, occHi);
-  const checkingLo = (t565 & b[t567]) | (knightFrom[t568] & b[t569]) | (sliderFrom[t570] & bishopsLo) | (sliderFrom[t571] & rooksLo);
-  const checkingHi = (t566 & b[t567 | 1]) | (knightFrom[t568 | 1] & b[t569 | 1]) | (sliderFrom[t570 + 1] & bishopsHi) | (sliderFrom[t571 + 1] & rooksHi);
+  const t574: number = (other | PAWN) << 1;
+  const t575: number = k << 1;
+  const t576: number = (other | KNIGHT) << 1;
+  const t577: number = bishopAt(k, occLo, occHi);
+  const t578: number = rookAt(k, occLo, occHi);
+  const checkingLo = (t572 & b[t574]) | (knightFrom[t575] & b[t576]) | (sliderFrom[t577] & bishopsLo) | (sliderFrom[t578] & rooksLo);
+  const checkingHi = (t573 & b[t574 | 1]) | (knightFrom[t575 | 1] & b[t576 | 1]) | (sliderFrom[t577 + 1] & bishopsHi) | (sliderFrom[t578 + 1] & rooksHi);
   if (((checkingLo & (checkingLo - 1)) | (checkingLo !== 0 ? checkingHi : checkingHi & (checkingHi - 1))) !== 0) {
     return false;
   }
   if ((checkingLo | checkingHi) === 0) {
-    t573 = -1;
-    t574 = -1;
+    t580 = -1;
+    t581 = -1;
   } else {
-    const t572: number = ((k << 6) | lsb(checkingLo, checkingHi)) << 1;
-    t573 = between[t572] | checkingLo;
-    t574 = between[t572 | 1] | checkingHi;
+    const t579: number = ((k << 6) | lsb(checkingLo, checkingHi)) << 1;
+    t580 = between[t579] | checkingLo;
+    t581 = between[t579 | 1] | checkingHi;
   }
-  const evadeLo = t573;
-  const evadeHi = t574;
+  const evadeLo = t580;
+  const evadeHi = t581;
   let pinnedLo: number = 0;
   let pinnedHi: number = 0;
-  const t575: number = k << 1;
-  const t576: number = k << 1;
-  let snipersLo: number = (bishopOpen[t575] & bishopsLo) | (rookOpen[t576] & rooksLo);
-  let snipersHi: number = (bishopOpen[t575 | 1] & bishopsHi) | (rookOpen[t576 | 1] & rooksHi);
+  const t582: number = k << 1;
+  const t583: number = k << 1;
+  let snipersLo: number = (bishopOpen[t582] & bishopsLo) | (rookOpen[t583] & rooksLo);
+  let snipersHi: number = (bishopOpen[t582 | 1] & bishopsHi) | (rookOpen[t583 | 1] & rooksHi);
   while ((snipersLo | snipersHi) !== 0) {
-    const t577: number = ((k << 6) | lsb(snipersLo, snipersHi)) << 1;
-    const onLineLo = between[t577] & occLo;
-    const onLineHi = between[t577 | 1] & occHi;
+    const t584: number = ((k << 6) | lsb(snipersLo, snipersHi)) << 1;
+    const onLineLo = between[t584] & occLo;
+    const onLineHi = between[t584 | 1] & occHi;
     if (snipersLo !== 0) snipersLo &= snipersLo - 1; else snipersHi &= snipersHi - 1;
     if ((onLineLo | onLineHi) !== 0 && !(((onLineLo & (onLineLo - 1)) | (onLineLo !== 0 ? onLineHi : onLineHi & (onLineHi - 1))) !== 0)) {
       pinnedLo |= onLineLo & pawnsLo;
@@ -3257,70 +3252,70 @@ function canMove(b: Int32Array, mover: number, enPassant: number): boolean {
     }
   }
   if (enPassant < 64) {
-    t578 = (1 << enPassant) & ((enPassant >> 5) - 1);
-    t579 = (1 << enPassant) & -(enPassant >> 5);
+    t585 = (1 << enPassant) & ((enPassant >> 5) - 1);
+    t586 = (1 << enPassant) & -(enPassant >> 5);
   } else {
-    t578 = 0;
-    t579 = 0;
+    t585 = 0;
+    t586 = 0;
   }
-  const passantLo = t578;
-  const passantHi = t579;
+  const passantLo = t585;
+  const passantHi = t586;
   while ((pawnsLo | pawnsHi) !== 0) {
     const from = lsb(pawnsLo, pawnsHi);
     const pawnLo = (1 << from) & ((from >> 5) - 1);
     const pawnHi = (1 << from) & -(from >> 5);
     if (white) {
-      t580 = pawnLo << 8;
-      t581 = (pawnHi << 8) | (pawnLo >>> 24);
+      t587 = pawnLo << 8;
+      t588 = (pawnHi << 8) | (pawnLo >>> 24);
     } else {
-      t580 = (pawnLo >>> 8) | (pawnHi << 24);
-      t581 = pawnHi >>> 8;
+      t587 = (pawnLo >>> 8) | (pawnHi << 24);
+      t588 = pawnHi >>> 8;
     }
-    const oneLo = t580 & ~occLo;
-    const oneHi = t581 & ~occHi;
+    const oneLo = t587 & ~occLo;
+    const oneHi = t588 & ~occHi;
     if (white) {
-      const t582: number = oneLo & 0x00ff0000;
-      t584 = t582 << 8;
-      t585 = t582 >>> 24;
+      const t589: number = oneLo & 0x00ff0000;
+      t591 = t589 << 8;
+      t592 = t589 >>> 24;
     } else {
-      const t583: number = oneHi & 0x0000ff00;
-      t584 = t583 << 24;
-      t585 = t583 >>> 8;
+      const t590: number = oneHi & 0x0000ff00;
+      t591 = t590 << 24;
+      t592 = t590 >>> 8;
     }
-    const twoLo = t584 & ~occLo;
-    const twoHi = t585 & ~occHi;
+    const twoLo = t591 & ~occLo;
+    const twoHi = t592 & ~occHi;
     if (white) {
-      const t64Lo: number = pawnLo << 8;
-      const t64Hi: number = (pawnHi << 8) | (pawnLo >>> 24);
-      t586 = ((t64Lo << 1) & -0x01010102) | ((t64Lo >>> 1) & 0x7f7f7f7f);
-      t587 = ((t64Hi << 1) & -0x01010102) | ((t64Hi >>> 1) & 0x7f7f7f7f);
+      const t66Lo: number = pawnLo << 8;
+      const t66Hi: number = (pawnHi << 8) | (pawnLo >>> 24);
+      t593 = ((t66Lo << 1) & -0x01010102) | ((t66Lo >>> 1) & 0x7f7f7f7f);
+      t594 = ((t66Hi << 1) & -0x01010102) | ((t66Hi >>> 1) & 0x7f7f7f7f);
     } else {
-      const t65Lo: number = (pawnLo >>> 8) | (pawnHi << 24);
-      const t65Hi: number = pawnHi >>> 8;
-      t586 = ((t65Lo << 1) & -0x01010102) | ((t65Lo >>> 1) & 0x7f7f7f7f);
-      t587 = ((t65Hi << 1) & -0x01010102) | ((t65Hi >>> 1) & 0x7f7f7f7f);
+      const t67Lo: number = (pawnLo >>> 8) | (pawnHi << 24);
+      const t67Hi: number = pawnHi >>> 8;
+      t593 = ((t67Lo << 1) & -0x01010102) | ((t67Lo >>> 1) & 0x7f7f7f7f);
+      t594 = ((t67Hi << 1) & -0x01010102) | ((t67Hi >>> 1) & 0x7f7f7f7f);
     }
-    const hitsLo = t586;
-    const hitsHi = t587;
+    const hitsLo = t593;
+    const hitsHi = t594;
     if (((pinnedLo & pawnLo) | (pinnedHi & pawnHi)) !== 0) {
-      const t588: number = ((k << 6) | from) << 1;
-      t589 = lineOf[t588];
-      t590 = lineOf[t588 | 1];
+      const t595: number = ((k << 6) | from) << 1;
+      t596 = lineOf[t595];
+      t597 = lineOf[t595 | 1];
     } else {
-      t589 = -1;
-      t590 = -1;
+      t596 = -1;
+      t597 = -1;
     }
-    const lineLo = t589;
-    const lineHi = t590;
+    const lineLo = t596;
+    const lineHi = t597;
     const captureLo = hitsLo & passantLo & lineLo;
     const captureHi = hitsHi & passantHi & lineHi;
     if (pawnsLo !== 0) pawnsLo &= pawnsLo - 1; else pawnsHi &= pawnsHi - 1;
-    const t591: number = other << 1;
-    if ((((oneLo | twoLo | (hitsLo & b[t591])) & lineLo & evadeLo) | ((oneHi | twoHi | (hitsHi & b[t591 | 1])) & lineHi & evadeHi)) !== 0) {
+    const t598: number = other << 1;
+    if ((((oneLo | twoLo | (hitsLo & b[t598])) & lineLo & evadeLo) | ((oneHi | twoHi | (hitsHi & b[t598 | 1])) & lineHi & evadeHi)) !== 0) {
       return true;
     }
     // an en passant capture answers the check of the pawn it takes too
-    if ((captureLo | captureHi) !== 0 && ((checkingLo | checkingHi) === 0 || ((!white ? (t592 = captureLo << 8, t593 = (captureHi << 8) | (captureLo >>> 24)) : (t592 = (captureLo >>> 8) | (captureHi << 24), t593 = captureHi >>> 8)), ((t592 & checkingLo) | (evadeLo & captureLo) | (t593 & checkingHi) | (evadeHi & captureHi)) !== 0))) {
+    if ((captureLo | captureHi) !== 0 && ((checkingLo | checkingHi) === 0 || ((!white ? (t599 = captureLo << 8, t600 = (captureHi << 8) | (captureLo >>> 24)) : (t599 = (captureLo >>> 8) | (captureHi << 24), t600 = captureHi >>> 8)), ((t599 & checkingLo) | (evadeLo & captureLo) | (t600 & checkingHi) | (evadeHi & captureHi)) !== 0))) {
       return true;
     }
   }
@@ -3331,52 +3326,52 @@ function canMove(b: Int32Array, mover: number, enPassant: number): boolean {
 // a legal move? With quiet, a move that gives check counts as one that leaves it a move.
 const LEAVES_A_MOVE_AFTER = new Int32Array(32);
 function leavesAMove(b: Int32Array, side: number, from: number, to: number, kind: number, now: number, two: boolean, enPassant: boolean, quiet: boolean): boolean {
-  let t594: number, t595: number, t597: number, t598: number, t606: number, t607: number, t608: number;
+  let t601: number, t602: number, t604: number, t605: number, t613: number, t614: number, t615: number;
   const mater = side ^ WHITE;
   const tLo = (1 << to) & ((to >> 5) - 1);
   const tHi = (1 << to) & -(to >> 5);
   if (enPassant) {
     if (mater === WHITE) {
-      t594 = tLo << 8;
-      t595 = (tHi << 8) | (tLo >>> 24);
+      t601 = tLo << 8;
+      t602 = (tHi << 8) | (tLo >>> 24);
     } else {
-      t594 = (tLo >>> 8) | (tHi << 24);
-      t595 = tHi >>> 8;
+      t601 = (tLo >>> 8) | (tHi << 24);
+      t602 = tHi >>> 8;
     }
-    t597 = t594;
-    t598 = t595;
+    t604 = t601;
+    t605 = t602;
   } else {
-    const t596: number = mater << 1;
-    t597 = tLo & b[t596];
-    t598 = tHi & b[t596 | 1];
+    const t603: number = mater << 1;
+    t604 = tLo & b[t603];
+    t605 = tHi & b[t603 | 1];
   }
-  const takenLo = t597;
-  const takenHi = t598;
+  const takenLo = t604;
+  const takenHi = t605;
   for (let i = 0; i < 16; i++) {
-    const t599: number = i << 1;
-    const t600: number = i << 1;
-    LEAVES_A_MOVE_AFTER[t599] = b[t600];
-    LEAVES_A_MOVE_AFTER[t599 | 1] = b[t600 | 1];
+    const t606: number = i << 1;
+    const t607: number = i << 1;
+    LEAVES_A_MOVE_AFTER[t606] = b[t607];
+    LEAVES_A_MOVE_AFTER[t606 | 1] = b[t607 | 1];
   }
-  const t601: number = (side | kind) << 1;
-  LEAVES_A_MOVE_AFTER[t601] ^= (1 << from) & ((from >> 5) - 1);
-  LEAVES_A_MOVE_AFTER[t601 | 1] ^= (1 << from) & -(from >> 5);
-  const t602: number = side << 1;
-  LEAVES_A_MOVE_AFTER[t602] ^= ((1 << from) & ((from >> 5) - 1)) | tLo;
-  LEAVES_A_MOVE_AFTER[t602 | 1] ^= ((1 << from) & -(from >> 5)) | tHi;
-  const t603: number = (mater | PAWN) << 1;
-  LEAVES_A_MOVE_AFTER[t603] &= ~takenLo;
-  LEAVES_A_MOVE_AFTER[t603 | 1] &= ~takenHi;
-  const t604: number = mater << 1;
-  LEAVES_A_MOVE_AFTER[t604] &= ~takenLo;
-  LEAVES_A_MOVE_AFTER[t604 | 1] &= ~takenHi;
-  const t605: number = (side | now) << 1;
-  LEAVES_A_MOVE_AFTER[t605] |= tLo;
-  LEAVES_A_MOVE_AFTER[t605 | 1] |= tHi;
+  const t608: number = (side | kind) << 1;
+  LEAVES_A_MOVE_AFTER[t608] ^= (1 << from) & ((from >> 5) - 1);
+  LEAVES_A_MOVE_AFTER[t608 | 1] ^= (1 << from) & -(from >> 5);
+  const t609: number = side << 1;
+  LEAVES_A_MOVE_AFTER[t609] ^= ((1 << from) & ((from >> 5) - 1)) | tLo;
+  LEAVES_A_MOVE_AFTER[t609 | 1] ^= ((1 << from) & -(from >> 5)) | tHi;
+  const t610: number = (mater | PAWN) << 1;
+  LEAVES_A_MOVE_AFTER[t610] &= ~takenLo;
+  LEAVES_A_MOVE_AFTER[t610 | 1] &= ~takenHi;
+  const t611: number = mater << 1;
+  LEAVES_A_MOVE_AFTER[t611] &= ~takenLo;
+  LEAVES_A_MOVE_AFTER[t611 | 1] &= ~takenHi;
+  const t612: number = (side | now) << 1;
+  LEAVES_A_MOVE_AFTER[t612] |= tLo;
+  LEAVES_A_MOVE_AFTER[t612 | 1] |= tHi;
   if (canMove(LEAVES_A_MOVE_AFTER, mater, two ? (from + to) >> 1 : 64)) {
     return true;
   }
-  return quiet && (t606 = attacksOf(LEAVES_A_MOVE_AFTER, side, LEAVES_A_MOVE_AFTER[16] | LEAVES_A_MOVE_AFTER[0], LEAVES_A_MOVE_AFTER[17] | LEAVES_A_MOVE_AFTER[1]), t607 = high, t608 = (mater | KING) << 1, ((t606 & LEAVES_A_MOVE_AFTER[t608]) | (t607 & LEAVES_A_MOVE_AFTER[t608 | 1])) !== 0);
+  return quiet && (t613 = attacksOf(LEAVES_A_MOVE_AFTER, side, LEAVES_A_MOVE_AFTER[16] | LEAVES_A_MOVE_AFTER[0], LEAVES_A_MOVE_AFTER[17] | LEAVES_A_MOVE_AFTER[1]), t614 = high, t615 = (mater | KING) << 1, ((t613 & LEAVES_A_MOVE_AFTER[t615]) | (t614 & LEAVES_A_MOVE_AFTER[t615 | 1])) !== 0);
 }
 
 // Does every legal move of `side`, to move, leave the other side (a king and pawns only) without one? With
@@ -3386,62 +3381,62 @@ const PIECE_KINDS = Uint8Array.of(
   KNIGHT, BISHOP, ROOK, QUEEN
 );
 function everyMoveSticks(b: Int32Array, side: number, castling: number, enPassant: number, quiet: boolean, noneIsRight: boolean): boolean {
-  let t614: number, t615: number, t616: number, t617: number, t69Lo: number, t69Hi: number, t68Lo: number;
-  let t68Hi: number, t618: number, t619: number, t620: number, t621: number, t628: number, t629: number;
-  let t631: number, t632: number, t635: number, t636: number, t639: number, t640: number, t641: number;
-  let t642: number, t645: number, t646: number;
+  let t621: number, t622: number, t623: number, t624: number, t71Lo: number, t71Hi: number, t70Lo: number;
+  let t70Hi: number, t625: number, t626: number, t627: number, t628: number, t635: number, t636: number;
+  let t638: number, t639: number, t642: number, t643: number, t646: number, t647: number, t648: number;
+  let t649: number, t652: number, t653: number;
   const mater = side ^ WHITE;
   const white = side === WHITE;
-  const t609: number = (mater | PAWN) << 1;
-  const enemyPawnsLo = b[t609];
-  const enemyPawnsHi = b[t609 | 1];
-  const t610: number = (mater | KING) << 1;
-  const enemyKingLo = b[t610];
-  const enemyKingHi = b[t610 | 1];
-  const t611: number = side << 1;
-  const ownLo = b[t611];
-  const ownHi = b[t611 | 1];
-  const t612: number = (side | KING) << 1;
-  const kingLo = b[t612];
-  const kingHi = b[t612 | 1];
+  const t616: number = (mater | PAWN) << 1;
+  const enemyPawnsLo = b[t616];
+  const enemyPawnsHi = b[t616 | 1];
+  const t617: number = (mater | KING) << 1;
+  const enemyKingLo = b[t617];
+  const enemyKingHi = b[t617 | 1];
+  const t618: number = side << 1;
+  const ownLo = b[t618];
+  const ownHi = b[t618 | 1];
+  const t619: number = (side | KING) << 1;
+  const kingLo = b[t619];
+  const kingHi = b[t619 | 1];
   const occLo = b[16] | b[0];
   const occHi = b[17] | b[1];
-  const t613: number = mater << 1;
-  if (b[t613] !== (enemyPawnsLo | enemyKingLo) || b[t613 | 1] !== (enemyPawnsHi | enemyKingHi)) {
+  const t620: number = mater << 1;
+  if (b[t620] !== (enemyPawnsLo | enemyKingLo) || b[t620 | 1] !== (enemyPawnsHi | enemyKingHi)) {
     return false;
   }
   if ((castling & (white ? 3 : 12)) !== 0) {
     return false;
   }
   if (!white) {
-    const t66Lo: number = enemyPawnsLo << 8;
-    const t66Hi: number = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
-    t614 = ((t66Lo << 1) & -0x01010102) | ((t66Lo >>> 1) & 0x7f7f7f7f);
-    t615 = ((t66Hi << 1) & -0x01010102) | ((t66Hi >>> 1) & 0x7f7f7f7f);
+    const t68Lo: number = enemyPawnsLo << 8;
+    const t68Hi: number = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24);
+    t621 = ((t68Lo << 1) & -0x01010102) | ((t68Lo >>> 1) & 0x7f7f7f7f);
+    t622 = ((t68Hi << 1) & -0x01010102) | ((t68Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t67Lo: number = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
-    const t67Hi: number = enemyPawnsHi >>> 8;
-    t614 = ((t67Lo << 1) & -0x01010102) | ((t67Lo >>> 1) & 0x7f7f7f7f);
-    t615 = ((t67Hi << 1) & -0x01010102) | ((t67Hi >>> 1) & 0x7f7f7f7f);
+    const t69Lo: number = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24);
+    const t69Hi: number = enemyPawnsHi >>> 8;
+    t621 = ((t69Lo << 1) & -0x01010102) | ((t69Lo >>> 1) & 0x7f7f7f7f);
+    t622 = ((t69Hi << 1) & -0x01010102) | ((t69Hi >>> 1) & 0x7f7f7f7f);
   }
-  const enemyHitsLo = t614;
-  const enemyHitsHi = t615;
-  if (!quiet && ((!white ? (t616 = enemyPawnsLo << 8, t617 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24)) : (t616 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24), t617 = enemyPawnsHi >>> 8)), t68Lo = t616 & ~occLo, t68Hi = t617 & ~occHi, ((t68Lo & (t68Lo - 1)) | (t68Lo !== 0 ? t68Hi : t68Hi & (t68Hi - 1))) !== 0 || (t69Lo = enemyHitsLo & ownLo, t69Hi = enemyHitsHi & ownHi, ((t69Lo & (t69Lo - 1)) | (t69Lo !== 0 ? t69Hi : t69Hi & (t69Hi - 1))) !== 0))) {
+  const enemyHitsLo = t621;
+  const enemyHitsHi = t622;
+  if (!quiet && ((!white ? (t623 = enemyPawnsLo << 8, t624 = (enemyPawnsHi << 8) | (enemyPawnsLo >>> 24)) : (t623 = (enemyPawnsLo >>> 8) | (enemyPawnsHi << 24), t624 = enemyPawnsHi >>> 8)), t70Lo = t623 & ~occLo, t70Hi = t624 & ~occHi, ((t70Lo & (t70Lo - 1)) | (t70Lo !== 0 ? t70Hi : t70Hi & (t70Hi - 1))) !== 0 || (t71Lo = enemyHitsLo & ownLo, t71Hi = enemyHitsHi & ownHi, ((t71Lo & (t71Lo - 1)) | (t71Lo !== 0 ? t71Hi : t71Hi & (t71Hi - 1))) !== 0))) {
     return false;
   }
   if (white) {
-    const t70Lo: number = kingLo << 8;
-    const t70Hi: number = (kingHi << 8) | (kingLo >>> 24);
-    t618 = ((t70Lo << 1) & -0x01010102) | ((t70Lo >>> 1) & 0x7f7f7f7f);
-    t619 = ((t70Hi << 1) & -0x01010102) | ((t70Hi >>> 1) & 0x7f7f7f7f);
+    const t72Lo: number = kingLo << 8;
+    const t72Hi: number = (kingHi << 8) | (kingLo >>> 24);
+    t625 = ((t72Lo << 1) & -0x01010102) | ((t72Lo >>> 1) & 0x7f7f7f7f);
+    t626 = ((t72Hi << 1) & -0x01010102) | ((t72Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t71Lo: number = (kingLo >>> 8) | (kingHi << 24);
-    const t71Hi: number = kingHi >>> 8;
-    t618 = ((t71Lo << 1) & -0x01010102) | ((t71Lo >>> 1) & 0x7f7f7f7f);
-    t619 = ((t71Hi << 1) & -0x01010102) | ((t71Hi >>> 1) & 0x7f7f7f7f);
+    const t73Lo: number = (kingLo >>> 8) | (kingHi << 24);
+    const t73Hi: number = kingHi >>> 8;
+    t625 = ((t73Lo << 1) & -0x01010102) | ((t73Lo >>> 1) & 0x7f7f7f7f);
+    t626 = ((t73Hi << 1) & -0x01010102) | ((t73Hi >>> 1) & 0x7f7f7f7f);
   }
-  const checkingLo = t618 & enemyPawnsLo;
-  const checkingHi = t619 & enemyPawnsHi;
+  const checkingLo = t625 & enemyPawnsLo;
+  const checkingHi = t626 & enemyPawnsHi;
   const check = (checkingLo | checkingHi) !== 0;
   const twice = ((checkingLo & (checkingLo - 1)) | (checkingLo !== 0 ? checkingHi : checkingHi & (checkingHi - 1))) !== 0;
   let any: boolean = false;
@@ -3449,19 +3444,19 @@ function everyMoveSticks(b: Int32Array, side: number, castling: number, enPassan
     return false;
   }
   if (!check) {   // in check: the king's steps, and taking the checking pawn
-    t620 = -1;
-    t621 = -1;
+    t627 = -1;
+    t628 = -1;
   } else {
-    t620 = twice ? 0 : checkingLo;
-    t621 = twice ? 0 : checkingHi;
+    t627 = twice ? 0 : checkingLo;
+    t628 = twice ? 0 : checkingHi;
   }
-  const allowedLo = t620;
-  const allowedHi = t621;
+  const allowedLo = t627;
+  const allowedHi = t628;
   const k = lsb(kingLo, kingHi);
-  const t622: number = k << 1;
-  const t623: number = lsb(enemyKingLo, enemyKingHi) << 1;
-  let targetsLo: number = kingFrom[t622] & ~ownLo & ~enemyHitsLo & ~kingFrom[t623];
-  let targetsHi: number = kingFrom[t622 | 1] & ~ownHi & ~enemyHitsHi & ~kingFrom[t623 | 1];
+  const t629: number = k << 1;
+  const t630: number = lsb(enemyKingLo, enemyKingHi) << 1;
+  let targetsLo: number = kingFrom[t629] & ~ownLo & ~enemyHitsLo & ~kingFrom[t630];
+  let targetsHi: number = kingFrom[t629 | 1] & ~ownHi & ~enemyHitsHi & ~kingFrom[t630 | 1];
   while ((targetsLo | targetsHi) !== 0) {
     any = true;
     if (leavesAMove(b, side, k, lsb(targetsLo, targetsHi), KING, KING, false, false, quiet)) {
@@ -3471,28 +3466,28 @@ function everyMoveSticks(b: Int32Array, side: number, castling: number, enPassan
   }
   for (let i = 0; i < 4; i++) {
     const kind = PIECE_KINDS[i];
-    const t624: number = (side | kind) << 1;
-    let piecesLo: number = b[t624];
-    let piecesHi: number = b[t624 | 1];
+    const t631: number = (side | kind) << 1;
+    let piecesLo: number = b[t631];
+    let piecesHi: number = b[t631 | 1];
     while ((piecesLo | piecesHi) !== 0) {
       const from = lsb(piecesLo, piecesHi);
       if (piecesLo !== 0) piecesLo &= piecesLo - 1; else piecesHi &= piecesHi - 1;
       targetsLo = 0;
       targetsHi = 0;
       if (kind === KNIGHT) {
-        const t625: number = from << 1;
-        targetsLo = knightFrom[t625];
-        targetsHi = knightFrom[t625 | 1];
+        const t632: number = from << 1;
+        targetsLo = knightFrom[t632];
+        targetsHi = knightFrom[t632 | 1];
       }
       if (kind === BISHOP || kind === QUEEN) {
-        const t626: number = bishopAt(from, occLo, occHi);
-        targetsLo |= sliderFrom[t626];
-        targetsHi |= sliderFrom[t626 + 1];
+        const t633: number = bishopAt(from, occLo, occHi);
+        targetsLo |= sliderFrom[t633];
+        targetsHi |= sliderFrom[t633 + 1];
       }
       if (kind === ROOK || kind === QUEEN) {
-        const t627: number = rookAt(from, occLo, occHi);
-        targetsLo |= sliderFrom[t627];
-        targetsHi |= sliderFrom[t627 + 1];
+        const t634: number = rookAt(from, occLo, occHi);
+        targetsLo |= sliderFrom[t634];
+        targetsHi |= sliderFrom[t634 + 1];
       }
       targetsLo &= ~ownLo & allowedLo;
       targetsHi &= ~ownHi & allowedHi;
@@ -3506,71 +3501,71 @@ function everyMoveSticks(b: Int32Array, side: number, castling: number, enPassan
     }
   }
   if (enPassant === NO_SQUARE) {
-    t628 = 0;
-    t629 = 0;
+    t635 = 0;
+    t636 = 0;
   } else {
-    t628 = (1 << enPassant) & ((enPassant >> 5) - 1);
-    t629 = (1 << enPassant) & -(enPassant >> 5);
+    t635 = (1 << enPassant) & ((enPassant >> 5) - 1);
+    t636 = (1 << enPassant) & -(enPassant >> 5);
   }
-  let passantLo: number = t628;
-  let passantHi: number = t629;
-  const t630: number = (side | PAWN) << 1;
-  let pawnsLo: number = b[t630];
-  let pawnsHi: number = b[t630 | 1];
-  if (check && (twice || ((!white ? (t631 = passantLo << 8, t632 = (passantHi << 8) | (passantLo >>> 24)) : (t631 = (passantLo >>> 8) | (passantHi << 24), t632 = passantHi >>> 8)), ((t631 & checkingLo) | (t632 & checkingHi)) === 0))) {
+  let passantLo: number = t635;
+  let passantHi: number = t636;
+  const t637: number = (side | PAWN) << 1;
+  let pawnsLo: number = b[t637];
+  let pawnsHi: number = b[t637 | 1];
+  if (check && (twice || ((!white ? (t638 = passantLo << 8, t639 = (passantHi << 8) | (passantLo >>> 24)) : (t638 = (passantLo >>> 8) | (passantHi << 24), t639 = passantHi >>> 8)), ((t638 & checkingLo) | (t639 & checkingHi)) === 0))) {
     passantLo = 0;
     passantHi = 0;
   }
   while ((pawnsLo | pawnsHi) !== 0) {
     const from = lsb(pawnsLo, pawnsHi);
     if (white) {
-      const t633: number = (1 << from) & ((from >> 5) - 1);
-      const t72Lo: number = t633 << 8;
-      const t72Hi: number = (((1 << from) & -(from >> 5)) << 8) | (t633 >>> 24);
-      t635 = ((t72Lo << 1) & -0x01010102) | ((t72Lo >>> 1) & 0x7f7f7f7f);
-      t636 = ((t72Hi << 1) & -0x01010102) | ((t72Hi >>> 1) & 0x7f7f7f7f);
+      const t640: number = (1 << from) & ((from >> 5) - 1);
+      const t74Lo: number = t640 << 8;
+      const t74Hi: number = (((1 << from) & -(from >> 5)) << 8) | (t640 >>> 24);
+      t642 = ((t74Lo << 1) & -0x01010102) | ((t74Lo >>> 1) & 0x7f7f7f7f);
+      t643 = ((t74Hi << 1) & -0x01010102) | ((t74Hi >>> 1) & 0x7f7f7f7f);
     } else {
-      const t634: number = (1 << from) & -(from >> 5);
-      const t73Lo: number = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t634 << 24);
-      const t73Hi: number = t634 >>> 8;
-      t635 = ((t73Lo << 1) & -0x01010102) | ((t73Lo >>> 1) & 0x7f7f7f7f);
-      t636 = ((t73Hi << 1) & -0x01010102) | ((t73Hi >>> 1) & 0x7f7f7f7f);
+      const t641: number = (1 << from) & -(from >> 5);
+      const t75Lo: number = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t641 << 24);
+      const t75Hi: number = t641 >>> 8;
+      t642 = ((t75Lo << 1) & -0x01010102) | ((t75Lo >>> 1) & 0x7f7f7f7f);
+      t643 = ((t75Hi << 1) & -0x01010102) | ((t75Hi >>> 1) & 0x7f7f7f7f);
     }
-    const hitsLo = t635;
-    const hitsHi = t636;
+    const hitsLo = t642;
+    const hitsHi = t643;
     if (check) {
-      t641 = 0;
-      t642 = 0;
+      t648 = 0;
+      t649 = 0;
     } else {
       if (white) {
-        const t637: number = (1 << from) & ((from >> 5) - 1);
-        t639 = t637 << 8;
-        t640 = (((1 << from) & -(from >> 5)) << 8) | (t637 >>> 24);
+        const t644: number = (1 << from) & ((from >> 5) - 1);
+        t646 = t644 << 8;
+        t647 = (((1 << from) & -(from >> 5)) << 8) | (t644 >>> 24);
       } else {
-        const t638: number = (1 << from) & -(from >> 5);
-        t639 = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t638 << 24);
-        t640 = t638 >>> 8;
+        const t645: number = (1 << from) & -(from >> 5);
+        t646 = (((1 << from) & ((from >> 5) - 1)) >>> 8) | (t645 << 24);
+        t647 = t645 >>> 8;
       }
-      t641 = t639 & ~occLo;
-      t642 = t640 & ~occHi;
+      t648 = t646 & ~occLo;
+      t649 = t647 & ~occHi;
     }
-    const oneLo = t641;
-    const oneHi = t642;
+    const oneLo = t648;
+    const oneHi = t649;
     if (white) {
-      const t643: number = oneLo & 0x00ff0000;
-      t645 = t643 << 8;
-      t646 = t643 >>> 24;
+      const t650: number = oneLo & 0x00ff0000;
+      t652 = t650 << 8;
+      t653 = t650 >>> 24;
     } else {
-      const t644: number = oneHi & 0x0000ff00;
-      t645 = t644 << 24;
-      t646 = t644 >>> 8;
+      const t651: number = oneHi & 0x0000ff00;
+      t652 = t651 << 24;
+      t653 = t651 >>> 8;
     }
-    const twoLo = t645 & ~occLo;
-    const twoHi = t646 & ~occHi;
+    const twoLo = t652 & ~occLo;
+    const twoHi = t653 & ~occHi;
     if (pawnsLo !== 0) pawnsLo &= pawnsLo - 1; else pawnsHi &= pawnsHi - 1;
-    const t647: number = mater << 1;
-    targetsLo = oneLo | twoLo | (hitsLo & b[t647] & allowedLo) | (hitsLo & passantLo);
-    targetsHi = oneHi | twoHi | (hitsHi & b[t647 | 1] & allowedHi) | (hitsHi & passantHi);
+    const t654: number = mater << 1;
+    targetsLo = oneLo | twoLo | (hitsLo & b[t654] & allowedLo) | (hitsLo & passantLo);
+    targetsHi = oneHi | twoHi | (hitsHi & b[t654 | 1] & allowedHi) | (hitsHi & passantHi);
     while ((targetsLo | targetsHi) !== 0) {
       const to = lsb(targetsLo, targetsHi);
       any = true;
@@ -3597,28 +3592,28 @@ function stuckMater(p: Position, flagged: number): boolean {
 // The one legal move of `side`, a king and pawns, to move, with no en passant right: from | to << 6, or -1 when it
 // has none or more than one.
 function onlyMove(b: Int32Array, side: number): number {
-  let t658: number, t659: number, t666: number, t667: number, t671: number, t672: number, t675: number;
-  let t676: number, t677: number, t678: number;
+  let t665: number, t666: number, t673: number, t674: number, t678: number, t679: number, t682: number;
+  let t683: number, t684: number, t685: number;
   const other = side ^ WHITE;
   let move: number = -1;
   const white = side === WHITE;
-  const t648: number = (side | PAWN) << 1;
-  let pawnsLo: number = b[t648];
-  let pawnsHi: number = b[t648 | 1];
-  const t649: number = (side | KING) << 1;
-  const kingLo = b[t649];
-  const kingHi = b[t649 | 1];
+  const t655: number = (side | PAWN) << 1;
+  let pawnsLo: number = b[t655];
+  let pawnsHi: number = b[t655 | 1];
+  const t656: number = (side | KING) << 1;
+  const kingLo = b[t656];
+  const kingHi = b[t656 | 1];
   const occLo = b[16] | b[0];
   const occHi = b[17] | b[1];
   const k = lsb(kingLo, kingHi);
-  const t650: number = k << 1;
-  const t651: number = side << 1;
-  let stepsLo: number = kingFrom[t650] & ~b[t651];
-  let stepsHi: number = kingFrom[t650 | 1] & ~b[t651 | 1];
+  const t657: number = k << 1;
+  const t658: number = side << 1;
+  let stepsLo: number = kingFrom[t657] & ~b[t658];
+  let stepsHi: number = kingFrom[t657 | 1] & ~b[t658 | 1];
   if ((stepsLo | stepsHi) !== 0) {
-    const t652 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t653 = high;
-    stepsLo &= ~t652;
-    stepsHi &= ~t653;
+    const t659 = attacksOf(b, other, occLo & ~kingLo, occHi & ~kingHi), t660 = high;
+    stepsLo &= ~t659;
+    stepsHi &= ~t660;
   }
   if (((stepsLo & (stepsLo - 1)) | (stepsLo !== 0 ? stepsHi : stepsHi & (stepsHi - 1))) !== 0) {
     return -1;
@@ -3626,55 +3621,55 @@ function onlyMove(b: Int32Array, side: number): number {
   if ((stepsLo | stepsHi) !== 0) {
     move = k | (lsb(stepsLo, stepsHi) << 6);
   }
-  const t654: number = (other | BISHOP) << 1;
-  const t655: number = (other | QUEEN) << 1;
-  const bishopsLo = b[t654] | b[t655];
-  const bishopsHi = b[t654 | 1] | b[t655 | 1];
-  const t656: number = (other | ROOK) << 1;
-  const t657: number = (other | QUEEN) << 1;
-  const rooksLo = b[t656] | b[t657];
-  const rooksHi = b[t656 | 1] | b[t657 | 1];
+  const t661: number = (other | BISHOP) << 1;
+  const t662: number = (other | QUEEN) << 1;
+  const bishopsLo = b[t661] | b[t662];
+  const bishopsHi = b[t661 | 1] | b[t662 | 1];
+  const t663: number = (other | ROOK) << 1;
+  const t664: number = (other | QUEEN) << 1;
+  const rooksLo = b[t663] | b[t664];
+  const rooksHi = b[t663 | 1] | b[t664 | 1];
   if (white) {
-    const t74Lo: number = kingLo << 8;
-    const t74Hi: number = (kingHi << 8) | (kingLo >>> 24);
-    t658 = ((t74Lo << 1) & -0x01010102) | ((t74Lo >>> 1) & 0x7f7f7f7f);
-    t659 = ((t74Hi << 1) & -0x01010102) | ((t74Hi >>> 1) & 0x7f7f7f7f);
+    const t76Lo: number = kingLo << 8;
+    const t76Hi: number = (kingHi << 8) | (kingLo >>> 24);
+    t665 = ((t76Lo << 1) & -0x01010102) | ((t76Lo >>> 1) & 0x7f7f7f7f);
+    t666 = ((t76Hi << 1) & -0x01010102) | ((t76Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t75Lo: number = (kingLo >>> 8) | (kingHi << 24);
-    const t75Hi: number = kingHi >>> 8;
-    t658 = ((t75Lo << 1) & -0x01010102) | ((t75Lo >>> 1) & 0x7f7f7f7f);
-    t659 = ((t75Hi << 1) & -0x01010102) | ((t75Hi >>> 1) & 0x7f7f7f7f);
+    const t77Lo: number = (kingLo >>> 8) | (kingHi << 24);
+    const t77Hi: number = kingHi >>> 8;
+    t665 = ((t77Lo << 1) & -0x01010102) | ((t77Lo >>> 1) & 0x7f7f7f7f);
+    t666 = ((t77Hi << 1) & -0x01010102) | ((t77Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t660: number = (other | PAWN) << 1;
-  const t661: number = k << 1;
-  const t662: number = (other | KNIGHT) << 1;
-  const t663: number = bishopAt(k, occLo, occHi);
-  const t664: number = rookAt(k, occLo, occHi);
-  const checkingLo = (t658 & b[t660]) | (knightFrom[t661] & b[t662]) | (sliderFrom[t663] & bishopsLo) | (sliderFrom[t664] & rooksLo);
-  const checkingHi = (t659 & b[t660 | 1]) | (knightFrom[t661 | 1] & b[t662 | 1]) | (sliderFrom[t663 + 1] & bishopsHi) | (sliderFrom[t664 + 1] & rooksHi);
+  const t667: number = (other | PAWN) << 1;
+  const t668: number = k << 1;
+  const t669: number = (other | KNIGHT) << 1;
+  const t670: number = bishopAt(k, occLo, occHi);
+  const t671: number = rookAt(k, occLo, occHi);
+  const checkingLo = (t665 & b[t667]) | (knightFrom[t668] & b[t669]) | (sliderFrom[t670] & bishopsLo) | (sliderFrom[t671] & rooksLo);
+  const checkingHi = (t666 & b[t667 | 1]) | (knightFrom[t668 | 1] & b[t669 | 1]) | (sliderFrom[t670 + 1] & bishopsHi) | (sliderFrom[t671 + 1] & rooksHi);
   if (((checkingLo & (checkingLo - 1)) | (checkingLo !== 0 ? checkingHi : checkingHi & (checkingHi - 1))) !== 0) {
     return move;
   }
   if ((checkingLo | checkingHi) === 0) {
-    t666 = -1;
-    t667 = -1;
+    t673 = -1;
+    t674 = -1;
   } else {
-    const t665: number = ((k << 6) | lsb(checkingLo, checkingHi)) << 1;
-    t666 = between[t665] | checkingLo;
-    t667 = between[t665 | 1] | checkingHi;
+    const t672: number = ((k << 6) | lsb(checkingLo, checkingHi)) << 1;
+    t673 = between[t672] | checkingLo;
+    t674 = between[t672 | 1] | checkingHi;
   }
-  const evadeLo = t666;
-  const evadeHi = t667;
+  const evadeLo = t673;
+  const evadeHi = t674;
   let pinnedLo: number = 0;
   let pinnedHi: number = 0;
-  const t668: number = k << 1;
-  const t669: number = k << 1;
-  let snipersLo: number = (bishopOpen[t668] & bishopsLo) | (rookOpen[t669] & rooksLo);
-  let snipersHi: number = (bishopOpen[t668 | 1] & bishopsHi) | (rookOpen[t669 | 1] & rooksHi);
+  const t675: number = k << 1;
+  const t676: number = k << 1;
+  let snipersLo: number = (bishopOpen[t675] & bishopsLo) | (rookOpen[t676] & rooksLo);
+  let snipersHi: number = (bishopOpen[t675 | 1] & bishopsHi) | (rookOpen[t676 | 1] & rooksHi);
   while ((snipersLo | snipersHi) !== 0) {
-    const t670: number = ((k << 6) | lsb(snipersLo, snipersHi)) << 1;
-    const onLineLo = between[t670] & occLo;
-    const onLineHi = between[t670 | 1] & occHi;
+    const t677: number = ((k << 6) | lsb(snipersLo, snipersHi)) << 1;
+    const onLineLo = between[t677] & occLo;
+    const onLineHi = between[t677 | 1] & occHi;
     if (snipersLo !== 0) snipersLo &= snipersLo - 1; else snipersHi &= snipersHi - 1;
     if ((onLineLo | onLineHi) !== 0 && !(((onLineLo & (onLineLo - 1)) | (onLineLo !== 0 ? onLineHi : onLineHi & (onLineHi - 1))) !== 0)) {
       pinnedLo |= onLineLo & pawnsLo;
@@ -3686,44 +3681,44 @@ function onlyMove(b: Int32Array, side: number): number {
     const pawnLo = (1 << from) & ((from >> 5) - 1);
     const pawnHi = (1 << from) & -(from >> 5);
     if (white) {
-      t671 = pawnLo << 8;
-      t672 = (pawnHi << 8) | (pawnLo >>> 24);
+      t678 = pawnLo << 8;
+      t679 = (pawnHi << 8) | (pawnLo >>> 24);
     } else {
-      t671 = (pawnLo >>> 8) | (pawnHi << 24);
-      t672 = pawnHi >>> 8;
+      t678 = (pawnLo >>> 8) | (pawnHi << 24);
+      t679 = pawnHi >>> 8;
     }
-    const oneLo = t671 & ~occLo;
-    const oneHi = t672 & ~occHi;
+    const oneLo = t678 & ~occLo;
+    const oneHi = t679 & ~occHi;
     if (white) {
-      const t673: number = oneLo & 0x00ff0000;
-      t675 = t673 << 8;
-      t676 = t673 >>> 24;
+      const t680: number = oneLo & 0x00ff0000;
+      t682 = t680 << 8;
+      t683 = t680 >>> 24;
     } else {
-      const t674: number = oneHi & 0x0000ff00;
-      t675 = t674 << 24;
-      t676 = t674 >>> 8;
+      const t681: number = oneHi & 0x0000ff00;
+      t682 = t681 << 24;
+      t683 = t681 >>> 8;
     }
-    const twoLo = t675 & ~occLo;
-    const twoHi = t676 & ~occHi;
+    const twoLo = t682 & ~occLo;
+    const twoHi = t683 & ~occHi;
     if (white) {
-      const t76Lo: number = pawnLo << 8;
-      const t76Hi: number = (pawnHi << 8) | (pawnLo >>> 24);
-      t677 = ((t76Lo << 1) & -0x01010102) | ((t76Lo >>> 1) & 0x7f7f7f7f);
-      t678 = ((t76Hi << 1) & -0x01010102) | ((t76Hi >>> 1) & 0x7f7f7f7f);
+      const t78Lo: number = pawnLo << 8;
+      const t78Hi: number = (pawnHi << 8) | (pawnLo >>> 24);
+      t684 = ((t78Lo << 1) & -0x01010102) | ((t78Lo >>> 1) & 0x7f7f7f7f);
+      t685 = ((t78Hi << 1) & -0x01010102) | ((t78Hi >>> 1) & 0x7f7f7f7f);
     } else {
-      const t77Lo: number = (pawnLo >>> 8) | (pawnHi << 24);
-      const t77Hi: number = pawnHi >>> 8;
-      t677 = ((t77Lo << 1) & -0x01010102) | ((t77Lo >>> 1) & 0x7f7f7f7f);
-      t678 = ((t77Hi << 1) & -0x01010102) | ((t77Hi >>> 1) & 0x7f7f7f7f);
+      const t79Lo: number = (pawnLo >>> 8) | (pawnHi << 24);
+      const t79Hi: number = pawnHi >>> 8;
+      t684 = ((t79Lo << 1) & -0x01010102) | ((t79Lo >>> 1) & 0x7f7f7f7f);
+      t685 = ((t79Hi << 1) & -0x01010102) | ((t79Hi >>> 1) & 0x7f7f7f7f);
     }
-    const t679: number = other << 1;
-    let targetsLo: number = (oneLo | twoLo | (t677 & b[t679])) & evadeLo;
-    let targetsHi: number = (oneHi | twoHi | (t678 & b[t679 | 1])) & evadeHi;
+    const t686: number = other << 1;
+    let targetsLo: number = (oneLo | twoLo | (t684 & b[t686])) & evadeLo;
+    let targetsHi: number = (oneHi | twoHi | (t685 & b[t686 | 1])) & evadeHi;
     if (pawnsLo !== 0) pawnsLo &= pawnsLo - 1; else pawnsHi &= pawnsHi - 1;
     if (((pinnedLo & pawnLo) | (pinnedHi & pawnHi)) !== 0) {
-      const t680: number = ((k << 6) | from) << 1;
-      targetsLo &= lineOf[t680];
-      targetsHi &= lineOf[t680 | 1];
+      const t687: number = ((k << 6) | from) << 1;
+      targetsLo &= lineOf[t687];
+      targetsHi &= lineOf[t687 | 1];
     }
     if ((targetsLo | targetsHi) === 0) {
       continue;
@@ -3742,16 +3737,16 @@ function onlyMove(b: Int32Array, side: number): number {
 const STALEMATED_ON_AFTER = new Int32Array(32);
 function stalematedOn(b: Int32Array, side: number, castling: number, flagged: number): boolean {
   const mater = flagged ^ WHITE;
-  const t681: number = flagged << 1;
-  const t682: number = (flagged | PAWN) << 1;
-  const t683: number = (flagged | KING) << 1;
-  if (b[t681] !== (b[t682] | b[t683]) || b[t681 | 1] !== (b[t682 | 1] | b[t683 | 1])) {
+  const t688: number = flagged << 1;
+  const t689: number = (flagged | PAWN) << 1;
+  const t690: number = (flagged | KING) << 1;
+  if (b[t688] !== (b[t689] | b[t690]) || b[t688 | 1] !== (b[t689 | 1] | b[t690 | 1])) {
     return false;
   }
-  const t684: number = (mater | KNIGHT) << 1;
-  const t685: number = (mater | ROOK) << 1;
-  const t686: number = (mater | QUEEN) << 1;
-  if ((b[t684] | b[t685] | b[t686] | b[t684 | 1] | b[t685 | 1] | b[t686 | 1]) !== 0) {
+  const t691: number = (mater | KNIGHT) << 1;
+  const t692: number = (mater | ROOK) << 1;
+  const t693: number = (mater | QUEEN) << 1;
+  if ((b[t691] | b[t692] | b[t693] | b[t691 | 1] | b[t692 | 1] | b[t693 | 1]) !== 0) {
     return false;
   }
   if (side === mater) {
@@ -3768,29 +3763,29 @@ function stalematedOn(b: Int32Array, side: number, castling: number, flagged: nu
   const tLo = (1 << to) & ((to >> 5) - 1);
   const tHi = (1 << to) & -(to >> 5);
   for (let i = 0; i < 16; i++) {
-    const t687: number = i << 1;
-    const t688: number = i << 1;
-    STALEMATED_ON_AFTER[t687] = b[t688];
-    STALEMATED_ON_AFTER[t687 | 1] = b[t688 | 1];
+    const t694: number = i << 1;
+    const t695: number = i << 1;
+    STALEMATED_ON_AFTER[t694] = b[t695];
+    STALEMATED_ON_AFTER[t694 | 1] = b[t695 | 1];
   }
-  const t689: number = (mater | PAWN) << 1;
-  STALEMATED_ON_AFTER[t689] &= ~tLo;
-  STALEMATED_ON_AFTER[t689 | 1] &= ~tHi;
-  const t690: number = (mater | BISHOP) << 1;
-  STALEMATED_ON_AFTER[t690] &= ~tLo;
-  STALEMATED_ON_AFTER[t690 | 1] &= ~tHi;
-  const t691: number = mater << 1;
-  STALEMATED_ON_AFTER[t691] &= ~tLo;
-  STALEMATED_ON_AFTER[t691 | 1] &= ~tHi;
-  const t692: number = (flagged | KING) << 1;
-  const t693: number = (flagged | (((b[t692] & fLo) | (b[t692 | 1] & fHi)) !== 0 ? KING : PAWN)) << 1;
-  STALEMATED_ON_AFTER[t693] ^= fLo | tLo;
-  STALEMATED_ON_AFTER[t693 | 1] ^= fHi | tHi;
-  const t694: number = flagged << 1;
-  STALEMATED_ON_AFTER[t694] ^= fLo | tLo;
-  STALEMATED_ON_AFTER[t694 | 1] ^= fHi | tHi;
-  const t695: number = (flagged | PAWN) << 1;
-  const two = ((b[t695] & fLo) | (b[t695 | 1] & fHi)) !== 0 && (to === from + 16 || from === to + 16);
+  const t696: number = (mater | PAWN) << 1;
+  STALEMATED_ON_AFTER[t696] &= ~tLo;
+  STALEMATED_ON_AFTER[t696 | 1] &= ~tHi;
+  const t697: number = (mater | BISHOP) << 1;
+  STALEMATED_ON_AFTER[t697] &= ~tLo;
+  STALEMATED_ON_AFTER[t697 | 1] &= ~tHi;
+  const t698: number = mater << 1;
+  STALEMATED_ON_AFTER[t698] &= ~tLo;
+  STALEMATED_ON_AFTER[t698 | 1] &= ~tHi;
+  const t699: number = (flagged | KING) << 1;
+  const t700: number = (flagged | (((b[t699] & fLo) | (b[t699 | 1] & fHi)) !== 0 ? KING : PAWN)) << 1;
+  STALEMATED_ON_AFTER[t700] ^= fLo | tLo;
+  STALEMATED_ON_AFTER[t700 | 1] ^= fHi | tHi;
+  const t701: number = flagged << 1;
+  STALEMATED_ON_AFTER[t701] ^= fLo | tLo;
+  STALEMATED_ON_AFTER[t701 | 1] ^= fHi | tHi;
+  const t702: number = (flagged | PAWN) << 1;
+  const two = ((b[t702] & fLo) | (b[t702 | 1] & fHi)) !== 0 && (to === from + 16 || from === to + 16);
   return everyMoveSticks(STALEMATED_ON_AFTER, mater, castling, two ? (from + to) >> 1 : NO_SQUARE, true, true);
 }
 
@@ -3948,23 +3943,23 @@ function forgetPlaces(r: Region): void {
 
 // The region of the pawns wp and bp, with nothing in its tables yet.
 function regionOpen(r: Region, wpLo: number, wpHi: number, bpLo: number, bpHi: number, mater: number, helpers: number, depth: number): void {
-  let t696: number, t697: number;
+  let t703: number, t704: number;
   if (mater === WHITE) {
-    const t78Lo: number = wpLo << 8;
-    const t78Hi: number = (wpHi << 8) | (wpLo >>> 24);
-    t696 = ((t78Lo << 1) & -0x01010102) | ((t78Lo >>> 1) & 0x7f7f7f7f);
-    t697 = ((t78Hi << 1) & -0x01010102) | ((t78Hi >>> 1) & 0x7f7f7f7f);
+    const t80Lo: number = wpLo << 8;
+    const t80Hi: number = (wpHi << 8) | (wpLo >>> 24);
+    t703 = ((t80Lo << 1) & -0x01010102) | ((t80Lo >>> 1) & 0x7f7f7f7f);
+    t704 = ((t80Hi << 1) & -0x01010102) | ((t80Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t81Lo: number = (bpLo >>> 8) | (bpHi << 24);
-    const t81Hi: number = bpHi >>> 8;
-    t696 = ((t81Lo << 1) & -0x01010102) | ((t81Lo >>> 1) & 0x7f7f7f7f);
-    t697 = ((t81Hi << 1) & -0x01010102) | ((t81Hi >>> 1) & 0x7f7f7f7f);
+    const t83Lo: number = (bpLo >>> 8) | (bpHi << 24);
+    const t83Hi: number = bpHi >>> 8;
+    t703 = ((t83Lo << 1) & -0x01010102) | ((t83Lo >>> 1) & 0x7f7f7f7f);
+    t704 = ((t83Hi << 1) & -0x01010102) | ((t83Hi >>> 1) & 0x7f7f7f7f);
   }
-  const materHitsLo = t696;
-  const materHitsHi = t697;
-  const t698: boolean = mater === WHITE;
-  const ownLo = t698 ? bpLo : wpLo;
-  const ownHi = t698 ? bpHi : wpHi;
+  const materHitsLo = t703;
+  const materHitsHi = t704;
+  const t705: boolean = mater === WHITE;
+  const ownLo = t705 ? bpLo : wpLo;
+  const ownHi = t705 ? bpHi : wpHi;
   r.wpLo = wpLo;
   r.wpHi = wpHi;
   r.bpLo = bpLo;
@@ -3987,13 +3982,13 @@ function regionOpen(r: Region, wpLo: number, wpHi: number, bpLo: number, bpHi: n
   while ((restLo | restHi) !== 0) {
     const k = lsb(restLo, restHi);
     let n: number = 1;
-    const t699: number = k << 1;
-    let flightsLo: number = kingFrom[t699] & ~ownLo & ~materHitsLo;
-    let flightsHi: number = kingFrom[t699 | 1] & ~ownHi & ~materHitsHi;
+    const t706: number = k << 1;
+    let flightsLo: number = kingFrom[t706] & ~ownLo & ~materHitsLo;
+    let flightsHi: number = kingFrom[t706 | 1] & ~ownHi & ~materHitsHi;
     if (restLo !== 0) restLo &= restLo - 1; else restHi &= restHi - 1;
-    const t700: number = k << 1;
-    r.net[t700] = flightsLo | ((1 << k) & ((k >> 5) - 1));
-    r.net[t700 | 1] = flightsHi | ((1 << k) & -(k >> 5));
+    const t707: number = k << 1;
+    r.net[t707] = flightsLo | ((1 << k) & ((k >> 5) - 1));
+    r.net[t707 | 1] = flightsHi | ((1 << k) & -(k >> 5));
     r.slot[k * 64 + k] = 0;
     r.flight[k * 9] = k;
     while ((flightsLo | flightsHi) !== 0) {
@@ -4006,75 +4001,75 @@ function regionOpen(r: Region, wpLo: number, wpHi: number, bpLo: number, bpHi: n
     r.whole[k] = (1 << n) - 1;
   }
   for (let sq = 0; sq < 64; sq++) {   // what each man attacks, the pawns alone on the board
-    const t701: number = rookAt(sq, wpLo | bpLo, wpHi | bpHi);
-    const rookLo = sliderFrom[t701];
-    const rookHi = sliderFrom[t701 + 1];
-    const t702: number = bishopAt(sq, wpLo | bpLo, wpHi | bpHi);
-    const bishopLo = sliderFrom[t702];
-    const bishopHi = sliderFrom[t702 + 1];
-    const t703: number = (OTHER_KING * 64 + sq) << 1;
-    const t704: number = sq << 1;
-    r.attack[t703] = kingFrom[t704];
-    r.attack[t703 | 1] = kingFrom[t704 | 1];
-    const t705: number = (MATER_KING * 64 + sq) << 1;
-    const t706: number = sq << 1;
-    r.attack[t705] = kingFrom[t706];
-    r.attack[t705 | 1] = kingFrom[t706 | 1];
-    const t707: number = (KNIGHT * 64 + sq) << 1;
-    const t708: number = sq << 1;
-    r.attack[t707] = knightFrom[t708];
-    r.attack[t707 | 1] = knightFrom[t708 | 1];
-    const t709: number = (BISHOP * 64 + sq) << 1;
-    r.attack[t709] = bishopLo;
-    r.attack[t709 | 1] = bishopHi;
-    const t710: number = (ROOK * 64 + sq) << 1;
-    r.attack[t710] = rookLo;
-    r.attack[t710 | 1] = rookHi;
-    const t711: number = (QUEEN * 64 + sq) << 1;
-    r.attack[t711] = rookLo | bishopLo;
-    r.attack[t711 | 1] = rookHi | bishopHi;
+    const t708: number = rookAt(sq, wpLo | bpLo, wpHi | bpHi);
+    const rookLo = sliderFrom[t708];
+    const rookHi = sliderFrom[t708 + 1];
+    const t709: number = bishopAt(sq, wpLo | bpLo, wpHi | bpHi);
+    const bishopLo = sliderFrom[t709];
+    const bishopHi = sliderFrom[t709 + 1];
+    const t710: number = (OTHER_KING * 64 + sq) << 1;
+    const t711: number = sq << 1;
+    r.attack[t710] = kingFrom[t711];
+    r.attack[t710 | 1] = kingFrom[t711 | 1];
+    const t712: number = (MATER_KING * 64 + sq) << 1;
+    const t713: number = sq << 1;
+    r.attack[t712] = kingFrom[t713];
+    r.attack[t712 | 1] = kingFrom[t713 | 1];
+    const t714: number = (KNIGHT * 64 + sq) << 1;
+    const t715: number = sq << 1;
+    r.attack[t714] = knightFrom[t715];
+    r.attack[t714 | 1] = knightFrom[t715 | 1];
+    const t716: number = (BISHOP * 64 + sq) << 1;
+    r.attack[t716] = bishopLo;
+    r.attack[t716 | 1] = bishopHi;
+    const t717: number = (ROOK * 64 + sq) << 1;
+    r.attack[t717] = rookLo;
+    r.attack[t717 | 1] = rookHi;
+    const t718: number = (QUEEN * 64 + sq) << 1;
+    r.attack[t718] = rookLo | bishopLo;
+    r.attack[t718 | 1] = rookHi | bishopHi;
   }
   forgetPlaces(r);
 }
 
 // The rows of the tables for one man (index, on sq): the walk from its square, move by move.
 function makeRows(r: Region, index: number, sq: number): void {
-  let t713: number, t714: number;
+  let t720: number, t721: number;
   const from = index * 64 + sq;
   let openLo: number = ~(r.wpLo | r.bpLo);
   let openHi: number = ~(r.wpHi | r.bpHi);
   let seenLo: number = (1 << sq) & ((sq >> 5) - 1);
   let seenHi: number = (1 << sq) & -(sq >> 5);
-  const t712: number = from << 1;
-  let hitsLo: number = r.attack[t712];
-  let hitsHi: number = r.attack[t712 | 1];
+  const t719: number = from << 1;
+  let hitsLo: number = r.attack[t719];
+  let hitsHi: number = r.attack[t719 | 1];
   r.made[from] = r.stamp;
   if (index === MATER_KING || index === OTHER_KING) {   // a king never steps where a pawn attacks
     const white = (index === MATER_KING) === (r.mater === WHITE);
     if (white) {
-      const t83Lo: number = (r.bpLo >>> 8) | (r.bpHi << 24);
-      const t83Hi: number = r.bpHi >>> 8;
-      t713 = ((t83Lo << 1) & -0x01010102) | ((t83Lo >>> 1) & 0x7f7f7f7f);
-      t714 = ((t83Hi << 1) & -0x01010102) | ((t83Hi >>> 1) & 0x7f7f7f7f);
+      const t85Lo: number = (r.bpLo >>> 8) | (r.bpHi << 24);
+      const t85Hi: number = r.bpHi >>> 8;
+      t720 = ((t85Lo << 1) & -0x01010102) | ((t85Lo >>> 1) & 0x7f7f7f7f);
+      t721 = ((t85Hi << 1) & -0x01010102) | ((t85Hi >>> 1) & 0x7f7f7f7f);
     } else {
-      const t84Lo: number = r.wpLo << 8;
-      const t84Hi: number = (r.wpHi << 8) | (r.wpLo >>> 24);
-      t713 = ((t84Lo << 1) & -0x01010102) | ((t84Lo >>> 1) & 0x7f7f7f7f);
-      t714 = ((t84Hi << 1) & -0x01010102) | ((t84Hi >>> 1) & 0x7f7f7f7f);
+      const t86Lo: number = r.wpLo << 8;
+      const t86Hi: number = (r.wpHi << 8) | (r.wpLo >>> 24);
+      t720 = ((t86Lo << 1) & -0x01010102) | ((t86Lo >>> 1) & 0x7f7f7f7f);
+      t721 = ((t86Hi << 1) & -0x01010102) | ((t86Hi >>> 1) & 0x7f7f7f7f);
     }
-    openLo &= ~t713;
-    openHi &= ~t714;
+    openLo &= ~t720;
+    openHi &= ~t721;
   }
   for (let to = 0; to < 64; to++) {
     r.moves[from * 64 + to] = FAR;
   }
   r.moves[from * 64 + sq] = 0;
-  const t715: number = (from * LEVELS) << 1;
-  r.reach[t715] = seenLo;
-  r.reach[t715 | 1] = seenHi;
-  const t716: number = (from * LEVELS) << 1;
-  r.hits[t716] = hitsLo;
-  r.hits[t716 | 1] = hitsHi;
+  const t722: number = (from * LEVELS) << 1;
+  r.reach[t722] = seenLo;
+  r.reach[t722 | 1] = seenHi;
+  const t723: number = (from * LEVELS) << 1;
+  r.hits[t723] = hitsLo;
+  r.hits[t723 | 1] = hitsHi;
   for (let m = 1; m <= r.depth; m++) {
     let freshLo: number = hitsLo & openLo & ~seenLo;
     let freshHi: number = hitsHi & openHi & ~seenHi;
@@ -4083,23 +4078,23 @@ function makeRows(r: Region, index: number, sq: number): void {
     while ((freshLo | freshHi) !== 0) {
       const to = lsb(freshLo, freshHi);
       if (freshLo !== 0) freshLo &= freshLo - 1; else freshHi &= freshHi - 1;
-      const t717: number = (index * 64 + to) << 1;
-      hitsLo |= r.attack[t717];
-      hitsHi |= r.attack[t717 | 1];
+      const t724: number = (index * 64 + to) << 1;
+      hitsLo |= r.attack[t724];
+      hitsHi |= r.attack[t724 | 1];
       r.moves[from * 64 + to] = m;
     }
-    const t718: number = (from * LEVELS + m) << 1;
-    r.reach[t718] = seenLo;
-    r.reach[t718 | 1] = seenHi;
-    const t719: number = (from * LEVELS + m) << 1;
-    r.hits[t719] = hitsLo;
-    r.hits[t719 | 1] = hitsHi;
+    const t725: number = (from * LEVELS + m) << 1;
+    r.reach[t725] = seenLo;
+    r.reach[t725 | 1] = seenHi;
+    const t726: number = (from * LEVELS + m) << 1;
+    r.hits[t726] = hitsLo;
+    r.hits[t726 | 1] = hitsHi;
   }
 }
 
 // The ways of one man (index, on sq) to cover squares of the net on k, none better than another.
 function makeFront(r: Region, index: number, sq: number, k: number): number {
-  let t722: number, t723: number, t726: number, t727: number;
+  let t729: number, t730: number, t733: number, t734: number;
   if (r.frontsUsed + 600 > r.frontsSize) {
     r.fronts = grown(r.fronts, 2 * r.frontsSize);
     r.frontsSize *= 2;
@@ -4110,16 +4105,16 @@ function makeFront(r: Region, index: number, sq: number, k: number): number {
   const from = (index * 64 + sq) * LEVELS;
   // a man never stands on k, and the mater's king neither gives the check nor stands next to k
   if (index === MATER_KING) {
-    const t720: number = k << 1;
-    t722 = r.net[t720] & ~((1 << k) & ((k >> 5) - 1));
-    t723 = r.net[t720 | 1] & ~((1 << k) & -(k >> 5));
+    const t727: number = k << 1;
+    t729 = r.net[t727] & ~((1 << k) & ((k >> 5) - 1));
+    t730 = r.net[t727 | 1] & ~((1 << k) & -(k >> 5));
   } else {
-    const t721: number = k << 1;
-    t722 = r.net[t721];
-    t723 = r.net[t721 | 1];
+    const t728: number = k << 1;
+    t729 = r.net[t728];
+    t730 = r.net[t728 | 1];
   }
-  const netLo = t722;
-  const netHi = t723;
+  const netLo = t729;
+  const netHi = t730;
   let beforeLo: number = 0;
   let beforeHi: number = 0;
   let usefulLo: number = 0;   // the squares it covers something from
@@ -4127,32 +4122,32 @@ function makeFront(r: Region, index: number, sq: number, k: number): number {
   let restLo: number = netLo;
   let restHi: number = netHi;
   while ((restLo | restHi) !== 0) {
-    const t724: number = (index * 64 + lsb(restLo, restHi)) << 1;
-    usefulLo |= r.attack[t724];
-    usefulHi |= r.attack[t724 | 1];
+    const t731: number = (index * 64 + lsb(restLo, restHi)) << 1;
+    usefulLo |= r.attack[t731];
+    usefulHi |= r.attack[t731 | 1];
     if (restLo !== 0) restLo &= restLo - 1; else restHi &= restHi - 1;
   }
   if (index === MATER_KING) {
-    const t725: number = k << 1;
-    t726 = ~kingFrom[t725] & ~((1 << k) & ((k >> 5) - 1));
-    t727 = ~kingFrom[t725 | 1] & ~((1 << k) & -(k >> 5));
+    const t732: number = k << 1;
+    t733 = ~kingFrom[t732] & ~((1 << k) & ((k >> 5) - 1));
+    t734 = ~kingFrom[t732 | 1] & ~((1 << k) & -(k >> 5));
   } else {
-    t726 = ~((1 << k) & ((k >> 5) - 1));
-    t727 = ~((1 << k) & -(k >> 5));
+    t733 = ~((1 << k) & ((k >> 5) - 1));
+    t734 = ~((1 << k) & -(k >> 5));
   }
-  usefulLo &= t726;
-  usefulHi &= t727;
+  usefulLo &= t733;
+  usefulHi &= t734;
   for (let m = 0; m <= r.depth; m++) {
-    const t728: number = (from + m) << 1;
-    let squaresLo: number = r.reach[t728] & ~beforeLo & usefulLo;
-    let squaresHi: number = r.reach[t728 | 1] & ~beforeHi & usefulHi;
-    const t729: number = (from + m) << 1;
-    beforeLo = r.reach[t729];
-    beforeHi = r.reach[t729 | 1];
+    const t735: number = (from + m) << 1;
+    let squaresLo: number = r.reach[t735] & ~beforeLo & usefulLo;
+    let squaresHi: number = r.reach[t735 | 1] & ~beforeHi & usefulHi;
+    const t736: number = (from + m) << 1;
+    beforeLo = r.reach[t736];
+    beforeHi = r.reach[t736 | 1];
     while ((squaresLo | squaresHi) !== 0) {
-      const t730: number = (index * 64 + lsb(squaresLo, squaresHi)) << 1;
-      let wLo: number = r.attack[t730] & netLo;
-      let wHi: number = r.attack[t730 | 1] & netHi;
+      const t737: number = (index * 64 + lsb(squaresLo, squaresHi)) << 1;
+      let wLo: number = r.attack[t737] & netLo;
+      let wHi: number = r.attack[t737 | 1] & netHi;
       let mask: number = 0;
       if (squaresLo !== 0) squaresLo &= squaresLo - 1; else squaresHi &= squaresHi - 1;
       while ((wLo | wHi) !== 0) {
@@ -4270,8 +4265,8 @@ function coverNet(c: Clock, whole: number, j: number, cost: number, covered: num
     }
   }
   if (j === c.materMen - 1) {
-    const t86: number = whole & ~covered;
-    if ((t86 & 1) === 0 && bitsIn[t86] <= c.helpers) {
+    const t88: number = whole & ~covered;
+    if ((t88 & 1) === 0 && bitsIn[t88] <= c.helpers) {
       addGap(c, cost, whole & ~covered);
     }
     while (fronts[i] >= 0 && cost + (fronts[i] >> 9) < c.limit) {
@@ -4353,14 +4348,14 @@ function placeHash(aLo: number, aHi: number, bLo: number, bHi: number, cLo: numb
 
 // The number of the placement of the mater's men.
 function findPlace(r: Region, aLo: number, aHi: number, bLo: number, bHi: number, cLo: number, cHi: number): number {
-  let t732: number, t733: number;
+  let t739: number, t740: number;
   let last: number = 2 * r.placesSize - 1;
   let slot: number = placeHash(aLo, aHi, bLo, bHi, cLo, cHi) & last;
   while (r.placeSlots[slot] >= r.firstPlace) {
     const number = r.placeSlots[slot] - r.firstPlace;
     const i = PLACE * number;
-    const t731: number = i << 1;
-    if (r.places[t731] === aLo && r.places[t731 | 1] === aHi && (t732 = (i + 1) << 1, r.places[t732] === bLo && r.places[t732 | 1] === bHi) && (t733 = (i + 2) << 1, r.places[t733] === cLo && r.places[t733 | 1] === cHi)) {
+    const t738: number = i << 1;
+    if (r.places[t738] === aLo && r.places[t738 | 1] === aHi && (t739 = (i + 1) << 1, r.places[t739] === bLo && r.places[t739 | 1] === bHi) && (t740 = (i + 2) << 1, r.places[t740] === cLo && r.places[t740 | 1] === cHi)) {
       return number;
     }
     slot = (slot + 1) & last;
@@ -4376,15 +4371,15 @@ function findPlace(r: Region, aLo: number, aHi: number, bLo: number, bHi: number
       r.placeSlots = new Int32Array(4 * size);
       last = 4 * size - 1;
       for (let i = 0; i < size; i++) {
-        const t734: number = (PLACE * i) << 1;
-        const xLo = r.places[t734];
-        const xHi = r.places[t734 | 1];
-        const t735: number = (PLACE * i + 1) << 1;
-        const yLo = r.places[t735];
-        const yHi = r.places[t735 | 1];
-        const t736: number = (PLACE * i + 2) << 1;
-        const zLo = r.places[t736];
-        const zHi = r.places[t736 | 1];
+        const t741: number = (PLACE * i) << 1;
+        const xLo = r.places[t741];
+        const xHi = r.places[t741 | 1];
+        const t742: number = (PLACE * i + 1) << 1;
+        const yLo = r.places[t742];
+        const yHi = r.places[t742 | 1];
+        const t743: number = (PLACE * i + 2) << 1;
+        const zLo = r.places[t743];
+        const zHi = r.places[t743 | 1];
         slot = placeHash(xLo, xHi, yLo, yHi, zLo, zHi) & last;
         while (r.placeSlots[slot] !== 0) {
           slot = (slot + 1) & last;
@@ -4396,21 +4391,21 @@ function findPlace(r: Region, aLo: number, aHi: number, bLo: number, bHi: number
   }
   const place = r.placesUsed;
   const at = PLACE * place;
-  const t737: number = at << 1;
-  r.places[t737] = aLo;
-  r.places[t737 | 1] = aHi;
-  const t738: number = (at + 1) << 1;
-  r.places[t738] = bLo;
-  r.places[t738 | 1] = bHi;
-  const t739: number = (at + 2) << 1;
-  r.places[t739] = cLo;
-  r.places[t739 | 1] = cHi;
-  const t740: number = (at + 3) << 1;
-  r.places[t740] = 0;
-  r.places[t740 | 1] = 0;
-  const t741: number = (at + 4) << 1;
-  r.places[t741] = 0;
-  r.places[t741 | 1] = 0;
+  const t744: number = at << 1;
+  r.places[t744] = aLo;
+  r.places[t744 | 1] = aHi;
+  const t745: number = (at + 1) << 1;
+  r.places[t745] = bLo;
+  r.places[t745 | 1] = bHi;
+  const t746: number = (at + 2) << 1;
+  r.places[t746] = cLo;
+  r.places[t746 | 1] = cHi;
+  const t747: number = (at + 3) << 1;
+  r.places[t747] = 0;
+  r.places[t747 | 1] = 0;
+  const t748: number = (at + 4) << 1;
+  r.places[t748] = 0;
+  r.places[t748 | 1] = 0;
   r.placeSlots[slot] = r.firstPlace + place;
   r.placesUsed++;
   return place;
@@ -4447,9 +4442,9 @@ function mateInTime(c: Clock, p: Position, left: number): boolean {
   let coveredLo: number = 0;
   let coveredHi: number = 0;
   for (let j = 0; j < c.materMen; j++) {
-    const t742: number = ((c.materIndex[j] * 64 + c.materSquare[j]) * LEVELS + most) << 1;
-    const hitsLo = r.hits[t742];
-    const hitsHi = r.hits[t742 | 1];
+    const t749: number = ((c.materIndex[j] * 64 + c.materSquare[j]) * LEVELS + most) << 1;
+    const hitsLo = r.hits[t749];
+    const hitsHi = r.hits[t749 | 1];
     if (c.materIndex[j] !== MATER_KING) {
       checksLo |= hitsLo;
       checksHi |= hitsHi;
@@ -4457,56 +4452,56 @@ function mateInTime(c: Clock, p: Position, left: number): boolean {
     coveredLo |= hitsLo;
     coveredHi |= hitsHi;
   }
-  const t743: number = (c.king * LEVELS + own) << 1;
-  let squaresLo: number = r.reach[t743] & r.kingsLo & checksLo;
-  let squaresHi: number = r.reach[t743 | 1] & r.kingsHi & checksHi;
+  const t750: number = (c.king * LEVELS + own) << 1;
+  let squaresLo: number = r.reach[t750] & r.kingsLo & checksLo;
+  let squaresHi: number = r.reach[t750 | 1] & r.kingsHi & checksHi;
   if ((squaresLo | squaresHi) === 0) {
     return false;
   }
   const b = p.bb;
   const m = r.mater;
-  const t744: number = (m | QUEEN) << 1;
-  const queensLo = b[t744];
-  const queensHi = b[t744 | 1];
-  const t745: number = (m | ROOK) << 1;
-  const rooksLo = b[t745];
-  const rooksHi = b[t745 | 1];
-  const t746: number = (m | BISHOP) << 1;
-  const bishopsLo = b[t746];
-  const bishopsHi = b[t746 | 1];
-  const t747: number = (m | KNIGHT) << 1;
-  const knightsLo = b[t747];
-  const knightsHi = b[t747 | 1];
-  const t748: number = (m | KING) << 1;
-  const kingLo = b[t748];
-  const kingHi = b[t748 | 1];
+  const t751: number = (m | QUEEN) << 1;
+  const queensLo = b[t751];
+  const queensHi = b[t751 | 1];
+  const t752: number = (m | ROOK) << 1;
+  const rooksLo = b[t752];
+  const rooksHi = b[t752 | 1];
+  const t753: number = (m | BISHOP) << 1;
+  const bishopsLo = b[t753];
+  const bishopsHi = b[t753 | 1];
+  const t754: number = (m | KNIGHT) << 1;
+  const knightsLo = b[t754];
+  const knightsHi = b[t754 | 1];
+  const t755: number = (m | KING) << 1;
+  const kingLo = b[t755];
+  const kingHi = b[t755 | 1];
   const place = findPlace(r, queensLo | rooksLo | kingLo, queensHi | rooksHi | kingHi, queensLo | bishopsLo | kingLo, queensHi | bishopsHi | kingHi, knightsLo | rooksLo | bishopsLo | kingLo, knightsHi | rooksHi | bishopsHi | kingHi);
   const at = PLACE * place;
-  const t749: number = (at + 4) << 1;
-  squaresLo &= ~r.places[t749];
-  squaresHi &= ~r.places[t749 | 1];
+  const t756: number = (at + 4) << 1;
+  squaresLo &= ~r.places[t756];
+  squaresHi &= ~r.places[t756 | 1];
   while ((squaresLo | squaresHi) !== 0) {
     const k = lsb(squaresLo, squaresHi);
-    const t750: number = k << 1;
-    const openLo = r.net[t750] & ~coveredLo;
-    const openHi = r.net[t750 | 1] & ~coveredHi;
+    const t757: number = k << 1;
+    const openLo = r.net[t757] & ~coveredLo;
+    const openHi = r.net[t757 | 1] & ~coveredHi;
     if (squaresLo !== 0) squaresLo &= squaresLo - 1; else squaresHi &= squaresHi - 1;
     if ((openLo | openHi) !== 0 && (c.helpers === 0 || (((openLo & (openLo - 1)) | (openLo !== 0 ? openHi : openHi & (openHi - 1))) !== 0 && count(openLo, openHi) > c.helpers))) {
       continue;
     }
-    const t751: number = (at + 3) << 1;
-    if (((r.places[t751] & (1 << k) & ((k >> 5) - 1)) | (r.places[t751 | 1] & (1 << k) & -(k >> 5))) === 0) {
-      const t752: number = (at + 3) << 1;
-      r.places[t752] |= (1 << k) & ((k >> 5) - 1);
-      r.places[t752 | 1] |= (1 << k) & -(k >> 5);
+    const t758: number = (at + 3) << 1;
+    if (((r.places[t758] & (1 << k) & ((k >> 5) - 1)) | (r.places[t758 | 1] & (1 << k) & -(k >> 5))) === 0) {
+      const t759: number = (at + 3) << 1;
+      r.places[t759] |= (1 << k) & ((k >> 5) - 1);
+      r.places[t759 | 1] |= (1 << k) & -(k >> 5);
       if (!makeGaps(c, place, k)) {
-        const t753: number = (at + 4) << 1;
-        r.places[t753] |= (1 << k) & ((k >> 5) - 1);
-        r.places[t753 | 1] |= (1 << k) & -(k >> 5);
+        const t760: number = (at + 4) << 1;
+        r.places[t760] |= (1 << k) & ((k >> 5) - 1);
+        r.places[t760 | 1] |= (1 << k) & -(k >> 5);
       }
     }
-    const t754: number = (at + 4) << 1;
-    if (((r.places[t754] & (1 << k) & ((k >> 5) - 1)) | (r.places[t754 | 1] & (1 << k) & -(k >> 5))) !== 0) {
+    const t761: number = (at + 4) << 1;
+    if (((r.places[t761] & (1 << k) & ((k >> 5) - 1)) | (r.places[t761 | 1] & (1 << k) & -(k >> 5))) !== 0) {
       continue;
     }
     let i: number = r.gapAt[place * 64 + k];
@@ -4523,7 +4518,7 @@ function mateInTime(c: Clock, p: Position, left: number): boolean {
 
 // Can a capture or a pawn move that does not leave the mater without mating material come within `left` plies?
 function exitInTime(c: Clock, p: Position, left: number): boolean {
-  let t759: number, t760: number, t762: number, t763: number;
+  let t766: number, t767: number, t769: number, t770: number;
   const r = c.region;
   const us = p.side >> 3;
   if (p.enPassant !== NO_SQUARE) {
@@ -4532,8 +4527,8 @@ function exitInTime(c: Clock, p: Position, left: number): boolean {
   if (left >= 2 && ((c.pushes[0] | c.pushes[2] | c.pushes[1] | c.pushes[3]) !== 0 || c.pawnTakes[0] || c.pawnTakes[1])) {
     return true;
   }
-  const t755: number = us << 1;
-  if (((c.pushes[t755] & ~(p.bb[16] | p.bb[0])) | (c.pushes[t755 | 1] & ~(p.bb[17] | p.bb[1]))) !== 0 || c.pawnTakes[us]) {
+  const t762: number = us << 1;
+  if (((c.pushes[t762] & ~(p.bb[16] | p.bb[0])) | (c.pushes[t762 | 1] & ~(p.bb[17] | p.bb[1]))) !== 0 || c.pawnTakes[us]) {
     return true;
   }
   for (let by = 0; by < 2; by++) {
@@ -4552,27 +4547,27 @@ function exitInTime(c: Clock, p: Position, left: number): boolean {
       const index = mater ? c.helperIndex[j] : c.materIndex[j];
       const sq = mater ? c.helperSquare[j] : c.materSquare[j];
       if (index !== MATER_KING && c.victim[(by === 0 ? WHITE : BLACK) | index]) {
-        const t756: number = ((index * 64 + sq) * LEVELS + other) << 1;
-        metLo |= r.reach[t756];
-        metHi |= r.reach[t756 | 1];
+        const t763: number = ((index * 64 + sq) * LEVELS + other) << 1;
+        metLo |= r.reach[t763];
+        metHi |= r.reach[t763 | 1];
       }
     }
-    const t757: number = by << 1;
-    if (((metLo & c.pawnsHit[t757]) | (metHi & c.pawnsHit[t757 | 1])) !== 0) {
+    const t764: number = by << 1;
+    if (((metLo & c.pawnsHit[t764]) | (metHi & c.pawnsHit[t764 | 1])) !== 0) {
       return true;
     }
     for (let j = 0; j < menTaking; j++) {
       const index = mater ? c.materIndex[j] : c.helperIndex[j];
       const sq = mater ? c.materSquare[j] : c.helperSquare[j];
       const row = index * 64 + sq;
-      const t758: number = (row * LEVELS + most) << 1;
-      if (((r.reach[t758] & metLo & ~((1 << sq) & ((sq >> 5) - 1))) | (r.reach[t758 | 1] & metHi & ~((1 << sq) & -(sq >> 5)))) !== 0 || (t759 = (row * LEVELS + most - 1) << 1, t760 = by << 1, ((r.hits[t759] & c.prey[t760]) | (r.hits[t759 | 1] & c.prey[t760 | 1])) !== 0)) {
+      const t765: number = (row * LEVELS + most) << 1;
+      if (((r.reach[t765] & metLo & ~((1 << sq) & ((sq >> 5) - 1))) | (r.reach[t765 | 1] & metHi & ~((1 << sq) & -(sq >> 5)))) !== 0 || (t766 = (row * LEVELS + most - 1) << 1, t767 = by << 1, ((r.hits[t766] & c.prey[t767]) | (r.hits[t766 | 1] & c.prey[t767 | 1])) !== 0)) {
         return true;
       }
     }
     if (!mater) {
-      const t761: number = (c.king * LEVELS + most) << 1;
-      if (((r.reach[t761] & metLo & ~((1 << c.king) & ((c.king >> 5) - 1))) | (r.reach[t761 | 1] & metHi & ~((1 << c.king) & -(c.king >> 5)))) !== 0 || (t762 = (c.king * LEVELS + most - 1) << 1, t763 = by << 1, ((r.hits[t762] & c.prey[t763]) | (r.hits[t762 | 1] & c.prey[t763 | 1])) !== 0)) {
+      const t768: number = (c.king * LEVELS + most) << 1;
+      if (((r.reach[t768] & metLo & ~((1 << c.king) & ((c.king >> 5) - 1))) | (r.reach[t768 | 1] & metHi & ~((1 << c.king) & -(c.king >> 5)))) !== 0 || (t769 = (c.king * LEVELS + most - 1) << 1, t770 = by << 1, ((r.hits[t769] & c.prey[t770]) | (r.hits[t769 | 1] & c.prey[t770 | 1])) !== 0)) {
         return true;
       }
     }
@@ -4583,14 +4578,14 @@ function exitInTime(c: Clock, p: Position, left: number): boolean {
 // Can a mate or an exit still come in the `left` plies before the rule ends the game?
 function inTime(c: Clock, p: Position, left: number): boolean {
   const r = c.region;
-  const t764: number = r.mater << 1;
-  const t765: number = (r.mater | PAWN) << 1;
-  let materLo: number = p.bb[t764] & ~p.bb[t765];
-  let materHi: number = p.bb[t764 | 1] & ~p.bb[t765 | 1];
-  const t766: number = (r.mater ^ WHITE) << 1;
-  const t767: number = ((r.mater ^ WHITE) | PAWN) << 1;
-  let othersLo: number = p.bb[t766] & ~p.bb[t767];
-  let othersHi: number = p.bb[t766 | 1] & ~p.bb[t767 | 1];
+  const t771: number = r.mater << 1;
+  const t772: number = (r.mater | PAWN) << 1;
+  let materLo: number = p.bb[t771] & ~p.bb[t772];
+  let materHi: number = p.bb[t771 | 1] & ~p.bb[t772 | 1];
+  const t773: number = (r.mater ^ WHITE) << 1;
+  const t774: number = ((r.mater ^ WHITE) | PAWN) << 1;
+  let othersLo: number = p.bb[t773] & ~p.bb[t774];
+  let othersHi: number = p.bb[t773 | 1] & ~p.bb[t774 | 1];
   c.materMen = 0;
   while ((materLo | materHi) !== 0) {
     const sq = lsb(materLo, materHi);
@@ -4630,18 +4625,18 @@ function inTime(c: Clock, p: Position, left: number): boolean {
 
 // Does taking this man leave the mater without the material to mate?
 function deadWithout(p: Position, mater: number, man: number): boolean {
-  const t768: number = (mater | QUEEN) << 1;
-  let q: number = count(p.bb[t768], p.bb[t768 | 1]);
-  const t769: number = (mater | ROOK) << 1;
-  let r: number = count(p.bb[t769], p.bb[t769 | 1]);
-  const t770: number = (mater | BISHOP) << 1;
-  let b: number = count(p.bb[t770], p.bb[t770 | 1]);
-  const t771: number = (mater | KNIGHT) << 1;
-  let n: number = count(p.bb[t771], p.bb[t771 | 1]);
-  const t772: number = (mater | PAWN) << 1;
-  let pawns: number = count(p.bb[t772], p.bb[t772 | 1]);
-  const t773: number = (mater ^ WHITE) << 1;
-  let others: number = count(p.bb[t773], p.bb[t773 | 1]) - 1;
+  const t775: number = (mater | QUEEN) << 1;
+  let q: number = count(p.bb[t775], p.bb[t775 | 1]);
+  const t776: number = (mater | ROOK) << 1;
+  let r: number = count(p.bb[t776], p.bb[t776 | 1]);
+  const t777: number = (mater | BISHOP) << 1;
+  let b: number = count(p.bb[t777], p.bb[t777 | 1]);
+  const t778: number = (mater | KNIGHT) << 1;
+  let n: number = count(p.bb[t778], p.bb[t778 | 1]);
+  const t779: number = (mater | PAWN) << 1;
+  let pawns: number = count(p.bb[t779], p.bb[t779 | 1]);
+  const t780: number = (mater ^ WHITE) << 1;
+  let others: number = count(p.bb[t780], p.bb[t780 | 1]) - 1;
   if ((man & WHITE) !== mater) {
     others--;
   } else if ((man & 7) === PAWN) {
@@ -4663,7 +4658,7 @@ function deadWithout(p: Position, mater: number, man: number): boolean {
 
 // Gets the clock ready for a search from p.
 function clockOpen(c: Clock, p: Position, mater: number, left: number): void {
-  let t777: number, t778: number, t780: number, t781: number;
+  let t784: number, t785: number, t787: number, t788: number;
   const wpLo = p.bb[18];
   const wpHi = p.bb[19];
   const bpLo = p.bb[2];
@@ -4671,9 +4666,9 @@ function clockOpen(c: Clock, p: Position, mater: number, left: number): void {
   const pawnsLo = wpLo | bpLo;
   const pawnsHi = wpHi | bpHi;
   const other = mater ^ WHITE;
-  const t774: number = other << 1;
-  const t775: number = (other | PAWN) << 1;
-  const helpers = count(p.bb[t774] & ~p.bb[t775], p.bb[t774 | 1] & ~p.bb[t775 | 1]) - 1;
+  const t781: number = other << 1;
+  const t782: number = (other | PAWN) << 1;
+  const helpers = count(p.bb[t781] & ~p.bb[t782], p.bb[t781 | 1] & ~p.bb[t782 | 1]) - 1;
   const depth = (left + 1) >> 1;
   const r = c.regions[mater >> 3];
   if (!r.started) {
@@ -4694,40 +4689,40 @@ function clockOpen(c: Clock, p: Position, mater: number, left: number): void {
     const enemiesHi = white ? bpHi : wpHi;
     const enemyPawn = white ? BLACK | PAWN : WHITE | PAWN;
     const worth = (enemiesLo | enemiesHi) !== 0 && !deadWithout(p, mater, enemyPawn);
-    const t776: number = i << 1;
-    if (white) {
-      t777 = ownLo << 8;
-      t778 = (ownHi << 8) | (ownLo >>> 24);
-    } else {
-      t777 = (ownLo >>> 8) | (ownHi << 24);
-      t778 = ownHi >>> 8;
-    }
-    c.pushes[t776] = t777 & ~pawnsLo;
-    c.pushes[t776 | 1] = t778 & ~pawnsHi;
-    const t779: number = i << 1;
-    if (white) {
-      const t87Lo: number = ownLo << 8;
-      const t87Hi: number = (ownHi << 8) | (ownLo >>> 24);
-      t780 = ((t87Lo << 1) & -0x01010102) | ((t87Lo >>> 1) & 0x7f7f7f7f);
-      t781 = ((t87Hi << 1) & -0x01010102) | ((t87Hi >>> 1) & 0x7f7f7f7f);
-    } else {
-      const t88Lo: number = (ownLo >>> 8) | (ownHi << 24);
-      const t88Hi: number = ownHi >>> 8;
-      t780 = ((t88Lo << 1) & -0x01010102) | ((t88Lo >>> 1) & 0x7f7f7f7f);
-      t781 = ((t88Hi << 1) & -0x01010102) | ((t88Hi >>> 1) & 0x7f7f7f7f);
-    }
-    c.pawnsHit[t779] = t780;
-    c.pawnsHit[t779 | 1] = t781;
-    const t782: number = i << 1;
-    c.prey[t782] = worth ? enemiesLo : 0;
-    c.prey[t782 | 1] = worth ? enemiesHi : 0;
     const t783: number = i << 1;
-    const t784: number = i << 1;
-    c.pawnTakes[i] = ((c.pawnsHit[t783] & c.prey[t784]) | (c.pawnsHit[t783 | 1] & c.prey[t784 | 1])) !== 0;
+    if (white) {
+      t784 = ownLo << 8;
+      t785 = (ownHi << 8) | (ownLo >>> 24);
+    } else {
+      t784 = (ownLo >>> 8) | (ownHi << 24);
+      t785 = ownHi >>> 8;
+    }
+    c.pushes[t783] = t784 & ~pawnsLo;
+    c.pushes[t783 | 1] = t785 & ~pawnsHi;
+    const t786: number = i << 1;
+    if (white) {
+      const t89Lo: number = ownLo << 8;
+      const t89Hi: number = (ownHi << 8) | (ownLo >>> 24);
+      t787 = ((t89Lo << 1) & -0x01010102) | ((t89Lo >>> 1) & 0x7f7f7f7f);
+      t788 = ((t89Hi << 1) & -0x01010102) | ((t89Hi >>> 1) & 0x7f7f7f7f);
+    } else {
+      const t90Lo: number = (ownLo >>> 8) | (ownHi << 24);
+      const t90Hi: number = ownHi >>> 8;
+      t787 = ((t90Lo << 1) & -0x01010102) | ((t90Lo >>> 1) & 0x7f7f7f7f);
+      t788 = ((t90Hi << 1) & -0x01010102) | ((t90Hi >>> 1) & 0x7f7f7f7f);
+    }
+    c.pawnsHit[t786] = t787;
+    c.pawnsHit[t786 | 1] = t788;
+    const t789: number = i << 1;
+    c.prey[t789] = worth ? enemiesLo : 0;
+    c.prey[t789 | 1] = worth ? enemiesHi : 0;
+    const t790: number = i << 1;
+    const t791: number = i << 1;
+    c.pawnTakes[i] = ((c.pawnsHit[t790] & c.prey[t791]) | (c.pawnsHit[t790 | 1] & c.prey[t791 | 1])) !== 0;
     for (let kind = QUEEN; kind <= BISHOP; kind++) {
       const man = (i << 3) | kind;
-      const t785: number = man << 1;
-      c.victim[man] = (p.bb[t785] | p.bb[t785 | 1]) !== 0 && !deadWithout(p, mater, man);
+      const t792: number = man << 1;
+      c.victim[man] = (p.bb[t792] | p.bb[t792 | 1]) !== 0 && !deadWithout(p, mater, man);
     }
   }
 }
@@ -4829,11 +4824,11 @@ function fails(s: Search, why: number): boolean {
 
 const DOMINO_C: Context[] = [];
 function domino(s: Search, depth: number, tests: number): boolean {
-  let t89: PositionSet, t786: number, t787: number, t792: number, t793: number, t788: number, t789: number;
-  let t90Lo: number, t90Hi: number, t790: number, t791: number, t91Lo: number, t91Hi: number, t794: number;
+  let t91: PositionSet, t793: number, t794: number, t799: number, t800: number, t795: number, t796: number;
+  let t92Lo: number, t92Hi: number, t797: number, t798: number, t93Lo: number, t93Hi: number, t801: number;
   const p = s.position;
   writeCode(p, s.code, 0);
-  if (s.heedDrawn && (t89 = s.drawn, t786 = setFind(t89, s.code, 0) << 1, t787 = t89.slots[t786 | 1], ((t89.slots[t786] >>> 16) | (t787 << 16)) === t89.generation)) {
+  if (s.heedDrawn && (t91 = s.drawn, t793 = setFind(t91, s.code, 0) << 1, t794 = t91.slots[t793 | 1], ((t91.slots[t793] >>> 16) | (t794 << 16)) === t91.generation)) {
     return true;   // the repetition rule ends the game
   }
   if (setPut(s.seen, s.code, 0, 0) >= 0) {
@@ -4851,12 +4846,12 @@ function domino(s: Search, depth: number, tests: number): boolean {
   }
   const c = DOMINO_C[depth] ??= new Context();
   look(p, c);
-  const checked = c.checks > 0 && ((p.side === WHITE ? (t788 = (p.side | KING) << 1, t789 = p.bb[t788], t90Lo = t789 << 8, t90Hi = (p.bb[t788 | 1] << 8) | (t789 >>> 24), t792 = ((t90Lo << 1) & -0x01010102) | ((t90Lo >>> 1) & 0x7f7f7f7f), t793 = ((t90Hi << 1) & -0x01010102) | ((t90Hi >>> 1) & 0x7f7f7f7f)) : (t790 = (p.side | KING) << 1, t791 = p.bb[t790 | 1], t91Lo = (p.bb[t790] >>> 8) | (t791 << 24), t91Hi = t791 >>> 8, t792 = ((t91Lo << 1) & -0x01010102) | ((t91Lo >>> 1) & 0x7f7f7f7f), t793 = ((t91Hi << 1) & -0x01010102) | ((t91Hi >>> 1) & 0x7f7f7f7f))), t794 = ((p.side ^ WHITE) | PAWN) << 1, ((t792 & p.bb[t794]) | (t793 & p.bb[t794 | 1])) !== 0);
+  const checked = c.checks > 0 && ((p.side === WHITE ? (t795 = (p.side | KING) << 1, t796 = p.bb[t795], t92Lo = t796 << 8, t92Hi = (p.bb[t795 | 1] << 8) | (t796 >>> 24), t799 = ((t92Lo << 1) & -0x01010102) | ((t92Lo >>> 1) & 0x7f7f7f7f), t800 = ((t92Hi << 1) & -0x01010102) | ((t92Hi >>> 1) & 0x7f7f7f7f)) : (t797 = (p.side | KING) << 1, t798 = p.bb[t797 | 1], t93Lo = (p.bb[t797] >>> 8) | (t798 << 24), t93Hi = t798 >>> 8, t799 = ((t93Lo << 1) & -0x01010102) | ((t93Lo >>> 1) & 0x7f7f7f7f), t800 = ((t93Hi << 1) & -0x01010102) | ((t93Hi >>> 1) & 0x7f7f7f7f))), t801 = ((p.side ^ WHITE) | PAWN) << 1, ((t799 & p.bb[t801]) | (t800 & p.bb[t801 | 1])) !== 0);
   let any: boolean = false;
-  const t795: number = p.side << 1;
-  const t796 = stuckPawns(p), t797 = high;
-  let ownLo: number = p.bb[t795] & ~t796;
-  let ownHi: number = p.bb[t795 | 1] & ~t797;
+  const t802: number = p.side << 1;
+  const t803 = stuckPawns(p), t804 = high;
+  let ownLo: number = p.bb[t802] & ~t803;
+  let ownHi: number = p.bb[t802 | 1] & ~t804;
   while ((ownLo | ownHi) !== 0) {
     const from = lsb(ownLo, ownHi);
     const kind = p.board[from] & 7;
@@ -4932,8 +4927,8 @@ function pay(s: Search, live: number): number {
 
 const DOMINO_BOTH_C: Context[] = [];
 function dominoBoth(s: Search, depth: number, live: number, tests: number): void {
-  let t806: number, t807: number, t802: number, t803: number, t92Lo: number, t92Hi: number, t804: number;
-  let t805: number, t93Lo: number, t93Hi: number, t808: number;
+  let t813: number, t814: number, t809: number, t810: number, t94Lo: number, t94Hi: number, t811: number;
+  let t812: number, t95Lo: number, t95Hi: number, t815: number;
   const p = s.position;
   writeCode(p, s.code, 0);
   const met = setPut(s.seen, s.code, 0, live);
@@ -4962,12 +4957,12 @@ function dominoBoth(s: Search, depth: number, live: number, tests: number): void
   }
   const c = DOMINO_BOTH_C[depth] ??= new Context();
   look(p, c);
-  const checked = c.checks > 0 && ((p.side === WHITE ? (t802 = (p.side | KING) << 1, t803 = p.bb[t802], t92Lo = t803 << 8, t92Hi = (p.bb[t802 | 1] << 8) | (t803 >>> 24), t806 = ((t92Lo << 1) & -0x01010102) | ((t92Lo >>> 1) & 0x7f7f7f7f), t807 = ((t92Hi << 1) & -0x01010102) | ((t92Hi >>> 1) & 0x7f7f7f7f)) : (t804 = (p.side | KING) << 1, t805 = p.bb[t804 | 1], t93Lo = (p.bb[t804] >>> 8) | (t805 << 24), t93Hi = t805 >>> 8, t806 = ((t93Lo << 1) & -0x01010102) | ((t93Lo >>> 1) & 0x7f7f7f7f), t807 = ((t93Hi << 1) & -0x01010102) | ((t93Hi >>> 1) & 0x7f7f7f7f))), t808 = ((p.side ^ WHITE) | PAWN) << 1, ((t806 & p.bb[t808]) | (t807 & p.bb[t808 | 1])) !== 0);
+  const checked = c.checks > 0 && ((p.side === WHITE ? (t809 = (p.side | KING) << 1, t810 = p.bb[t809], t94Lo = t810 << 8, t94Hi = (p.bb[t809 | 1] << 8) | (t810 >>> 24), t813 = ((t94Lo << 1) & -0x01010102) | ((t94Lo >>> 1) & 0x7f7f7f7f), t814 = ((t94Hi << 1) & -0x01010102) | ((t94Hi >>> 1) & 0x7f7f7f7f)) : (t811 = (p.side | KING) << 1, t812 = p.bb[t811 | 1], t95Lo = (p.bb[t811] >>> 8) | (t812 << 24), t95Hi = t812 >>> 8, t813 = ((t95Lo << 1) & -0x01010102) | ((t95Lo >>> 1) & 0x7f7f7f7f), t814 = ((t95Hi << 1) & -0x01010102) | ((t95Hi >>> 1) & 0x7f7f7f7f))), t815 = ((p.side ^ WHITE) | PAWN) << 1, ((t813 & p.bb[t815]) | (t814 & p.bb[t815 | 1])) !== 0);
   let any: boolean = false;
-  const t809: number = p.side << 1;
-  const t810 = stuckPawns(p), t811 = high;
-  let ownLo: number = p.bb[t809] & ~t810;
-  let ownHi: number = p.bb[t809 | 1] & ~t811;
+  const t816: number = p.side << 1;
+  const t817 = stuckPawns(p), t818 = high;
+  let ownLo: number = p.bb[t816] & ~t817;
+  let ownHi: number = p.bb[t816 | 1] & ~t818;
   while ((ownLo | ownHi) !== 0) {
     const from = lsb(ownLo, ownHi);
     const kind = p.board[from] & 7;
@@ -5025,10 +5020,10 @@ function exitIsDead(s: Search): boolean {
   const p = s.rulePosition;
   const flagged = s.ruleFlagged;
   writeCode(p, s.code, 0);
-  const t94: PositionSet = s.ruleDead;
-  const t816: number = setFind(t94, s.code, 0) << 1;
-  const t817: number = t94.slots[t816 | 1];
-  if (((t94.slots[t816] >>> 16) | (t817 << 16)) === t94.generation) {
+  const t96: PositionSet = s.ruleDead;
+  const t823: number = setFind(t96, s.code, 0) << 1;
+  const t824: number = t96.slots[t823 | 1];
+  if (((t96.slots[t823] >>> 16) | (t824 << 16)) === t96.generation) {
     return true;
   }
   let proven: boolean = staticTests(p, flagged === WHITE ? ASK_WHITE : ASK_BLACK, TEST_BOTH) !== 0 || stalematedSide(p, flagged);
@@ -5084,10 +5079,10 @@ function ruleMove(s: Search, ply: number, move: number, isExit: boolean): boolea
 // The search under a move rule: depth first through the region, the exits of each position first, cut where the
 // rule or repetition ends the game and where the clock's bound says that nothing can come in time.
 function ruleHits(s: Search, ply: number): boolean {
-  let t95: PositionSet, t820: number, t821: number, t831: number, t832: number, t834: number, t835: number;
+  let t97: PositionSet, t827: number, t828: number, t838: number, t839: number, t841: number, t842: number;
   const p = s.rulePosition;
   writeCode(p, s.code, 0);
-  if (s.useDrawn && (t95 = s.drawn, t820 = setFind(t95, s.code, 0) << 1, t821 = t95.slots[t820 | 1], ((t95.slots[t820] >>> 16) | (t821 << 16)) === t95.generation)) {
+  if (s.useDrawn && (t97 = s.drawn, t827 = setFind(t97, s.code, 0) << 1, t828 = t97.slots[t827 | 1], ((t97.slots[t827] >>> 16) | (t828 << 16)) === t97.generation)) {
     return false;
   }
   const met = setPut(s.ruleSeen, s.code, 0, p.halfmove);
@@ -5107,37 +5102,37 @@ function ruleHits(s: Search, ply: number): boolean {
   const c = new Context();
   look(p, c);
   let n: number = 16 * ply;
-  const t822: number = p.side << 1;
-  const t823 = stuckPawns(p), t824 = high;
-  let ownLo: number = p.bb[t822] & ~t823;
-  let ownHi: number = p.bb[t822 | 1] & ~t824;
-  const t825: number = (p.side ^ WHITE) << 1;
-  const enemiesLo = p.bb[t825];
-  const enemiesHi = p.bb[t825 | 1];
+  const t829: number = p.side << 1;
+  const t830 = stuckPawns(p), t831 = high;
+  let ownLo: number = p.bb[t829] & ~t830;
+  let ownHi: number = p.bb[t829 | 1] & ~t831;
+  const t832: number = (p.side ^ WHITE) << 1;
+  const enemiesLo = p.bb[t832];
+  const enemiesHi = p.bb[t832 | 1];
   while ((ownLo | ownHi) !== 0) {
     const from = lsb(ownLo, ownHi);
     if (ownLo !== 0) ownLo &= ownLo - 1; else ownHi &= ownHi - 1;
     s.ruleFrom[n] = from;
-    const t826: number = n << 1;
-    const t827 = targetsOf(p, from, c), t828 = high;
-    s.ruleTargets[t826] = t827;
-    s.ruleTargets[t826 | 1] = t828;
+    const t833: number = n << 1;
+    const t834 = targetsOf(p, from, c), t835 = high;
+    s.ruleTargets[t833] = t834;
+    s.ruleTargets[t833 | 1] = t835;
     n++;
   }
   for (let i = 16 * ply; i < n; i++) {
     const from = s.ruleFrom[i];
     const kind = p.board[from] & 7;
     if (kind === PAWN) {
-      const t829: number = i << 1;
-      t831 = s.ruleTargets[t829];
-      t832 = s.ruleTargets[t829 | 1];
+      const t836: number = i << 1;
+      t838 = s.ruleTargets[t836];
+      t839 = s.ruleTargets[t836 | 1];
     } else {
-      const t830: number = i << 1;
-      t831 = s.ruleTargets[t830] & enemiesLo;
-      t832 = s.ruleTargets[t830 | 1] & enemiesHi;
+      const t837: number = i << 1;
+      t838 = s.ruleTargets[t837] & enemiesLo;
+      t839 = s.ruleTargets[t837 | 1] & enemiesHi;
     }
-    let targetsLo: number = t831;
-    let targetsHi: number = t832;
+    let targetsLo: number = t838;
+    let targetsHi: number = t839;
     while ((targetsLo | targetsHi) !== 0) {
       const to = lsb(targetsLo, targetsHi);
       if (targetsLo !== 0) targetsLo &= targetsLo - 1; else targetsHi &= targetsHi - 1;
@@ -5150,15 +5145,15 @@ function ruleHits(s: Search, ply: number): boolean {
     const from = s.ruleFrom[i];
     const kind = p.board[from] & 7;
     if (kind === PAWN) {
-      t834 = 0;
-      t835 = 0;
+      t841 = 0;
+      t842 = 0;
     } else {
-      const t833: number = i << 1;
-      t834 = s.ruleTargets[t833] & ~enemiesLo;
-      t835 = s.ruleTargets[t833 | 1] & ~enemiesHi;
+      const t840: number = i << 1;
+      t841 = s.ruleTargets[t840] & ~enemiesLo;
+      t842 = s.ruleTargets[t840 | 1] & ~enemiesHi;
     }
-    let targetsLo: number = t834;
-    let targetsHi: number = t835;
+    let targetsLo: number = t841;
+    let targetsHi: number = t842;
     while ((targetsLo | targetsHi) !== 0) {
       const to = lsb(targetsLo, targetsHi);
       if (targetsLo !== 0) targetsLo &= targetsLo - 1; else targetsHi &= targetsHi - 1;
@@ -5287,20 +5282,20 @@ const FEN_ERRORS: string[] = [
 function put(p: Position, sq: number, man: number): number {
   const before = p.board[sq];
   if (before !== 0) {
-    const t836: number = before << 1;
-    p.bb[t836] ^= (1 << sq) & ((sq >> 5) - 1);
-    p.bb[t836 | 1] ^= (1 << sq) & -(sq >> 5);
-    const t837: number = (before & WHITE) << 1;
-    p.bb[t837] ^= (1 << sq) & ((sq >> 5) - 1);
-    p.bb[t837 | 1] ^= (1 << sq) & -(sq >> 5);
+    const t843: number = before << 1;
+    p.bb[t843] ^= (1 << sq) & ((sq >> 5) - 1);
+    p.bb[t843 | 1] ^= (1 << sq) & -(sq >> 5);
+    const t844: number = (before & WHITE) << 1;
+    p.bb[t844] ^= (1 << sq) & ((sq >> 5) - 1);
+    p.bb[t844 | 1] ^= (1 << sq) & -(sq >> 5);
   }
   if (man !== 0) {
-    const t838: number = man << 1;
-    p.bb[t838] |= (1 << sq) & ((sq >> 5) - 1);
-    p.bb[t838 | 1] |= (1 << sq) & -(sq >> 5);
-    const t839: number = (man & WHITE) << 1;
-    p.bb[t839] |= (1 << sq) & ((sq >> 5) - 1);
-    p.bb[t839 | 1] |= (1 << sq) & -(sq >> 5);
+    const t845: number = man << 1;
+    p.bb[t845] |= (1 << sq) & ((sq >> 5) - 1);
+    p.bb[t845 | 1] |= (1 << sq) & -(sq >> 5);
+    const t846: number = (man & WHITE) << 1;
+    p.bb[t846] |= (1 << sq) & ((sq >> 5) - 1);
+    p.bb[t846 | 1] |= (1 << sq) & -(sq >> 5);
   }
   p.board[sq] = man;
   return before;
@@ -5310,25 +5305,25 @@ const MATERIAL_PROBLEM_FEWEST = new Int32Array(9);
 function materialProblem(p: Position): number {
   for (let i = 0; i < 2; i++) {
     const us = i === 0 ? WHITE : BLACK;
-    const t840: number = (us | PAWN) << 1;
-    const pawns = count(p.bb[t840], p.bb[t840 | 1]);
-    const t841: number = (us | BISHOP) << 1;
-    const bishopsLo = p.bb[t841];
-    const bishopsHi = p.bb[t841 | 1];
-    const t842: number = (us | QUEEN) << 1;
-    const t96: number = count(p.bb[t842], p.bb[t842 | 1]);
-    const t843: number = (us | ROOK) << 1;
-    const t97: number = count(p.bb[t843], p.bb[t843 | 1]);
-    const t844: number = (us | KNIGHT) << 1;
-    const t98: number = count(p.bb[t844], p.bb[t844 | 1]);
-    const t99: number = count(bishopsLo & -0x55aa55ab, bishopsHi & -0x55aa55ab);
-    const t100: number = count(bishopsLo & 0x55aa55aa, bishopsHi & 0x55aa55aa);
-    const extra = (t96 > 1 ? t96 - 1 : 0) + (t97 > 2 ? t97 - 2 : 0) + (t98 > 2 ? t98 - 2 : 0) + (t99 > 1 ? t99 - 1 : 0) + (t100 > 1 ? t100 - 1 : 0);
+    const t847: number = (us | PAWN) << 1;
+    const pawns = count(p.bb[t847], p.bb[t847 | 1]);
+    const t848: number = (us | BISHOP) << 1;
+    const bishopsLo = p.bb[t848];
+    const bishopsHi = p.bb[t848 | 1];
+    const t849: number = (us | QUEEN) << 1;
+    const t98: number = count(p.bb[t849], p.bb[t849 | 1]);
+    const t850: number = (us | ROOK) << 1;
+    const t99: number = count(p.bb[t850], p.bb[t850 | 1]);
+    const t851: number = (us | KNIGHT) << 1;
+    const t100: number = count(p.bb[t851], p.bb[t851 | 1]);
+    const t101: number = count(bishopsLo & -0x55aa55ab, bishopsHi & -0x55aa55ab);
+    const t102: number = count(bishopsLo & 0x55aa55aa, bishopsHi & 0x55aa55aa);
+    const extra = (t98 > 1 ? t98 - 1 : 0) + (t99 > 2 ? t99 - 2 : 0) + (t100 > 2 ? t100 - 2 : 0) + (t101 > 1 ? t101 - 1 : 0) + (t102 > 1 ? t102 - 1 : 0);
     if (pawns > 8) {
       return PAWNS;
     }
-    const t845: number = us << 1;
-    if (count(p.bb[t845], p.bb[t845 | 1]) > 16) {
+    const t852: number = us << 1;
+    if (count(p.bb[t852], p.bb[t852 | 1]) > 16) {
       return PIECES;
     }
     if (extra > 8 - pawns) {
@@ -5337,13 +5332,13 @@ function materialProblem(p: Position): number {
   }
   for (let i = 0; i < 2; i++) {
     const us = i === 0 ? WHITE : BLACK;
-    const t846: number = (us | PAWN) << 1;
-    const pawnsLo = p.bb[t846];
-    const pawnsHi = p.bb[t846 | 1];
+    const t853: number = (us | PAWN) << 1;
+    const pawnsLo = p.bb[t853];
+    const pawnsHi = p.bb[t853 | 1];
     let pawnFileLo: number = 0x01010101;
     let pawnFileHi: number = 0x01010101;
-    const t847 = fillNorth(pawnsLo, pawnsHi, -1, -1), t848 = high;   // no two on one file: each may have stayed on its own
-    if ((((t847 << 8) & pawnsLo) | (((t848 << 8) | (t847 >>> 24)) & pawnsHi)) === 0) {
+    const t854 = fillNorth(pawnsLo, pawnsHi, -1, -1), t855 = high;   // no two on one file: each may have stayed on its own
+    if ((((t854 << 8) & pawnsLo) | (((t855 << 8) | (t854 >>> 24)) & pawnsHi)) === 0) {
       continue;
     }
     for (let j = 0; j < 9; j++) {
@@ -5364,8 +5359,8 @@ function materialProblem(p: Position): number {
         }
       }
     }
-    const t849: number = (us ^ WHITE) << 1;
-    if (MATERIAL_PROBLEM_FEWEST[8] > 16 - count(p.bb[t849], p.bb[t849 | 1])) {
+    const t856: number = (us ^ WHITE) << 1;
+    if (MATERIAL_PROBLEM_FEWEST[8] > 16 - count(p.bb[t856], p.bb[t856 | 1])) {
       return CAPTURES;
     }
   }
@@ -5374,30 +5369,30 @@ function materialProblem(p: Position): number {
 
 // The men that check the king on `king`, of colour by.
 function checkers(p: Position, king: number, by: number): number {
-  let t853: number, t854: number;
+  let t860: number, t861: number;
   const occLo = p.bb[16] | p.bb[0];
   const occHi = p.bb[17] | p.bb[1];
-  const t850: number = (by | QUEEN) << 1;
-  const queensLo = p.bb[t850];
-  const queensHi = p.bb[t850 | 1];
+  const t857: number = (by | QUEEN) << 1;
+  const queensLo = p.bb[t857];
+  const queensHi = p.bb[t857 | 1];
   if (by === WHITE) {
-    const t851: number = king << 1;
-    t853 = blackPawnFrom[t851];
-    t854 = blackPawnFrom[t851 | 1];
+    const t858: number = king << 1;
+    t860 = blackPawnFrom[t858];
+    t861 = blackPawnFrom[t858 | 1];
   } else {
-    const t852: number = king << 1;
-    t853 = whitePawnFrom[t852];
-    t854 = whitePawnFrom[t852 | 1];
+    const t859: number = king << 1;
+    t860 = whitePawnFrom[t859];
+    t861 = whitePawnFrom[t859 | 1];
   }
-  const t855: number = (by | PAWN) << 1;
-  const t856: number = king << 1;
-  const t857: number = (by | KNIGHT) << 1;
-  const t858: number = rookAt(king, occLo, occHi);
-  const t859: number = (by | ROOK) << 1;
-  const t860: number = bishopAt(king, occLo, occHi);
-  const t861: number = (by | BISHOP) << 1;
-  high = (t854 & p.bb[t855 | 1]) | (knightFrom[t856 | 1] & p.bb[t857 | 1]) | (sliderFrom[t858 + 1] & (p.bb[t859 | 1] | queensHi)) | (sliderFrom[t860 + 1] & (p.bb[t861 | 1] | queensHi));
-  return (t853 & p.bb[t855]) | (knightFrom[t856] & p.bb[t857]) | (sliderFrom[t858] & (p.bb[t859] | queensLo)) | (sliderFrom[t860] & (p.bb[t861] | queensLo));
+  const t862: number = (by | PAWN) << 1;
+  const t863: number = king << 1;
+  const t864: number = (by | KNIGHT) << 1;
+  const t865: number = rookAt(king, occLo, occHi);
+  const t866: number = (by | ROOK) << 1;
+  const t867: number = bishopAt(king, occLo, occHi);
+  const t868: number = (by | BISHOP) << 1;
+  high = (t861 & p.bb[t862 | 1]) | (knightFrom[t863 | 1] & p.bb[t864 | 1]) | (sliderFrom[t865 + 1] & (p.bb[t866 | 1] | queensHi)) | (sliderFrom[t867 + 1] & (p.bb[t868 | 1] | queensHi));
+  return (t860 & p.bb[t862]) | (knightFrom[t863] & p.bb[t864]) | (sliderFrom[t865] & (p.bb[t866] | queensLo)) | (sliderFrom[t867] & (p.bb[t868] | queensLo));
 }
 
 // Would the king of the side to move be out of check with manA on a, manB on b and (c >= 0) manC on c?
@@ -5419,8 +5414,8 @@ function answersAll(king: number, checkingLo: number, checkingHi: number, s: num
   let restLo: number = checkingLo & ~((1 << s) & ((s >> 5) - 1));
   let restHi: number = checkingHi & ~((1 << s) & -(s >> 5));
   while ((restLo | restHi) !== 0) {
-    const t862: number = ((king << 6) | lsb(restLo, restHi)) << 1;
-    if (((between[t862] & filledLo) | (between[t862 | 1] & filledHi)) === 0) {
+    const t869: number = ((king << 6) | lsb(restLo, restHi)) << 1;
+    if (((between[t869] & filledLo) | (between[t869 | 1] & filledHi)) === 0) {
       return false;
     }
     if (restLo !== 0) restLo &= restLo - 1; else restHi &= restHi - 1;
@@ -5432,11 +5427,11 @@ function answersAll(king: number, checkingLo: number, checkingHi: number, s: num
 // back, leaves the king out of check. enPassant: only the two-square advance it records; quiet: only moves that leave
 // the halfmove clock running.
 function checkExplained(p: Position, enPassant: number, quiet: boolean): boolean {
-  let t868: number, t870: number, t871: number;
+  let t875: number, t877: number, t878: number;
   const side = p.side;
   const mover = side ^ WHITE;
-  const t863: number = (side | KING) << 1;
-  const king = lsb(p.bb[t863], p.bb[t863 | 1]);
+  const t870: number = (side | KING) << 1;
+  const king = lsb(p.bb[t870], p.bb[t870 | 1]);
   const white = mover === WHITE;
   const up = white ? 8 : -8;
   const first = white ? 0 : 7;
@@ -5444,18 +5439,18 @@ function checkExplained(p: Position, enPassant: number, quiet: boolean): boolean
     return safeWith(p, enPassant - up, mover | PAWN, enPassant + up, 0, -1, 0);
   }
   const checkingLo = checkers(p, king, mover), checkingHi = high;
-  const t866: number = mover << 1;
-  let allLo: number = p.bb[t866];
-  let allHi: number = p.bb[t866 | 1];
+  const t873: number = mover << 1;
+  let allLo: number = p.bb[t873];
+  let allHi: number = p.bb[t873 | 1];
   const emptyLo = ~(p.bb[16] | p.bb[0]);
   const emptyHi = ~(p.bb[17] | p.bb[1]);
   // what the last move can have taken (any man blocks a line as a knight does), a pawn taken en passant, and a
   // pawn that promoted: each only if one is missing
-  const t867: number = side << 1;
-  const missing = count(p.bb[t867], p.bb[t867 | 1]) < 16;
-  const passant = missing && (t868 = (side | PAWN) << 1, count(p.bb[t868], p.bb[t868 | 1]) < 8);
-  const t869: number = (mover | PAWN) << 1;
-  const promoted = count(p.bb[t869], p.bb[t869 | 1]) < 8;
+  const t874: number = side << 1;
+  const missing = count(p.bb[t874], p.bb[t874 | 1]) < 16;
+  const passant = missing && (t875 = (side | PAWN) << 1, count(p.bb[t875], p.bb[t875 | 1]) < 8);
+  const t876: number = (mover | PAWN) << 1;
+  const promoted = count(p.bb[t876], p.bb[t876 | 1]) < 8;
   const taken = missing && !quiet ? side | KNIGHT : 0;
   while ((allLo | allHi) !== 0) {
     const s = lsb(allLo, allHi);
@@ -5470,7 +5465,7 @@ function checkExplained(p: Position, enPassant: number, quiet: boolean): boolean
       if (free && answersAll(king, checkingLo, checkingHi, s, (1 << one) & ((one >> 5) - 1), (1 << one) & -(one >> 5)) && safeWith(p, one, mover | PAWN, s, 0, -1, 0)) {
         return true;
       }
-      if (free && kind === PAWN && rank === 3 && (t870 = one - up, ((emptyLo & (1 << t870) & ((t870 >> 5) - 1)) | (emptyHi & (1 << t870) & -(t870 >> 5))) !== 0) && (t871 = one - up, answersAll(king, checkingLo, checkingHi, s, (1 << t871) & ((t871 >> 5) - 1), (1 << t871) & -(t871 >> 5))) && safeWith(p, one - up, mover | PAWN, s, 0, -1, 0)) {
+      if (free && kind === PAWN && rank === 3 && (t877 = one - up, ((emptyLo & (1 << t877) & ((t877 >> 5) - 1)) | (emptyHi & (1 << t877) & -(t877 >> 5))) !== 0) && (t878 = one - up, answersAll(king, checkingLo, checkingHi, s, (1 << t878) & ((t878 >> 5) - 1), (1 << t878) & -(t878 >> 5))) && safeWith(p, one - up, mover | PAWN, s, 0, -1, 0)) {
         return true;
       }
       for (let sideStep = -1; sideStep <= 1; sideStep += 2) {
@@ -5489,29 +5484,29 @@ function checkExplained(p: Position, enPassant: number, quiet: boolean): boolean
     if (kind === PAWN) {
       continue;
     }
-    const t872: number = s << 1;   // a piece's move
-    let fromLo: number = kingFrom[t872];
-    let fromHi: number = kingFrom[t872 | 1];
+    const t879: number = s << 1;   // a piece's move
+    let fromLo: number = kingFrom[t879];
+    let fromHi: number = kingFrom[t879 | 1];
     if (kind === KNIGHT) {
-      const t873: number = s << 1;
-      fromLo = knightFrom[t873];
-      fromHi = knightFrom[t873 | 1];
+      const t880: number = s << 1;
+      fromLo = knightFrom[t880];
+      fromHi = knightFrom[t880 | 1];
     }
     if (kind === BISHOP) {
-      const t874: number = bishopAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-      fromLo = sliderFrom[t874];
-      fromHi = sliderFrom[t874 + 1];
+      const t881: number = bishopAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+      fromLo = sliderFrom[t881];
+      fromHi = sliderFrom[t881 + 1];
     }
     if (kind === ROOK) {
-      const t875: number = rookAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-      fromLo = sliderFrom[t875];
-      fromHi = sliderFrom[t875 + 1];
+      const t882: number = rookAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+      fromLo = sliderFrom[t882];
+      fromHi = sliderFrom[t882 + 1];
     }
     if (kind === QUEEN) {
-      const t876: number = rookAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-      const t877: number = bishopAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
-      fromLo = sliderFrom[t876] | sliderFrom[t877];
-      fromHi = sliderFrom[t876 + 1] | sliderFrom[t877 + 1];
+      const t883: number = rookAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+      const t884: number = bishopAt(s, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1]);
+      fromLo = sliderFrom[t883] | sliderFrom[t884];
+      fromHi = sliderFrom[t883 + 1] | sliderFrom[t884 + 1];
     }
     fromLo &= emptyLo;
     fromHi &= emptyHi;
@@ -5589,7 +5584,7 @@ function manOf(letter: number): number {
 // have given: both colours start alike.
 const READ_CASTLING_ROOK_FILES = new Int32Array(2);
 function readCastling(p: Position, text: Uint8Array, from: number, to: number): void {
-  let t882: number;
+  let t889: number;
   let kingFile: number = -1;
   READ_CASTLING_ROOK_FILES[0] = -1;
   READ_CASTLING_ROOK_FILES[1] = -1;
@@ -5599,30 +5594,30 @@ function readCastling(p: Position, text: Uint8Array, from: number, to: number): 
     const white = letter !== text[i];
     const us = white ? WHITE : BLACK;
     const first = white ? 0 : 56;
-    const t878: number = (us | KING) << 1;
-    const king = lsb(p.bb[t878], p.bb[t878 | 1]) - first;
+    const t885: number = (us | KING) << 1;
+    const king = lsb(p.bb[t885], p.bb[t885 | 1]) - first;
     let file: number = -1;
     if (text[i] === 45 || king < 0 || king > 7) {
       continue;
     }
-    const t879: number = (us | ROOK) << 1;
-    const rooksLo = p.bb[t879];
-    const rooksHi = p.bb[t879 | 1];
+    const t886: number = (us | ROOK) << 1;
+    const rooksLo = p.bb[t886];
+    const rooksHi = p.bb[t886 | 1];
     if (letter === 107) {
       for (let f = king + 1; f < 8; f++) {
-        const t880: number = first + f;
-        if (((rooksLo & (1 << t880) & ((t880 >> 5) - 1)) | (rooksHi & (1 << t880) & -(t880 >> 5))) !== 0) {
+        const t887: number = first + f;
+        if (((rooksLo & (1 << t887) & ((t887 >> 5) - 1)) | (rooksHi & (1 << t887) & -(t887 >> 5))) !== 0) {
           file = f;
         }
       }
     } else if (letter === 113) {
       for (let f = king - 1; f >= 0; f--) {
-        const t881: number = first + f;
-        if (((rooksLo & (1 << t881) & ((t881 >> 5) - 1)) | (rooksHi & (1 << t881) & -(t881 >> 5))) !== 0) {
+        const t888: number = first + f;
+        if (((rooksLo & (1 << t888) & ((t888 >> 5) - 1)) | (rooksHi & (1 << t888) & -(t888 >> 5))) !== 0) {
           file = f;
         }
       }
-    } else if (letter >= 97 && letter <= 104 && (t882 = first + letter - 97, ((rooksLo & (1 << t882) & ((t882 >> 5) - 1)) | (rooksHi & (1 << t882) & -(t882 >> 5))) !== 0)) {
+    } else if (letter >= 97 && letter <= 104 && (t889 = first + letter - 97, ((rooksLo & (1 << t889) & ((t889 >> 5) - 1)) | (rooksHi & (1 << t889) & -(t889 >> 5))) !== 0)) {
       file = letter - 97;
     }
     if (file < 0) {
@@ -5706,9 +5701,9 @@ function readFenBytes(p: Position, text: Uint8Array, n: number, strict: boolean)
   }
   // the board
   for (let k = 0; k < 16; k++) {
-    const t883: number = k << 1;
-    p.bb[t883] = 0;
-    p.bb[t883 | 1] = 0;
+    const t890: number = k << 1;
+    p.bb[t890] = 0;
+    p.bb[t890 | 1] = 0;
   }
   for (let sq = 0; sq < 64; sq++) {
     p.board[sq] = 0;
@@ -5782,8 +5777,8 @@ function readFenBytes(p: Position, text: Uint8Array, n: number, strict: boolean)
       square = NO_SQUARE;
     }
   }
-  const t884: number = ((p.side ^ WHITE) | KING) << 1;
-  if (attackedBy(p, lsb(p.bb[t884], p.bb[t884 | 1]), p.side, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1])) {
+  const t891: number = ((p.side ^ WHITE) | KING) << 1;
+  if (attackedBy(p, lsb(p.bb[t891], p.bb[t891 | 1]), p.side, p.bb[16] | p.bb[0], p.bb[17] | p.bb[1])) {
     return OPPONENT_IN_CHECK;
   }
   if (strict) {
@@ -5867,7 +5862,7 @@ export class Game {
 
 // The positions before this one that need to come only once more for the game to end.
 function findDrawn(g: Game, repetition: number): void {
-  let t895: number, t896: number, t897: number, t898: number, t899: number, t900: number;
+  let t902: number, t903: number, t904: number, t905: number, t906: number, t907: number;
   const s = g.search;
   const n = g.length - 1;
   s.useDrawn = false;
@@ -5878,12 +5873,12 @@ function findDrawn(g: Game, repetition: number): void {
   for (let i = 0; i < n; i++) {
     let times: number = 0;
     for (let j = i; j < n; j += 2) {
-      const t101: Int32Array = g.history;
-      const t102: number = WORDS * i;
-      const t893: number = t102 << 1;
-      const t103: number = WORDS * j;
-      const t894: number = t103 << 1;
-      if (t101[t893] === t101[t894] && t101[t893 | 1] === t101[t894 | 1] && (t895 = (t102 + 1) << 1, t896 = (t103 + 1) << 1, t101[t895] === t101[t896] && t101[t895 | 1] === t101[t896 | 1]) && (t897 = (t102 + 2) << 1, t898 = (t103 + 2) << 1, t101[t897] === t101[t898] && t101[t897 | 1] === t101[t898 | 1]) && (t899 = (t102 + 3) << 1, t900 = (t103 + 3) << 1, t101[t899] === t101[t900] && t101[t899 | 1] === t101[t900 | 1])) {
+      const t103: Int32Array = g.history;
+      const t104: number = WORDS * i;
+      const t900: number = t104 << 1;
+      const t105: number = WORDS * j;
+      const t901: number = t105 << 1;
+      if (t103[t900] === t103[t901] && t103[t900 | 1] === t103[t901 | 1] && (t902 = (t104 + 1) << 1, t903 = (t105 + 1) << 1, t103[t902] === t103[t903] && t103[t902 | 1] === t103[t903 | 1]) && (t904 = (t104 + 2) << 1, t905 = (t105 + 2) << 1, t103[t904] === t103[t905] && t103[t904 | 1] === t103[t905 | 1]) && (t906 = (t104 + 3) << 1, t907 = (t105 + 3) << 1, t103[t906] === t103[t907] && t103[t906 | 1] === t103[t907 | 1])) {
         times++;
       }
     }
@@ -5941,7 +5936,7 @@ function lowerFlags(g: Game, tests: number): void {
 
 // How the game stands now: checkmate and stalemate first, then the move rule, repetition, and last a dead position.
 function judge(g: Game, tests: number): void {
-  let t905: number, t906: number;
+  let t912: number, t913: number;
   const p = g.position;
   const stands = standing(p);
   if (stands !== PLAYING) {
@@ -5958,22 +5953,22 @@ function judge(g: Game, tests: number): void {
   }
   g.passantBefore = p.enPassant !== NO_SQUARE;
   if (p.side === WHITE) {
-    const t901: number = (p.side | KING) << 1;
-    const t902: number = p.bb[t901];
-    const t104Lo: number = t902 << 8;
-    const t104Hi: number = (p.bb[t901 | 1] << 8) | (t902 >>> 24);
-    t905 = ((t104Lo << 1) & -0x01010102) | ((t104Lo >>> 1) & 0x7f7f7f7f);
-    t906 = ((t104Hi << 1) & -0x01010102) | ((t104Hi >>> 1) & 0x7f7f7f7f);
+    const t908: number = (p.side | KING) << 1;
+    const t909: number = p.bb[t908];
+    const t106Lo: number = t909 << 8;
+    const t106Hi: number = (p.bb[t908 | 1] << 8) | (t909 >>> 24);
+    t912 = ((t106Lo << 1) & -0x01010102) | ((t106Lo >>> 1) & 0x7f7f7f7f);
+    t913 = ((t106Hi << 1) & -0x01010102) | ((t106Hi >>> 1) & 0x7f7f7f7f);
   } else {
-    const t903: number = (p.side | KING) << 1;
-    const t904: number = p.bb[t903 | 1];
-    const t105Lo: number = (p.bb[t903] >>> 8) | (t904 << 24);
-    const t105Hi: number = t904 >>> 8;
-    t905 = ((t105Lo << 1) & -0x01010102) | ((t105Lo >>> 1) & 0x7f7f7f7f);
-    t906 = ((t105Hi << 1) & -0x01010102) | ((t105Hi >>> 1) & 0x7f7f7f7f);
+    const t910: number = (p.side | KING) << 1;
+    const t911: number = p.bb[t910 | 1];
+    const t107Lo: number = (p.bb[t910] >>> 8) | (t911 << 24);
+    const t107Hi: number = t911 >>> 8;
+    t912 = ((t107Lo << 1) & -0x01010102) | ((t107Lo >>> 1) & 0x7f7f7f7f);
+    t913 = ((t107Hi << 1) & -0x01010102) | ((t107Hi >>> 1) & 0x7f7f7f7f);
   }
-  const t907: number = ((p.side ^ WHITE) | PAWN) << 1;
-  g.checkBefore = ((t905 & p.bb[t907]) | (t906 & p.bb[t907 | 1])) !== 0;
+  const t914: number = ((p.side ^ WHITE) | PAWN) << 1;
+  g.checkBefore = ((t912 & p.bb[t914]) | (t913 & p.bb[t914 | 1])) !== 0;
 }
 
 function gameOpen(g: Game, p: Position, fiftyMoves: boolean, threefold: boolean): void {
@@ -5994,18 +5989,18 @@ function gameOpen(g: Game, p: Position, fiftyMoves: boolean, threefold: boolean)
 // false when it is not legal or the game is over.
 const GAME_PLAY_C = new Context();
 export function gamePlay(g: Game, from: number, to: number, promotion: number): boolean {
-  let t915: number, t916: number, t917: number, t918: number, t919: number, t920: number;
+  let t922: number, t923: number, t924: number, t925: number, t926: number, t927: number;
   const p = g.position;
   if (g.result !== ONGOING || from < 0 || from > 63 || to < 0 || to > 63) {
     return false;
   }
-  const t908: number = p.side << 1;
-  if (((p.bb[t908] & (1 << from) & ((from >> 5) - 1)) | (p.bb[t908 | 1] & (1 << from) & -(from >> 5))) === 0) {
+  const t915: number = p.side << 1;
+  if (((p.bb[t915] & (1 << from) & ((from >> 5) - 1)) | (p.bb[t915 | 1] & (1 << from) & -(from >> 5))) === 0) {
     return false;
   }
   look(p, GAME_PLAY_C);
-  const t909 = targetsOf(p, from, GAME_PLAY_C), t910 = high;
-  if (((t909 & (1 << to) & ((to >> 5) - 1)) | (t910 & (1 << to) & -(to >> 5))) === 0) {
+  const t916 = targetsOf(p, from, GAME_PLAY_C), t917 = high;
+  if (((t916 & (1 << to) & ((to >> 5) - 1)) | (t917 & (1 << to) & -(to >> 5))) === 0) {
     return false;
   }
   const flags = flagsOf(p, p.board[from] & 7, from, to);
@@ -6021,10 +6016,10 @@ export function gamePlay(g: Game, from: number, to: number, promotion: number): 
   }
   if (g.length === MAX_HISTORY) {
     for (let i = WORDS; i < MAX_HISTORY * WORDS; i++) {
-      const t911: number = (i - WORDS) << 1;
-      const t912: number = i << 1;
-      g.history[t911] = g.history[t912];
-      g.history[t911 | 1] = g.history[t912 | 1];
+      const t918: number = (i - WORDS) << 1;
+      const t919: number = i << 1;
+      g.history[t918] = g.history[t919];
+      g.history[t918 | 1] = g.history[t919 | 1];
     }
     g.length--;
   }
@@ -6033,10 +6028,10 @@ export function gamePlay(g: Game, from: number, to: number, promotion: number): 
   g.length++;
   g.repetitions = 1;
   for (let i = now - 2 * WORDS; i >= 0; i -= 8) {
-    const t106: Int32Array = g.history;
-    const t913: number = i << 1;
-    const t914: number = now << 1;
-    if (t106[t913] === t106[t914] && t106[t913 | 1] === t106[t914 | 1] && (t915 = (i + 1) << 1, t916 = (now + 1) << 1, t106[t915] === t106[t916] && t106[t915 | 1] === t106[t916 | 1]) && (t917 = (i + 2) << 1, t918 = (now + 2) << 1, t106[t917] === t106[t918] && t106[t917 | 1] === t106[t918 | 1]) && (t919 = (i + 3) << 1, t920 = (now + 3) << 1, t106[t919] === t106[t920] && t106[t919 | 1] === t106[t920 | 1])) {
+    const t108: Int32Array = g.history;
+    const t920: number = i << 1;
+    const t921: number = now << 1;
+    if (t108[t920] === t108[t921] && t108[t920 | 1] === t108[t921 | 1] && (t922 = (i + 1) << 1, t923 = (now + 1) << 1, t108[t922] === t108[t923] && t108[t922 | 1] === t108[t923 | 1]) && (t924 = (i + 2) << 1, t925 = (now + 2) << 1, t108[t924] === t108[t925] && t108[t924 | 1] === t108[t925 | 1]) && (t926 = (i + 3) << 1, t927 = (now + 3) << 1, t108[t926] === t108[t927] && t108[t926 | 1] === t108[t927 | 1])) {
       g.repetitions++;
     }
   }

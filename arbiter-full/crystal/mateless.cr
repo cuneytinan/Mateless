@@ -1119,6 +1119,7 @@ module Mateless
   end
 
   # Of the sides in ask, those whose king the net can catch.
+  @[AlwaysInline]
   def self.net_leaks_to(c : Pointer(Census), s : Pointer(Reach), ask : Int32) : Int32
     leaks = 0
     if (ask & ASK_WHITE) != 0
@@ -1184,6 +1185,7 @@ module Mateless
   # The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
   # squares it can step to: those, or its own square when the rule does not apply (no step at all, a
   # pawn that can take the checking one, a bishop on the board).
+  @[AlwaysInline]
   def self.check_seed(c : Pointer(Census)) : UInt64
     white = c.value.side == WHITE
     king = white ? c.value.wk : c.value.bk
@@ -1881,8 +1883,9 @@ module Mateless
     return (two & sideways(enemy_pawns)) == 0_u64 # no en passant
   end
 
-  # The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-  # Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+  # The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+  # move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+  # this one.
   def self.forced_step(b : Pointer(UInt64), side : Int32, after : Pointer(UInt64)) : Bool
     them = side ^ WHITE
     white = side == WHITE
@@ -1890,9 +1893,6 @@ module Mateless
     own = b[side | PAWN]
     enemies = b[them | PAWN]
     checking = pawn_hits(king, white) & enemies
-    if checking == 0_u64
-      return false
-    end
     step = KING_FROM[king.trailing_zeros_count.to_i32!] & ~own & ~pawn_hits(enemies, !white) & ~KING_FROM[b[them | KING].trailing_zeros_count.to_i32!]
     if step == 0_u64 || several(step) || (pawn_hits(checking, !white) & own) != 0_u64
       return false
@@ -1907,33 +1907,37 @@ module Mateless
     return true
   end
 
-  # The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+  # One level: of the sides in open, those it leaves open.
+  @[AlwaysInline]
+  def self.one_level(c : Pointer(Census), gaps : UInt64, frozen : UInt64, open : Int32) : Int32
+    if gaps != 0_u64
+      return open & ~pairs_level(c, gaps, gaps.popcount.to_i32!, frozen, open)
+    end
+    s = Reach.new
+    if !lock_level(c, frozen, pointerof(s))
+      return open
+    end
+    return net_leaks_to(c, pointerof(s), open)
+  end
+
+  # The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+  # frozen at first, then White's, then Black's.
   def self.simple_test(b : Pointer(UInt64), side : Int32, ask : Int32) : Int32
     c = Census.new
     take_census(b, side, pointerof(c))
-    held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
     gaps = north(c.wp) & south(c.bp) & ~(c.wp | c.bp)
-    pairs = gaps == 0_u64 ? 0 : gaps.popcount.to_i32!
-    open = ask
-    s = Reach.new
-    0.upto(3 &- 1) do |i|
-      if open == 0
-        break
+    open = one_level(pointerof(c), gaps, 0_u64, ask)
+    if open != 0
+      held = c.wp | c.bp | sideways(north(c.wp) | south(c.bp))
+      if (KING_FROM[c.wk.trailing_zeros_count.to_i32!] & ~held) == 0_u64
+        open = one_level(pointerof(c), gaps, c.wk, open)
       end
-      frozen = i == 0 ? 0_u64 : i == 1 ? c.wk : c.bk
-      if frozen != 0_u64 && (KING_FROM[frozen.trailing_zeros_count.to_i32!] & ~held) != 0_u64
-        next
+      if open != 0 && (KING_FROM[c.bk.trailing_zeros_count.to_i32!] & ~held) == 0_u64
+        open = one_level(pointerof(c), gaps, c.bk, open)
       end
-      if pairs > 0
-        open &= ~pairs_level(pointerof(c), gaps, pairs, frozen, open)
-      else
-        if lock_level(pointerof(c), frozen, pointerof(s))
-          open = net_leaks_to(pointerof(c), pointerof(s), open)
-        end
+      if (open & ask_bit(side)) != 0 && (c.wb | c.bb) == 0_u64 && mater_stuck(b, side)
+        open &= ~ask_bit(side)
       end
-    end
-    if (open & ask_bit(side)) != 0 && (c.wb | c.bb) == 0_u64 && mater_stuck(b, side)
-      open &= ~ask_bit(side)
     end
     return ask & ~open
   end
@@ -1945,7 +1949,7 @@ module Mateless
     if (b[WHITE] | b[BLACK]) != simple
       return rook_or_queen_free(b) ? 0 : boxed_test(b, side, castling, ask)
     end
-    if bishops == 0_u64
+    if bishops == 0_u64 && (pawn_hits(b[side | KING], side == WHITE) & b[(side ^ WHITE) | PAWN]) != 0_u64
       after_room = uninitialized UInt64[16]
       after = after_room.to_unsafe
       if forced_step(b, side, after)

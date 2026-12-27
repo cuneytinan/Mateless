@@ -1127,7 +1127,7 @@ inline fn netCatches(hits: u64, king: u64, bishops: u64, cone: u64, mater: u64, 
 }
 
 // Of the sides in ask, those whose king the net can catch.
-fn netLeaksTo(c: *const Census, s: *const Reach, ask: i32) i32 {
+inline fn netLeaksTo(c: *const Census, s: *const Reach, ask: i32) i32 {
     var leaks: i32 = 0;
     if ((ask & ASK_WHITE) != 0) {
         const hits: u64 = diagonal(s.b_bish) | sideways(south(s.b_cone));
@@ -1192,7 +1192,7 @@ fn stalemateGuard(taken_in: u64, reach: u64, shut: u64, enemy_king: u64, enemy_b
 // The check seed. In a pawn's check the king to move must step out now, so its reach starts on the
 // squares it can step to: those, or its own square when the rule does not apply (no step at all, a
 // pawn that can take the checking one, a bishop on the board).
-fn checkSeed(c: *const Census) u64 {
+inline fn checkSeed(c: *const Census) u64 {
     const white: bool = c.side == WHITE;
     const king: u64 = if (white) c.wk else c.bk;
     const enemy: u64 = if (white) c.bk else c.wk;
@@ -1892,8 +1892,9 @@ fn materStuck(b: []const u64, flagged: i32) bool {
     return (two & sideways(enemy_pawns)) == 0; // no en passant
 }
 
-// The forced step: kings and pawns only, the side to move in a pawn's check, and one legal move, its king's step.
-// Every line goes through it, so the lock of the position after it, written to `after`, proves this one.
+// The forced step: kings and pawns only, the side to move in a pawn's check (as the caller has seen), and one legal
+// move, its king's step. Every line goes through it, so the lock of the position after it, written to `after`, proves
+// this one.
 fn forcedStep(b: []const u64, side: i32, after: []u64) bool {
     const them: i32 = side ^ WHITE;
     const white: bool = side == WHITE;
@@ -1901,9 +1902,6 @@ fn forcedStep(b: []const u64, side: i32, after: []u64) bool {
     const own: u64 = b[at(side | PAWN)];
     const enemies: u64 = b[at(them | PAWN)];
     const checking: u64 = pawnHits(king, white) & enemies;
-    if (checking == 0) {
-        return false;
-    }
     const step: u64 = king_from[at(lsb(king))] & ~own & ~pawnHits(enemies, !white) & ~king_from[at(lsb(b[at(them | KING)]))];
     if (step == 0 or several(step) or (pawnHits(checking, !white) & own) != 0) {
         return false;
@@ -1919,34 +1917,36 @@ fn forcedStep(b: []const u64, side: i32, after: []u64) bool {
     return true;
 }
 
-// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves.
+// One level: of the sides in open, those it leaves open.
+inline fn oneLevel(c: *const Census, gaps: u64, frozen: u64, open: i32) i32 {
+    if (gaps != 0) {
+        return open & ~pairsLevel(c, gaps, count(gaps), frozen, open);
+    }
+    var s: Reach = undefined;
+    if (!lockLevel(c, frozen, &s)) {
+        return open;
+    }
+    return netLeaksTo(c, &s, open);
+}
+
+// The lock detector with kings, pawns and bishops only on the board: of the sides in ask, those it proves. No king is
+// frozen at first, then White's, then Black's.
 fn simpleTest(b: []const u64, side: i32, ask: i32) i32 {
     var c: Census = undefined;
     takeCensus(b, side, &c);
-    const held: u64 = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
     const gaps: u64 = north(c.wp) & south(c.bp) & ~(c.wp | c.bp);
-    const pairs: i32 = if (gaps == 0) 0 else count(gaps);
-    var open: i32 = ask;
-    var s: Reach = undefined;
-    var i: i32 = 0;
-    while (i < 3) : (i += 1) {
-        if (open == 0) {
-            break;
+    var open: i32 = oneLevel(&c, gaps, 0, ask);
+    if (open != 0) {
+        const held: u64 = c.wp | c.bp | sideways(north(c.wp) | south(c.bp));
+        if ((king_from[at(lsb(c.wk))] & ~held) == 0) {
+            open = oneLevel(&c, gaps, c.wk, open);
         }
-        const frozen: u64 = if (i == 0) 0 else if (i == 1) c.wk else c.bk;
-        if (frozen != 0 and (king_from[at(lsb(frozen))] & ~held) != 0) {
-            continue;
+        if (open != 0 and (king_from[at(lsb(c.bk))] & ~held) == 0) {
+            open = oneLevel(&c, gaps, c.bk, open);
         }
-        if (pairs > 0) {
-            open &= ~pairsLevel(&c, gaps, pairs, frozen, open);
-        } else {
-            if (lockLevel(&c, frozen, &s)) {
-                open = netLeaksTo(&c, &s, open);
-            }
+        if ((open & askBit(side)) != 0 and (c.wb | c.bb) == 0 and materStuck(b, side)) {
+            open &= ~askBit(side);
         }
-    }
-    if ((open & askBit(side)) != 0 and (c.wb | c.bb) == 0 and materStuck(b, side)) {
-        open &= ~askBit(side);
     }
     return ask & ~open;
 }
@@ -1958,7 +1958,7 @@ fn lockBoard(b: []const u64, side: i32, castling: i32, ask: i32) i32 {
     if ((b[at(WHITE)] | b[at(BLACK)]) != simple) {
         return if (rookOrQueenFree(b)) 0 else boxedTest(b, side, castling, ask);
     }
-    if (bishops == 0) {
+    if (bishops == 0 and (pawnHits(b[at(side | KING)], side == WHITE) & b[at((side ^ WHITE) | PAWN)]) != 0) {
         var after: [16]u64 = undefined;
         if (forcedStep(b, side, &after)) {
             return simpleTest(&after, side ^ WHITE, ask);
