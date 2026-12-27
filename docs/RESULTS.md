@@ -27,7 +27,10 @@ the short games of the arbiters' tests:
 | the full version's | 9.3 µs | 7.7 µs | 5.9 µs | 5.2 µs |
 
 In WebAssembly a FEN read and one side proven takes 1.4 µs instead of 2.6, and the modules are smaller
-(119 KB instead of 133, the full version's 202 instead of 242). The search and the moves cost what they did.
+(119 KB instead of 133, the full version's 202 instead of 242). The search and the moves cost what they did
+in Node and in Rust. In Chrome, whose small integers have 31 bits, a set handed from one function to
+another in a shared variable was boxed at every write; it goes through a typed array now, and in Chrome 159 a
+Lichess position's two proofs take 8% less in both versions.
 
 No answer changed, and no node count: both versions were compared with the ones before on 10 million
 changed FENs in Rust and 5.5 million in JavaScript, the locks and a sample of the proofs in them, and on

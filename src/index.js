@@ -34,7 +34,7 @@
  *
  * Notes on porting. The engine keeps module state that every call shares: the lock detector's
  * census and the sets its mating net reads (lock.js), the shared move-generation context
- * (SHARED_CONTEXT, with targetsLo/targetsHi, board.js) and the shared Domino search (ladder.js).
+ * (SHARED_CONTEXT, with TARGETS, board.js) and the shared Domino search (ladder.js).
  * JavaScript runs one call at a time, so that is safe here; a port to a language with threads
  * (Scala on the JVM, for one) must give each thread, or each game, its own copies. Nothing else
  * is shared: a Game holds its own history and flags.

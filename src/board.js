@@ -585,16 +585,18 @@ function castlingOpen(kingSq, rookSq, occLo, occHi) {
 function castlingSafe(pos, kingSq, rookSq, occLo, occHi) {
   const them = pos.side ^ WHITE, lo = pos.lo, hi = pos.hi, kingSide = rookSq > kingSq, rank = kingSq & 56;
   const kingTo = rank | (kingSide ? 6 : 2), rookTo = rank | (kingSide ? 5 : 3), i = 2 * (64 * kingSq + kingTo);
-  if ((BETWEEN[i] | SQ_LO[kingTo]) & attacksLo | (BETWEEN[i + 1] | SQ_HI[kingTo]) & attacksHi) return false;
+  if ((BETWEEN[i] | SQ_LO[kingTo]) & ATTACKS[0] | (BETWEEN[i + 1] | SQ_HI[kingTo]) & ATTACKS[1]) return false;
   const r = rookIndex(kingTo, (occLo & ~SQ_LO[kingSq] & ~SQ_LO[rookSq]) | SQ_LO[kingTo] | SQ_LO[rookTo],
                       (occHi & ~SQ_HI[kingSq] & ~SQ_HI[rookSq]) | SQ_HI[kingTo] | SQ_HI[rookTo]);
   return ((ROOK_LO[r] & (lo[them | ROOK] | lo[them | QUEEN])) | (ROOK_HI[r] & (hi[them | ROOK] | hi[them | QUEEN]))) === 0;
 }
 
 /* Every square attacked by colour `by` with the board occupied as (occLo, occHi), returned
-   through attacksLo / attacksHi. Pawns, knights and the king are handled as whole sets; each
-   slider costs one table lookup. */
-let attacksLo = 0, attacksHi = 0;
+   through ATTACKS (lo, hi). Pawns, knights and the king are handled as whole sets; each
+   slider costs one table lookup. A set that is returned goes through an Int32Array: a variable that
+   functions share, or a number handed from one to another, is boxed at every write in a browser whose
+   small integers have 31 bits (Chrome). */
+const ATTACKS = new Int32Array(2);
 export function enemyAttacks(pos, by, occLo, occHi) {
   const lo = pos.lo, hi = pos.hi;
   const pL = lo[by | PAWN], pH = hi[by | PAWN];
@@ -624,13 +626,13 @@ export function enemyAttacks(pos, by, occLo, occHi) {
     const b = bishopIndex(sq, occLo, occHi);
     aLo |= BISHOP_LO[b]; aHi |= BISHOP_HI[b];
   }
-  attacksLo = aLo; attacksHi = aHi;
+  ATTACKS[0] = aLo; ATTACKS[1] = aHi;
 }
 
-/* The legal targets of one piece, returned through these two words. */
-export let targetsLo = 0, targetsHi = 0;
+/* The legal targets of one piece, returned through these two words: lo, hi. */
+export const TARGETS = new Int32Array(2);
 
-/** Fills targetsLo/targetsHi with the legal targets of the piece on `from` (a piece of the side
+/** Fills TARGETS with the legal targets of the piece on `from` (a piece of the side
     to move). computeContext(pos, ctx) must have run for this position. */
 export function legalTargets(pos, from, ctx) {
   const board = pos.board, lo = pos.lo, hi = pos.hi, us = pos.side, them = us ^ WHITE;
@@ -657,14 +659,14 @@ export function legalTargets(pos, from, ctx) {
     }
     if (tLo | tHi | cLo | cHi) {
       enemyAttacks(pos, them, occLo & ~SQ_LO[from], occHi & ~SQ_HI[from]);
-      tLo &= ~attacksLo; tHi &= ~attacksHi;
+      tLo &= ~ATTACKS[0]; tHi &= ~ATTACKS[1];
       while (cLo | cHi) {
         let sq;
         if (cLo) { sq = lowestBit(cLo); cLo &= cLo - 1; } else { sq = 32 + lowestBit(cHi); cHi &= cHi - 1; }
         if (castlingSafe(pos, from, sq, occLo, occHi)) { tLo |= SQ_LO[sq]; tHi |= SQ_HI[sq]; }
       }
     }
-    targetsLo = tLo; targetsHi = tHi;
+    TARGETS[0] = tLo; TARGETS[1] = tHi;
     return;
   }
 
@@ -719,7 +721,7 @@ export function legalTargets(pos, from, ctx) {
     }
     default: fail('unknown piece ' + board[from] + ' on ' + squareName(from));
   }
-  targetsLo = tLo; targetsHi = tHi;
+  TARGETS[0] = tLo; TARGETS[1] = tHi;
 }
 
 /** Writes the legal moves of the side to move into out[base…] and returns their number.
@@ -737,7 +739,7 @@ export function generateLegalMoves(pos, out, base, ctx = SHARED_CONTEXT) {
       legalTargets(pos, from, ctx);
       if (end - n < 28) fail('move list overflow');   // one piece has at most 27 targets
       const type = board[from] & 7;
-      let tLo = targetsLo, tHi = targetsHi;
+      let tLo = TARGETS[0], tHi = TARGETS[1];
       if (type === PAWN) {
         while (tLo | tHi) {
           let to;
@@ -764,16 +766,16 @@ export function generateLegalMoves(pos, out, base, ctx = SHARED_CONTEXT) {
 /* The pawns of the side to move with no move even before pins and checks are considered: the
    square ahead taken, nothing to capture, no en passant square. Their legal targets are empty, so
    a loop over the pieces may skip them and still visit the others in the same order. Returned
-   through stuckLo / stuckHi. */
-export let stuckLo = 0, stuckHi = 0;
+   through STUCK (lo, hi). */
+export const STUCK = new Int32Array(2);
 export function stuckPawns(pos) {
-  if (pos.ep !== NO_SQUARE) { stuckLo = 0; stuckHi = 0; return; }
+  if (pos.ep !== NO_SQUARE) { STUCK[0] = 0; STUCK[1] = 0; return; }
   const us = pos.side, lo = pos.lo, hi = pos.hi;
   const eL = ~(lo[0] | lo[8]), eH = ~(hi[0] | hi[8]), xL = lo[us ^ WHITE], xH = hi[us ^ WHITE];
   let fL, fH;
   if (us === WHITE) { fL = southLo(eL, eH) | sideways(southLo(xL, xH)); fH = southHi(eH) | sideways(southHi(xH)); }
   else { fL = northLo(eL) | sideways(northLo(xL)); fH = northHi(eL, eH) | sideways(northHi(xL, xH)); }
-  stuckLo = lo[us | PAWN] & ~fL; stuckHi = hi[us | PAWN] & ~fH;
+  STUCK[0] = lo[us | PAWN] & ~fL; STUCK[1] = hi[us | PAWN] & ~fH;
 }
 
 /** Does the side to move have any legal move? It stops at the first one. Out of check, a piece that is not pinned may make any of its moves,
@@ -808,18 +810,18 @@ export function hasLegalMove(pos, ctx = SHARED_CONTEXT) {
     }
   }
   legalTargets(pos, ctx.king, ctx);
-  if (targetsLo | targetsHi) return true;
+  if (TARGETS[0] | TARGETS[1]) return true;
   if (ctx.checks === 2 && pos.ep === NO_SQUARE) return false;   // only the king could move
   const king = ctx.king;
   stuckPawns(pos);
   for (let half = 0; half < 2; half++) {
-    let own = half ? hi[us] & ~stuckHi : lo[us] & ~stuckLo;
+    let own = half ? hi[us] & ~STUCK[1] : lo[us] & ~STUCK[0];
     while (own) {
       const from = 32 * half + lowestBit(own);
       own &= own - 1;
       if (from === king) continue;
       legalTargets(pos, from, ctx);
-      if (targetsLo | targetsHi) return true;
+      if (TARGETS[0] | TARGETS[1]) return true;
     }
   }
   return false;
@@ -953,7 +955,7 @@ export function findLegalMove(pos, from, to) {
   if (!((pos.lo[pos.side] & SQ_LO[from]) | (pos.hi[pos.side] & SQ_HI[from]))) return -1;
   computeContext(pos, SHARED_CONTEXT);
   legalTargets(pos, from, SHARED_CONTEXT);
-  if (!((targetsLo & SQ_LO[to]) | (targetsHi & SQ_HI[to]))) return -1;
+  if (!((TARGETS[0] & SQ_LO[to]) | (TARGETS[1] & SQ_HI[to]))) return -1;
   return from | (to << 6) | (flagsOf(pos, pos.board[from] & 7, from, to) << 12);
 }
 
@@ -1000,8 +1002,8 @@ function countLegalMoves(pos, ctx) {
     let from;
     if (ownLo) { from = lowestBit(ownLo); ownLo &= ownLo - 1; } else { from = 32 + lowestBit(ownHi); ownHi &= ownHi - 1; }
     legalTargets(pos, from, ctx);
-    n += popcount(targetsLo) + popcount(targetsHi);
-    if ((board[from] & 7) === PAWN) n += 3 * (popcount(targetsLo & RANK_1) + popcount(targetsHi & RANK_8));
+    n += popcount(TARGETS[0]) + popcount(TARGETS[1]);
+    if ((board[from] & 7) === PAWN) n += 3 * (popcount(TARGETS[0] & RANK_1) + popcount(TARGETS[1] & RANK_8));
   }
   return n;
 }
@@ -1065,7 +1067,7 @@ export function hashKey(k, at) {
           Math.imul(k[at + 6], 0xfd7046c5) ^ Math.imul(k[at + 7], 0xb55a4f09) ^ Math.imul(k[at + 8], 0x7feb352d);
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b);
   h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35);
-  return h ^ (h >>> 16);
+  return (h ^ (h >>> 16)) >> 2;                                    // 30 bits: a small integer in every browser
 }
 
 /** A string that is equal for two positions exactly when they are the same position. */

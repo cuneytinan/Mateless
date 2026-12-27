@@ -11,8 +11,7 @@
 
 import { BLACK, computeContext, doMove, fail, FLAG_CASTLE, FLAG_EP, FLAG_PROMO, flagsOf, hashKey,
          hasLegalMove, KEY_WORDS, legalTargets, lowestBit, MoveContext, NO_SQUARE, PAWN, Position,
-         PROMOTION_ORDER, stuckHi, stuckLo, stuckPawns, targetsHi, targetsLo, undoMove, WHITE,
-         writeKey } from './board.js';
+         PROMOTION_ORDER, STUCK, stuckPawns, TARGETS, undoMove, WHITE, writeKey } from './board.js';
 import { FLAGGED_BLACK, FLAGGED_WHITE, pawnCheck, staticTests, staticTests2, TESTS_BOTH, testsAfter } from './lock.js';
 
 /* The search's memory of positions: a set, held as an open-addressing hash table with linear
@@ -229,7 +228,7 @@ export class Domino {
     computeContext(pos, ctx);
     const us = pos.side, board = pos.board, checked = ctx.checks > 0 && pawnCheck(pos);
     stuckPawns(pos);                                               // pawns without a move are skipped
-    const ownLo = pos.lo[us] & ~stuckLo, ownHi = pos.hi[us] & ~stuckHi;   // this node's pieces, in order
+    const ownLo = pos.lo[us] & ~STUCK[0], ownHi = pos.hi[us] & ~STUCK[1];   // this node's pieces, in order
     let anyMove = false;
     for (let half = 0; half < 2; half++) {
       let own = half ? ownHi : ownLo;
@@ -237,7 +236,7 @@ export class Domino {
         const from = 32 * half + lowestBit(own);
         own &= own - 1;
         legalTargets(pos, from, ctx);
-        let tLo = targetsLo, tHi = targetsHi;
+        let tLo = TARGETS[0], tHi = TARGETS[1];
         if (!(tLo | tHi)) continue;
         anyMove = true;
         const type = board[from] & 7;
@@ -321,7 +320,7 @@ export class Domino {
     computeContext(pos, ctx);
     const us = pos.side, board = pos.board, checked = ctx.checks > 0 && pawnCheck(pos);
     stuckPawns(pos);
-    const ownLo = pos.lo[us] & ~stuckLo, ownHi = pos.hi[us] & ~stuckHi;
+    const ownLo = pos.lo[us] & ~STUCK[0], ownHi = pos.hi[us] & ~STUCK[1];
     let anyMove = false;
     for (let half = 0; half < 2; half++) {
       let own = half ? ownHi : ownLo;
@@ -329,7 +328,7 @@ export class Domino {
         const from = 32 * half + lowestBit(own);
         own &= own - 1;
         legalTargets(pos, from, ctx);
-        let tLo = targetsLo, tHi = targetsHi;
+        let tLo = TARGETS[0], tHi = TARGETS[1];
         if (!(tLo | tHi)) continue;
         anyMove = true;
         const type = board[from] & 7;
