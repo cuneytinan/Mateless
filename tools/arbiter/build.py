@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the arbiter in every language, arbiter/ (the fast version) and arbiter-full/ (the full one), the lock detector
-alone, lock/ and lock-full/, and the lock detector inside the site's engines (src/lock-core.js, rust/src/lock_core.rs,
-site/second/rust/src/lock_core.rs), from one source:
+alone, lock/ and lock-full/, and the lock detector inside the engines (src/lock-core.js and rust/src/lock_core.rs, and the
+full version's in site/second/), from one source; node tools/build.js then builds the JavaScript engines from theirs:
 
     python3 tools/arbiter/build.py [language ...]            writes them (needs pycparser; to format their files also
                                                              gofmt, zig and crystal)
@@ -24,7 +24,7 @@ MODULES={'c99':['c'],'cpp_go':['cpp','go'],'csharp':['csharp'],'crystal_pascal':
          'java':['java'],'javascript':['javascript','typescript'],'kotlin_scala':['kotlin','scala'],'ocaml':['ocaml'],'python':['python'],
          'ruby_php_lua':['ruby','php','lua'],'rust':['rust'],'swift_dart':['swift','dart'],'zig_nim':['zig','nim']}
 def main(args):
-    import files, javascript
+    import files
     check='--check' in args; wanted=[a for a in args if a!='--check']; known=sum(MODULES.values(),[])
     for a in wanted:
         if a not in known: sys.exit('no such language: '+a+' ('+', '.join(sorted(known))+')')
@@ -51,8 +51,5 @@ def main(args):
     if check:
         for folder,_,names in os.walk(files.ENGINE_ROOT[0]):
             for f in names: path=os.path.join(folder,f); compare(path,files.ROOT+'/'+os.path.relpath(path,files.ENGINE_ROOT[0]))
-        if not wanted or 'javascript' in wanted:          # the full version's JavaScript engine is one file, with its lock detector inside
-            count+=1; engine=open(files.ROOT+'/site/second/mateless.js',encoding='utf-8').read()
-            if javascript.engine(True).replace('export const lockBoard','const lockBoard').strip() not in engine: stale+=1; print('site/second/mateless.js holds another lock detector than the source gives')
         print(f'{count} files, {stale} out of date'); return 1 if stale else 0
 if __name__=='__main__': sys.exit(main(sys.argv[1:]))

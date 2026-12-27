@@ -1,13 +1,14 @@
 'use strict';
 const LOOSE = { strict: false };   // chasolver's positions include composed ones: read without the reachability checks
 /* The single-file engine against its sources:
-     1. mateless.js and mateless.mjs are what tools/build.js builds from src/ now;
+     1. mateless.js and mateless.mjs are what tools/build.js builds from src/ now, and the full
+        version's site/second/mateless.js what it builds from site/second/src/;
      2. index.html, the whole site in one page, is what tools/build-site.js builds from site/ now,
         and it embeds exactly mateless.js;
      3. src/index.js (the ES modules), mateless.mjs (its named and its default exports) and
         mateless.js export the same names, the same constants and, for every function and class,
-        the same source text;
-     4. all of them give the same answers on chasolver's positions (CHASOLVER, every 16th) and on
+        the same source text; so do site/second/src/index.js and site/second/mateless.js;
+     4. each version's forms give the same answers on chasolver's positions (CHASOLVER, every 16th) and on
         games played from them;
      5. lock/positions.tsv is what tools/lock-positions.js writes now (labelled by mateless.js), the
         labels of lock-full/positions.tsv are the full version's (tools/lock-full-positions.js);
@@ -38,10 +39,13 @@ const problem = m => { problems++; if (problems <= 20) console.log('PROBLEM', m)
   else if (m[1] !== fs.readFileSync(path.join(root, 'mateless.js'), 'utf8').trim()) problem('index.html embeds another engine: run node tools/build-site.js');
 
   // 3. the same exports
-  const A = require(path.join(root, 'mateless.js'));
   const mjs = await import(path.join(root, 'mateless.mjs'));
-  const others = [['src/index.js', await import(path.join(root, 'src', 'index.js'))],
-                  ['mateless.mjs', mjs], ['mateless.mjs default', mjs.default]];
+  const VERSIONS = [   // each version's single file, and its other forms
+    [require(path.join(root, 'mateless.js')), [['src/index.js', await import(path.join(root, 'src', 'index.js'))],
+                                               ['mateless.mjs', mjs], ['mateless.mjs default', mjs.default]]],
+    [require(path.join(root, 'site', 'second', 'mateless.js')),
+     [['site/second/src/index.js', await import(path.join(root, 'site', 'second', 'src', 'index.js'))]]],
+  ];
   const same = (a, b, name) => {
     if (typeof a !== typeof b) return problem(name + ': ' + typeof a + ' against ' + typeof b);
     if (typeof a === 'function') { if (a.toString() !== b.toString()) problem(name + ': another source text'); return; }
@@ -54,8 +58,10 @@ const problem = m => { problems++; if (problems <= 20) console.log('PROBLEM', m)
     }
     if (!Object.is(a, b)) problem(name + ': ' + a + ' against ' + b);
   };
-  const ka = Object.keys(A).sort();
-  for (const [where, B] of others) {
+  let names = 0;
+  for (const [A, others] of VERSIONS) for (const [where, B] of others) {
+    const ka = Object.keys(A).sort();
+    names += ka.length;
     const kb = Object.keys(B).filter(k => k !== 'default').sort();
     if (ka.join() !== kb.join()) problem(where + ': exports differ: ' + ka.filter(k => !kb.includes(k)).concat(kb.filter(k => !ka.includes(k))).join(', '));
     for (const k of ka) if (k in B) {
@@ -80,7 +86,7 @@ const problem = m => { problems++; if (problems <= 20) console.log('PROBLEM', m)
     }
     return out;
   };
-  for (let i = 0; i < fens.length; i += 16) {
+  for (const [A, others] of VERSIONS) for (let i = 0; i < fens.length; i += 16) {
     if (A.fromFen(fens[i], LOOSE).error) continue;
     const a = answer(A, fens[i]).join('|');
     positions++; plies += a.split('|').length - 3;
@@ -96,6 +102,6 @@ const problem = m => { problems++; if (problems <= 20) console.log('PROBLEM', m)
   if (c.error || /ModuleNotFoundError|^needs /m.test(out)) console.log('arbiter/, lock/ and the engines\' lock detector not compared with tools/arbiter/: ' + (c.error ? 'no python3' : out.split('\n').pop()));
   else if (c.status !== 0) problem(out);
 
-  console.log(`build up to date: ${b.status === 0}; ${ka.length} exports compared in ${others.length} forms; ${positions} positions, ${plies} plies played in 3 forms: ${problems} problems`);
+  console.log(`build up to date: ${b.status === 0}; ${names} exports compared, ${positions} positions and ${plies} plies played by the sources and the files built from them: ${problems} problems`);
   process.exit(problems ? 1 : 0);
 })();

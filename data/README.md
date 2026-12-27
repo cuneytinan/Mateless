@@ -84,6 +84,15 @@ of clock time in all, until a repetition, an agreement or another rule ended the
 | `frozen_king` | 1 if the final position is a lock for both sides only with the full version's frozen-king rule (a king that can never move as a wall for both sides): 40 rows |
 | `fen_end` | the final position |
 
+## `full_version.tsv`
+
+36 rows that the fast version left unproven at its earlier limits (6 plies / 100 nodes), and what
+the full version makes of each (`test/full_version_check.js` holds the engine to it): `gameId`,
+`date`, `full_version` (`lock`, `lock-open-pair`, `lock-boxed`, `domino-deep`: the search's second
+tier, or `unproven`: bKHPqNEw, which the arbiter page's third tier proves, and RwnQJq1k, the 75-move
+rule's), `nodes` (the nodes the searches played) and `fen` (the final position, the flagged side to
+move).
+
 ## Reproducing
 
 With chasolver's CSV (columns `gameId,date,utcTime,white,whiteElo,whiteTitle,black,blackElo,

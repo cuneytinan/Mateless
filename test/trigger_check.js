@@ -18,6 +18,7 @@ const LOOSE = { strict: false };   // chasolver's positions include composed one
                 a rewind to a ply with an en passant square or in check (else any) and another
                 line. The flags, of both rules and of mateless.wasm (unless NO_WASM), must be
                 those of flags fed the game as it stands, from its start.
+   ENGINE: the engine, default ../mateless.js; its mateless.wasm is the one beside it.
    With the patched copy it also counts how often each rule asks the static tests.
    Usage: node trigger_check.js [games]      (default 2000 games of at most 120 plies) */
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -53,7 +54,7 @@ for (const f of ['positions.txt', 'lichess.txt'])
 if (process.env.DATA)
   for (const l of fs.readFileSync(process.env.DATA, 'utf8').split('\n').slice(1)) if (l) fens.push(l.split(',')[12].trim());
 
-const proof = p => [p.proven, p.staticProof, p.failure, p.nodes].join(',');
+const proof = p => [p.proven, p.staticProof, p.failure, p.nodes, p.deep].join(',');   // deep: the full version's second tier
 const asked = () => [{ ...A.ASKED }, { ...B.ASKED }];
 const zero = () => { for (const E of [A, B]) { E.ASKED.material = 0; E.ASKED.lock = 0; } };
 
@@ -115,8 +116,8 @@ for (let i = 0; i < GAMES; i++) compare(play(fens[rand(fens.length)], ms => ms[r
 const askedInGames = askedGames.map(o => ({ ...o }));
 
 // takebacks
-const W = process.env.NO_WASM ? null
-  : require('../mateless-wasm.js').instantiate(fs.readFileSync(path.join(__dirname, '..', 'mateless.wasm')));
+const beside = f => [path.dirname(file), path.join(__dirname, '..')].map(d => path.join(d, f)).find(f => fs.existsSync(f));
+const W = process.env.NO_WASM ? null : require(beside('mateless-wasm.js')).instantiate(fs.readFileSync(beside('mateless.wasm')));
 let takebacks = 0;
 const rewound = (E, before, k, after) => {         // before: plies 0..j; then back to k; after: plies k+1..
   const fl = new E.Flags(), made = [];

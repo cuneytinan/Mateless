@@ -10,7 +10,8 @@ site.css                      the look every tab shares: colours, type, forms, b
 shell.html, shell.css         the bar (tabs, language, download) and the six tab containers
 shell.js                      the frame: which tab shows, the language, the address
 arbiter/                      the arbiter: arbiter.html, arbiter.css, arbiter.js
-second/                       the full version: mateless.js, for the arbiter;
+second/                       the full version: src/, its source (ES modules), and mateless.js, built from it by
+                              tools/build.js, for the arbiter;
                               mateless.d.ts, mateless-wasm.js, mateless.wasm and rust/src, for the Engine tab
 lock/                         the lock detector: lock.html, lock.css, lock.js (the slides, the explorer,
                               the download); slides.html, the slides at the head of the tab, which the
@@ -37,7 +38,7 @@ How the page is put together:
   use the first; the chasolver tab and the scan use the second. Workers are started from the
   text of those same scripts, so a worker always runs the page's engines.
 - **The full version, in the arbiter only.** `second/mateless.js` is the engine of the full
-  (second) version, one file; the branch it was built on is gone, so this is its place; it is embedded as text,
+  (second) version, one file, built from `second/src/` by `tools/build.js`; it is embedded as text,
   `<script id="mateless-engine-2" type="text/plain">`. The arbiter's "version" choice runs it
   (positions and games alike) and only then: until it is picked, the page runs `mateless.js`
   alone. Files it exports end in `-second.csv`.

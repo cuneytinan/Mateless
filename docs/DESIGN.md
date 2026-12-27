@@ -118,7 +118,8 @@ once, and has the loop's end to guess half as often. On Lichess locks the cycle 
 one that stops at once (growing every set by one step per pass takes ~11 passes).
 
 The detector is written once, in `tools/arbiter/source/2_lock.c`: the arbiters, the detectors alone
-([`lock/`](../lock/)) and the engine's own (`src/lock-core.js`, `rust/src/lock_core.rs`) all come from it.
+([`lock/`](../lock/)) and the engines' own (`src/lock-core.js`, `rust/src/lock_core.rs`, and the full
+version's in `site/second/`) all come from it.
 Beside it each engine keeps the detector written out set by set: in JavaScript for a lock's certificate
 (`lockSets`), in Rust as the plain loop, `lock_test_reference`. On 14.1 million side-positions the two in
 Rust give the same verdict (`rust/examples/lockcheck.rs`). Per call, on a lock (Rust): ~53 ns with a hot

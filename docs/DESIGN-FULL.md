@@ -2,9 +2,11 @@
 
 What the full version adds to the fast one ([DESIGN.md](DESIGN.md); "section" below is a section of
 it), rule by rule: why each is right, when it is asked, and how it was checked. The engine is in
-[`site/second/`](../site/second/) (JavaScript, Rust, WebAssembly), the lock detector alone in
-[`lock-full/`](../lock-full/). These notes were written while it was built, in November 2026, on a
-branch of its own; the test programs they name ran there.
+[`site/second/`](../site/second/) (JavaScript, its source in `site/second/src/`; Rust, WebAssembly),
+the lock detector alone in [`lock-full/`](../lock-full/). These notes were written while it was built,
+in November 2026, on a branch of its own. The JavaScript test programs they name are in
+[`test/`](../test/) and take this engine with `ENGINE=../site/second/mateless.js`; the comparisons with
+Rust and WebAssembly ran on the branch.
 
 The fast version is what a game server needs: the material test, the lock detector, a 6-ply
 search. The full version adds what is known to see more, toward completeness, without making

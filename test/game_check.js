@@ -7,10 +7,12 @@
    the repetition count, the FEN and the legal moves; at the end the flags and the verdicts if
    White's flag falls and if Black resigns. Prints the lines for rust_compare.js's play mode too
    (GAMES_OUT: a file).
-     node game_check.js [games]        (default 2000; ENGINE: the engine, default ../mateless.js) */
+     node game_check.js [games]        (default 2000; ENGINE: the engine, default ../mateless.js;
+                                       its mateless.wasm is the one beside it) */
 const fs = require('fs'), path = require('path');
-const E = require(path.resolve(__dirname, process.env.ENGINE || '../mateless.js'));
-const W = require('../mateless-wasm.js').instantiate(fs.readFileSync(path.join(__dirname, '..', 'mateless.wasm')));
+const file = path.resolve(__dirname, process.env.ENGINE || '../mateless.js'), E = require(file);
+const beside = f => [path.dirname(file), path.join(__dirname, '..')].map(d => path.join(d, f)).find(f => fs.existsSync(f));
+const W = require(beside('mateless-wasm.js')).instantiate(fs.readFileSync(beside('mateless.wasm')));
 const N = +(process.argv[2] || 2000);
 let seed = 2026; const rand = n => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
 const name = s => 'abcdefgh'[s & 7] + (1 + (s >> 3));

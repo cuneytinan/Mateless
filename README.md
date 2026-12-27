@@ -554,7 +554,9 @@ the board.
 | `src/index.js` | the public API | |
 
 `tools/build.js` joins the layers into one file, `mateless.js` (and `mateless.mjs`): the same
-code, line for line, with the import lines and `export` keywords taken out. The Rust port has the
+code, line for line, with the import lines and `export` keywords taken out. The full version's
+layers are in [`site/second/src/`](site/second/src/), these and `clock.js` (the search under a move
+rule), and are joined the same way into `site/second/mateless.js`. The Rust port has the
 same layers (`rust/src/board.rs`, `material.rs`, `lock_core.rs`, `lock.rs`, `domino.rs`, `ladder.rs`).
 
 ## Files
@@ -576,8 +578,8 @@ mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip, mateless-arbite
                      lock/, lock-full/, arbiter/ and arbiter-full/, each as one download
                      (tools/build-lock-zip.js)
 site/                the sources of index.html, one folder per tab; tools/build-site.js joins them
-                     (site/README.md); site/second/: the full version's engine (JavaScript, Rust,
-                     WebAssembly)
+                     (site/README.md); site/second/: the full version's engine (JavaScript, its
+                     source in site/second/src/, Rust, WebAssembly)
 rust/                the Rust port: library, command-line tool, comparisons with chasolver;
                      rust/wasm: a thin C ABI for WebAssembly
 tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
@@ -606,7 +608,8 @@ node classify.js 6 100 1                         # against chasolver's labels: F
 node game_flags_check.js 1 3000 200              # every flag that comes down, against chasolver's full solver
 node twosided_check.js <files>                   # both sides in one pass = each side alone, every field
 node trigger_check.js                            # testsAfter = the clock rule, takebacks included
-node build_check.js                              # mateless.js and .mjs = a build of src/, the page carries the same engine,
+node full_version_check.js                       # the full version's own rules (most other tests take it with ENGINE=../site/second/mateless.js)
+node build_check.js                              # mateless.js and .mjs = a build of src/, the full version's = one of site/second/src/, the page carries the same engine,
                                                  # the test files of the four folders below and the zips are up to date
 (cd ../lock && sh test-all.sh)                   # the lock detector alone, every language, on lock/positions.tsv
 (cd ../lock-full && sh test-all.sh)              # the full version's, every language, on lock-full/positions.tsv

@@ -10,7 +10,7 @@ def about(full,width=117):                 # its first lines, in every language
     import textwrap
     return textwrap.wrap("Mateless's lock detector"+(', full version' if full else '')+': which side can never be mated, whatever legal moves are played, because the pawns, '
         'kings and bishops are locked. On the standard library only; see ../README.md. A set of squares is a 64-bit integer, bit 0 = a1, bit 1 = b1, ..., bit 63 = h8.',width)
-ENGINES={'fast':('src/lock-core.js','rust/src/lock_core.rs'),'full':(None,'site/second/rust/src/lock_core.rs')}   # the site's engines hold it too
+ENGINES={'fast':('src/lock-core.js','rust/src/lock_core.rs'),'full':('site/second/src/lock-core.js','site/second/rust/src/lock_core.rs')}   # the site's engines hold it too
 ENGINE_ROOT=[ROOT+'/']
 def write_engine(path,text):
     path=ENGINE_ROOT[0]+path; os.makedirs(os.path.dirname(path),exist_ok=True); open(path,'w',encoding='utf-8').write(text); return path

@@ -1,7 +1,8 @@
 'use strict';
-/* Builds the single-file engine from the ES modules in src/, in two forms with the same code: the
-   layers are joined in the order of their imports, in one scope, with their import lines and
-   `export` keywords taken out.
+/* Builds the single-file engine of each version from its ES modules, src/ for the fast version and
+   site/second/src/ for the full one: the layers are joined in the order of their imports, in one
+   scope, with their import lines and `export` keywords taken out. The fast version comes in two forms
+   with the same code, the full one in the first alone (site/second/mateless.js).
      mateless.js    a classic script and CommonJS module: the code runs inside one function, and
                     src/index.js's export list becomes the object it returns (globalThis.Mateless
                     in a browser, module.exports in Node);
@@ -10,16 +11,19 @@
    Both have no dependencies, and their code is the code of the modules, line for line. Both keep it
    inside a function: V8 runs it some 10-30% slower from src/ directly, and some 10% slower at the
    top level of a single module (measured, docs/DESIGN.md).
-     node tools/build.js            writes mateless.js and mateless.mjs
-     node tools/build.js --check    fails if either is not what the sources build
+     node tools/build.js            writes mateless.js, mateless.mjs and site/second/mateless.js
+     node tools/build.js --check    fails if one of them is not what the sources build
    After a build, node tools/build-site.js puts the engine into index.html. */
 const fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..'), src = path.join(root, 'src');
-const TARGETS = { umd: path.join(root, 'mateless.js'), esm: path.join(root, 'mateless.mjs') };
-const LAYERS = ['board.js', 'fen.js', 'material.js', 'lock-core.js', 'lock.js', 'domino.js', 'ladder.js', 'game.js'];
+const root = path.join(__dirname, '..');
+const VERSIONS = [
+  { src: 'src', targets: { umd: 'mateless.js', esm: 'mateless.mjs' },
+    layers: ['board.js', 'fen.js', 'material.js', 'lock-core.js', 'lock.js', 'domino.js', 'ladder.js', 'game.js'] },
+  { src: 'site/second/src', targets: { umd: 'site/second/mateless.js' },
+    layers: ['board.js', 'fen.js', 'material.js', 'lock-core.js', 'lock.js', 'domino.js', 'clock.js', 'ladder.js', 'game.js'] },
+];
 
 const IMPORT = /^import \{[^}]*\} from '\.\/[a-z-]+\.js';\n/gm;
-const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 
 /* The names a top-level declaration introduces: one for a function or class; for const and let,
    every name declared before the statement's closing semicolon, at bracket depth 0. */
@@ -39,15 +43,16 @@ function declaredNames(text, m) {
   return names;
 }
 
-function build() {
+function build({ src, layers }) {
+  const read = f => fs.readFileSync(path.join(root, src, f), 'utf8');
   const index = read('index.js');
   const header = index.slice(0, index.indexOf('*/') + 2);
   const list = index.match(/^export \{\n([\s\S]*?)\n\};$/m);
   const internal = index.match(/^export const _internal = (Object\.freeze\(\{[\s\S]*?\}\));$/m);
-  if (!header.startsWith('/*!') || !list || !internal) throw new Error('src/index.js: header, export list or _internal not found');
+  if (!header.startsWith('/*!') || !list || !internal) throw new Error(src + '/index.js: header, export list or _internal not found');
 
   const declared = new Map();   // top-level name -> layer, to refuse two layers declaring one name
-  const parts = LAYERS.map(f => {
+  const parts = layers.map(f => {
     let text = read(f).replace(IMPORT, '');
     if (/^import /m.test(text)) throw new Error(f + ': an import the build cannot read (one per line, named, from ./x.js)');
     text = text.replace(/^export (?=(const|let|function|class) )/gm, '');
@@ -115,17 +120,20 @@ function build() {
   return { umd, esm };
 }
 
-const built = build();
-if (process.argv.includes('--check')) {
-  let stale = 0;
-  for (const [form, file] of Object.entries(TARGETS)) {
-    const now = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    if (now !== built[form]) { console.log(path.basename(file) + ' is not the build of src/: run node tools/build.js'); stale++; }
+const check = process.argv.includes('--check');
+let stale = 0;
+for (const version of VERSIONS) {
+  const built = build(version), files = Object.entries(version.targets);
+  if (check) {
+    for (const [form, file] of files) {
+      const at = path.join(root, file), now = fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : '';
+      if (now !== built[form]) { console.log(file + ' is not the build of ' + version.src + '/: run node tools/build.js'); stale++; }
+    }
+  } else {
+    for (const [form, file] of files) fs.writeFileSync(path.join(root, file), built[form]);
+    console.log('built ' + files.map(([form, file]) => file + ' (' + Buffer.byteLength(built[form]) + ' B)').join(' and ') +
+                ' from ' + version.layers.length + ' layers and ' + version.src + '/index.js');
   }
-  if (stale) process.exit(1);
-  console.log('mateless.js and mateless.mjs are the build of src/');
-} else {
-  for (const [form, file] of Object.entries(TARGETS)) fs.writeFileSync(file, built[form]);
-  console.log('built mateless.js (' + Buffer.byteLength(built.umd) + ' B) and mateless.mjs (' + Buffer.byteLength(built.esm) +
-              ' B) from', LAYERS.length, 'layers and src/index.js');
 }
+if (stale) process.exit(1);
+if (check) console.log(VERSIONS.map(v => Object.values(v.targets).join(', ') + ': the build of ' + v.src + '/').join('; '));

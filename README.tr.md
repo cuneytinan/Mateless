@@ -549,7 +549,9 @@ söylüyor.
 | `src/index.js` | genel API | |
 
 `tools/build.js` katmanları tek dosyada, `mateless.js`'te (ve `mateless.mjs`'te) birleştiriyor: aynı
-kod, satırı satırına; import satırları ve `export` kelimeleri çıkıyor. Rust çevirisi aynı
+kod, satırı satırına; import satırları ve `export` kelimeleri çıkıyor. Tam sürümün katmanları
+[`site/second/src/`](site/second/src/) klasöründe: bunlar ve `clock.js` (hamle kuralı altındaki arama);
+aynı yolla `site/second/mateless.js`'te birleşiyorlar. Rust çevirisi aynı
 katmanlardan oluşuyor (`rust/src/board.rs`, `material.rs`, `lock_core.rs`, `lock.rs`, `domino.rs`, `ladder.rs`).
 
 ## Dosyalar
@@ -571,7 +573,8 @@ mateless-lock.zip, mateless-lock-full.zip, mateless-arbiter.zip, mateless-arbite
                      lock/, lock-full/, arbiter/ ve arbiter-full/, her biri tek bir indirme olarak
                      (tools/build-lock-zip.js)
 site/                index.html'in kaynakları, her sekmeye bir klasör; tools/build-site.js birleştiriyor
-                     (site/README.md); site/second/: tam sürümün motoru (JavaScript, Rust, WebAssembly)
+                     (site/README.md); site/second/: tam sürümün motoru (JavaScript, kaynağı
+                     site/second/src/ içinde, Rust, WebAssembly)
 rust/                Rust çevirisi: kütüphane, komut satırı aracı, chasolver karşılaştırmaları;
                      rust/wasm: WebAssembly için ince bir C arayüzü
 tools/               build.js, build-wasm.js, build-site.js, build-lock-zip.js, lock-positions.js,
@@ -600,7 +603,8 @@ node classify.js 6 100 1                         # chasolver etiketlerine karş�
 node game_flags_check.js 1 3000 200              # düşen her bayrak, chasolver'ın tam çözücüsüne karşı
 node twosided_check.js <dosyalar>                # iki taraf tek geçişte = taraf taraf, her alanda
 node trigger_check.js                            # testsAfter = sayaç kuralı, geri almalar dahil
-node build_check.js                              # mateless.js ve .mjs = src/'nin derlemesi, sayfa aynı motoru taşıyor,
+node full_version_check.js                       # tam sürümün kendi kuralları (öbür testlerin çoğu onu ENGINE=../site/second/mateless.js ile deniyor)
+node build_check.js                              # mateless.js ve .mjs = src/'nin derlemesi, tam sürümünki site/second/src/'nin, sayfa aynı motoru taşıyor,
                                                  # aşağıdaki dört klasörün test dosyaları ve zip'ler güncel
 (cd ../lock && sh test-all.sh)                   # kilit dedektörünün kendisi, her dilde, lock/positions.tsv üzerinde
 (cd ../lock-full && sh test-all.sh)              # tam sürümünki, her dilde, lock-full/positions.tsv üzerinde

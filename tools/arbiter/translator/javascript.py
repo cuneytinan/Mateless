@@ -460,7 +460,7 @@ def engine(full):
     b=re.sub(r'\n{3,}','\n\n',b).strip('\n')
     return '/* ═══ Mateless · lock-core.js — the lock detector'+(', full version' if full else '')+' ═══\n\n   '+ENGINE_ABOUT+' */\nexport const lockBoard = (() => {\n'+indent(b,'  ')+'\n  return lockBoard;\n})();\n'
 def make_engine(v):
-    if ENGINES[v][0]: write_engine(ENGINES[v][0],engine(v=='full'))
+    write_engine(ENGINES[v][0],engine(v=='full'))
 def make(v):
     write('javascript',v,'mateless.mjs',build(v=='full')); write('javascript',v,'test.mjs',test('test.mjs',v=='full'))
     write('typescript',v,'mateless.ts',build(v=='full',Ts)); write('typescript',v,'test.ts',test('test.ts',v=='full'))
